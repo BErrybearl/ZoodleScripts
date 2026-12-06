@@ -4,8 +4,14 @@
 
 ## 安装与更新
 
+本脚本是公开合集仓 [userscripts](https://github.com/BErrybearl/userscripts) 的一部分，与 YouTube 按上传时间排序等脚本放在同一仓库。推荐用 Raw 直链一键安装，脚本头部已声明 `@updateURL` / `@downloadURL`，之后由脚本管理器自动检查更新，不必再手工复制全文。
+
 1. 在浏览器安装 Tampermonkey 或 Violentmonkey。
-2. 打开 [universal-clipper.user.js](universal-clipper.user.js)，复制全文到脚本管理器并保存。已有旧版时替换原脚本，避免重复安装。
+2. 点击一键安装链接，在安装页确认保存：
+
+   <https://raw.githubusercontent.com/BErrybearl/userscripts/main/universal-clipper/universal-clipper.user.js>
+
+   也可以打开仓库内的 [universal-clipper.user.js](universal-clipper.user.js)，复制全文到脚本管理器并保存。已有旧版时替换原脚本，避免重复安装。
 3. 刷新需要剪藏的网页。剪刀图标显示时可直接点击，也可用 Alt+Shift+S 或脚本菜单发起剪藏，再在面板核对。
 4. 在“正文预览”核对正文与图片，需要修改时切换“编辑内容”。选择保存格式，再点“保存正文”。
 

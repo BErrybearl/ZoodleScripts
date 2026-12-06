@@ -1,2 +1,5 @@
+# 统一使用 LF，避免 Windows 检出 CRLF 造成 Raw 内容与本地 diff 噪声。
+* text=auto eol=lf
 .githooks/* text eol=lf
 *.sh text eol=lf
+*.user.js text eol=lf
