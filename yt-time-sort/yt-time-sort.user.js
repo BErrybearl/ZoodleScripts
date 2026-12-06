@@ -1,14 +1,14 @@
 // ==UserScript==
 // @name         YouTube 按上传时间排序（含频道内搜索）
-// @namespace    https://github.com/BErrybearl/userscripts/yt-time-sort
+// @namespace    https://github.com/BErrybearl/zoodle-scripts/yt-time-sort
 // @version      2.1.0
 // @description  在 YouTube / m.youtube 搜索结果与频道内搜索自动按上传日期（新→旧）排序；原生排序参数失效时可用「重排已加载」兜底，附诊断输出。
 // @author       BErrybearl
 // @license      MIT
-// @homepageURL  https://github.com/BErrybearl/userscripts/tree/main/yt-time-sort
-// @supportURL   https://github.com/BErrybearl/userscripts/issues
-// @updateURL    https://raw.githubusercontent.com/BErrybearl/userscripts/main/yt-time-sort/yt-time-sort.user.js
-// @downloadURL  https://raw.githubusercontent.com/BErrybearl/userscripts/main/yt-time-sort/yt-time-sort.user.js
+// @homepageURL  https://github.com/BErrybearl/zoodle-scripts/tree/main/yt-time-sort
+// @supportURL   https://github.com/BErrybearl/zoodle-scripts/issues
+// @updateURL    https://raw.githubusercontent.com/BErrybearl/zoodle-scripts/main/yt-time-sort/yt-time-sort.user.js
+// @downloadURL  https://raw.githubusercontent.com/BErrybearl/zoodle-scripts/main/yt-time-sort/yt-time-sort.user.js
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
 // @run-at       document-start

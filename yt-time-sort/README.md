@@ -6,7 +6,7 @@
 
 安装 Tampermonkey 或 Violentmonkey 后，打开下面的地址，确认安装即可：
 
-<https://raw.githubusercontent.com/BErrybearl/userscripts/main/yt-time-sort/yt-time-sort.user.js>
+<https://raw.githubusercontent.com/BErrybearl/zoodle-scripts/main/yt-time-sort/yt-time-sort.user.js>
 
 脚本只有一个文件，`@run-at document-start`、`@grant none`、`@noframes`，不加载外部资源，不联网，不采集数据。已经装过旧版的，替换原脚本，避免重复安装。
 

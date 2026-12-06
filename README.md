@@ -1,4 +1,4 @@
-# 用户脚本合集 · Userscripts
+# 用户脚本合集 · zoodle-scripts
 
 公开的浏览器用户脚本合集：每个脚本都是单文件、零运行时依赖，装上即用，适配 Tampermonkey / Violentmonkey。
 
@@ -15,12 +15,12 @@
 
 | 脚本 | 一键安装（Raw 直链） |
 |---|---|
-| 万能剪藏 Universal Clipper | <https://raw.githubusercontent.com/BErrybearl/userscripts/main/universal-clipper/universal-clipper.user.js> |
-| YouTube 按上传时间排序 | <https://raw.githubusercontent.com/BErrybearl/userscripts/main/yt-time-sort/yt-time-sort.user.js> |
+| 万能剪藏 Universal Clipper | <https://raw.githubusercontent.com/BErrybearl/zoodle-scripts/main/universal-clipper/universal-clipper.user.js> |
+| YouTube 按上传时间排序 | <https://raw.githubusercontent.com/BErrybearl/zoodle-scripts/main/yt-time-sort/yt-time-sort.user.js> |
 
 直链形态固定为 `<脚本目录>/<脚本目录>.user.js`：
 
-    https://raw.githubusercontent.com/BErrybearl/userscripts/main/<dir>/<dir>.user.js
+    https://raw.githubusercontent.com/BErrybearl/zoodle-scripts/main/<dir>/<dir>.user.js
 
 用 `raw.githubusercontent.com` 的地址，不要用 `github.com/.../blob/...` 的网页地址——后者返回 HTML 页面，脚本管理器无法识别。分支固定 `main`，不指向某个 commit 或 tag，这样发版后更新才能生效。
 

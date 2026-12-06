@@ -1,5 +1,5 @@
 {
-  "name": "userscripts",
+  "name": "zoodle-scripts",
   "version": "2.0.0",
   "description": "个人公开浏览器用户脚本合集（Universal Clipper / YouTube 时间排序）—— 共享离线测试环境",
   "private": true,
