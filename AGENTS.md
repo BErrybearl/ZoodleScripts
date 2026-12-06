@@ -2,12 +2,12 @@
 
 # 协作约定
 
-- 提交格式：`agent(UniversalClipper): 中文标题`；按路径提交，不用 `git add -A`、`git add .` 或 `git commit -a`。
-- 测试：`npm test`（Node ^22.22.2 || ^24.15.0 || >=26.0.0，jsdom 30.1.2，离线运行）；依赖用 `npm run setup`（即 `npm ci --ignore-scripts`）按 `package-lock.json` 复现。
-- 形态固定：保持 `universal-clipper.user.js` 单文件用户脚本，不转浏览器扩展，不加构建框架，不新增运行时 CDN 依赖；`node_modules/` 不入库。
-- 隐私底线：不提交个人路径、账号、token、真实配置或剪藏内容；不绕过人机验证。
-- 交付一致：改脚本版本号时同步 `README.md` 与 `STATUS.md`，测试项数与结论如实记录，不写未验证的结论。
-- 本项目未指定本机状态目录（受管段里关于状态目录的条目无适用对象）：剪藏结果只存在于浏览器页面与用户导出的文件里，测试用 jsdom 离线模拟，不读写仓库外状态。
+- 提交格式：`agent(userscripts): 中文标题`（或 `agent(<脚本名>): 中文标题`）；按路径提交，不用 `git add -A`、`git add .` 或 `git commit -a`。
+- 测试：`npm test`（Node ^22.22.2 || ^24.15.0 || >=26.0.0，共享根 `jsdom 30.1.2`，离线运行）；依赖用 `npm run setup`（即 `npm ci --ignore-scripts`）按 `package-lock.json` 复现。
+- 形态固定：每个脚本置于独立子目录 `<script-name>/<script-name>.user.js`，保持单文件零运行时依赖用户脚本，不转浏览器扩展，不加构建框架，不新增运行时 CDN 依赖；`node_modules/` 不入库。
+- 隐私底线：公开仓库，严禁提交个人路径、账号、token、真实配置或剪藏内容；不绕过人机验证。
+- 交付一致：改脚本版本号时同步根 `README.md` 与对应脚本说明，测试项数与结论如实记录，不写未验证的结论。
+- 本仓库未指定本机状态目录（受管段里关于状态目录的条目无适用对象）：脚本运行态只存在于浏览器存储与用户导出的文件里，测试用 jsdom 离线模拟，不读写仓库外状态。
 
 <!-- vibe-rules:begin -->
 ## 开发规则

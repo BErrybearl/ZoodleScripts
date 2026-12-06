@@ -1,10 +1,12 @@
 {
-  "name": "universal-clipper",
-  "version": "1.5.0",
-  "description": "万能剪藏（浏览器内用户脚本）—— 核心逻辑与回归测试",
+  "name": "userscripts",
+  "version": "2.0.0",
+  "description": "个人公开浏览器用户脚本合集（Universal Clipper / YouTube 时间排序）—— 共享离线测试环境",
   "private": true,
   "scripts": {
-    "test": "node tests/test-core.js && node tests/test-snowman.js && node tests/test-xueqiu-api.js && node tests/test-workflow.js && node tests/test-ui.js && node tests/test-entry.js",
+    "test": "npm run test:clipper && npm run test:yt",
+    "test:clipper": "node universal-clipper/tests/test-core.js && node universal-clipper/tests/test-snowman.js && node universal-clipper/tests/test-xueqiu-api.js && node universal-clipper/tests/test-workflow.js && node universal-clipper/tests/test-ui.js && node universal-clipper/tests/test-entry.js",
+    "test:yt": "node yt-time-sort/tests/test-yt-time-sort.js",
     "setup": "npm ci --ignore-scripts"
   },
   "devDependencies": {
