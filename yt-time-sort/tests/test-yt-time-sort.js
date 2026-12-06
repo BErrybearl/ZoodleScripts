@@ -491,7 +491,7 @@ async function main() {
   eq(idList(secWin.document.getElementById('contents')), 'A2,A1', '#primary 内正常重排');
   eq(idList(secWin.document.getElementById('secondary-contents')), 'B1,B2', '#secondary 内不重排');
   eq(secResult.count, 2, '#secondary 不计入 count');
-  eq(secResult.total, 4, 'collect 仍能看到 #secondary 的卡片（total=4）');
+  eq(secResult.total, 2, 'collect 已直接排除 #secondary 侧栏卡片（total=2）');
   secDom.window.close();
 
   // 4.7 移动端右侧推荐容器被排除

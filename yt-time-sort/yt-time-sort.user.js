@@ -47,12 +47,12 @@
   // 单位字典：统一换算成秒；复数与繁简日韩德法西写法由 unitMult 归一后查表。
   const AGE_UNIT = {
     '秒': 1, '초': 1, s: 1, sec: 1, second: 1, sekunde: 1, seconde: 1, segundo: 1, '分': 60, '分钟': 60, '分鐘': 60, '분': 60, m: 60, min: 60, minute: 60, minuto: 60, h: 3600, hr: 3600, hour: 3600, '小时': 3600, '小時': 3600, '時間': 3600, '시간': 3600, stunde: 3600, heure: 3600, hora: 3600,
-    d: 86400, day: 86400, '天': 86400, '日': 86400, '일': 86400, tag: 86400, jour: 86400, 'día': 86400, dia: 86400, w: 604800, week: 604800, '周': 604800, '週': 604800, '주': 604800, woche: 604800, semaine: 604800, semana: 604800,
+    d: 86400, day: 86400, '天': 86400, '日': 86400, '일': 86400, tag: 86400, jour: 86400, 'día': 86400, dia: 86400, w: 604800, week: 604800, '周': 604800, '週': 604800, '週間': 604800, '周間': 604800, '주': 604800, woche: 604800, semaine: 604800, semana: 604800,
     mo: 2592000, month: 2592000, '月': 2592000, '个月': 2592000, '個月': 2592000, 'か月': 2592000, 'ヶ月': 2592000, '개월': 2592000, monat: 2592000, mois: 2592000, mes: 2592000, y: 31536000, yr: 31536000, year: 31536000, '年': 31536000, '년': 31536000, jahr: 31536000, an: 31536000, 'año': 31536000, ano: 31536000,
   };
   const unitMult = (word) => {
     const w = String(word || '').toLowerCase().replace(/(?:前|전|ago)$/, '').trim();
-    const hit = [w, w.replace(/s$/, ''), w.replace(/n$/, ''), w.replace(/es$/, '')].find((k) => k && AGE_UNIT[k]);
+    const hit = [w, w.replace(/s$/, ''), w.replace(/en$/, ''), w.replace(/n$/, ''), w.replace(/es$/, '')].find((k) => k && AGE_UNIT[k]);
     return hit ? AGE_UNIT[hit] : 0;
   };
   // 只有带「ago / 前 / 전」后缀或「vor / hace / il y a」前缀的片段才算日期，观看数之类不参与比较。
@@ -120,13 +120,18 @@
     }
     return out;
   }
-  // 先按原值解析；仅首轮失败且确含百分号转义时才解码一次再试，不做二次解码改写数据。
+  // 先按原值解析（不做 trim，保留末尾被 URLSearchParams 变成空格的 +）；失败且含 %xx 时最多补解两次并复验 protobuf。
   function decodeSp(sp) {
-    const raw = String(sp == null ? '' : sp).trim(), b = b64d(raw), list = b ? fields(b) : null; if (list) return { b, list };
-    if (!/%[0-9a-f]{2}/i.test(raw)) return null;
-    let dec = null; try { dec = decodeURIComponent(raw); } catch { return null; }
-    const b2 = dec === raw ? null : b64d(dec), l2 = b2 ? fields(b2) : null;
-    return l2 ? { b: b2, list: l2 } : null;
+    let cur = String(sp == null ? '' : sp);
+    for (let step = 0; step <= 2; step++) {
+      const b = b64d(cur), list = b ? fields(b) : null;
+      if (list) return { b, list };
+      if (step === 2 || !/%[0-9a-f]{2}/i.test(cur)) return null;
+      let next = null; try { next = decodeURIComponent(cur); } catch { return null; }
+      if (next === cur) return null;
+      cur = next;
+    }
+    return null;
   }
   const parseSp = (sp) => { const d = decodeSp(sp); return d ? d.list : null; };
   const isUploadSort = (sp) => { const list = parseSp(sp); return !!list && list.some((x) => x.f === 1 && x.w === 0 && x.v === 2); };
@@ -255,9 +260,7 @@
   if (window.navigation && window.navigation.addEventListener) { const evt = navProto && 'onnavigatesuccess' in navProto ? 'navigatesuccess' : 'navigate'; window.navigation.addEventListener(evt, () => schedule(evt)); }
   // 首屏：document-start 时 URL 已就绪，直接同步尝试跳转，不等 body、不等防抖。
   let jumped = false; guard(() => { jumped = prefs.auto && isSearchPage() && !!route().q && goSorted('initial'); });
-  if (!jumped) {
-    if (document.body) ensurePanel(); else document.addEventListener('DOMContentLoaded', ensurePanel, { once: true });
-    schedule('initial');
-  }
+  if (document.body) ensurePanel(); else document.addEventListener('DOMContentLoaded', ensurePanel, { once: true });
+  if (!jumped) schedule('initial');
   window.__ytTimeSort = Object.freeze({ version: VERSION, sortLoaded, diagnose, goSorted, isChannelSearchPage, core: Object.freeze({ parseAge, orderAges, isUploadSort, mergeSp, parseSp, buildSortedUrl, collect, reorder, sortAll }) });
 })();
