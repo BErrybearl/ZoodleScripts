@@ -1,6 +1,6 @@
 'use strict';
 /**
- * x-ui-enhancer 0.2.1 离线测试（jsdom，零外部依赖，不联网）。
+ * x-ui-enhancer 0.2.2 离线测试（jsdom，零外部依赖，不联网）。
  *
  * 覆盖（不模拟完整 X 页面 DOM，只验证可纯逻辑判定的部分）：
  *   1) 元数据完整：@name/@namespace/@version/@author/@match/@run-at/@grant/@updateURL/@downloadURL/@noframes
@@ -70,7 +70,7 @@ function staticChecks() {
   const name = readMetaLine(CODE, 'name') || '';
   eq(/X UI Enhancer/.test(name), true, '@name 含 X UI Enhancer');
   eq(readMeta(CODE, 'namespace'), 'zoodle-scripts/x-ui-enhancer', '@namespace 为中性值 zoodle-scripts/x-ui-enhancer');
-  eq(readMeta(CODE, 'version'), '0.2.1', '@version 为 0.2.1');
+  eq(readMeta(CODE, 'version'), '0.2.2', '@version 为 0.2.2');
   const author = readMetaLine(CODE, 'author') || '';
   ok(author.length > 0, '@author 已声明');
   ok(!/workhub/i.test(author) && author.indexOf('开发') < 0, '@author 不含 WorkHub/个人署名', author);
@@ -91,7 +91,7 @@ function staticChecks() {
 
   // 脚本内版本号与 @version 一致
   const codeVer = (CODE.match(/const\s+VERSION\s*=\s*['"]([^'"]+)['"]/) || [])[1];
-  eq(codeVer, '0.2.1', '脚本内 const VERSION 为 0.2.1');
+  eq(codeVer, '0.2.2', '脚本内 const VERSION 为 0.2.2');
   eq(codeVer, readMeta(CODE, 'version'), '脚本内版本号与 @version 一致');
 
   // 隐私：源码不含个人绝对路径 / WorkHub 字样
@@ -106,13 +106,20 @@ function staticChecks() {
   ok(CODE.indexOf('eval(') < 0, '源码不含 eval(');
   ok(CODE.indexOf('new Function') < 0, '源码不含 new Function');
 
-  // v0.2.1 结构特征（列宽联动 / 可拖动设置按钮）
+  // v0.2.2 结构特征（列宽联动 / 可拖动按钮 / 分类式设置面板）
   ok(CODE.indexOf('xui-wide-host') >= 0, '含祖先 max-width 解除样式 .xui-wide-host');
   ok(CODE.indexOf('function markWideAncestors') >= 0, '含 markWideAncestors（列宽联动）');
   ok(CODE.indexOf('GM_registerMenuCommand') >= 0, '含 GM_registerMenuCommand 菜单入口');
   ok(CODE.indexOf('setupGearDrag') >= 0, '含设置按钮拖动 setupGearDrag');
-  ok(CODE.indexOf('xui-reset-pos') >= 0, '含恢复按钮位置控件');
   ok(CODE.indexOf('width:52px') >= 0, '设置按钮 52px（≥44px）');
+  ok(CODE.indexOf('xui-overlay') >= 0 && CODE.indexOf('xui-navitem') >= 0, '含模态遮罩与左侧分类导航');
+  ok(CODE.indexOf('xui-reset-cat') >= 0, '含底栏「恢复默认（当前分类）」按钮');
+  ok(CODE.indexOf("action: 'resetAll'") >= 0, '含高级分类全局重置');
+  ok(CODE.indexOf('width:260px') >= 0, '搜索框宽 260px');
+  ok(CODE.indexOf('min(1040px,92vw)') >= 0, '面板宽 min(1040px,92vw)');
+  ok(CODE.indexOf('min(86vh,820px)') >= 0, '面板高 min(86vh,820px)');
+  ok(CODE.indexOf('@media (max-width:860px)') >= 0, '含 <860px 窄屏降级');
+  ok(CODE.indexOf('已自动保存 · 即时生效') >= 0, '底栏含「已自动保存 · 即时生效」提示');
 }
 
 // ---------- jsdom 装载 ----------
@@ -140,7 +147,7 @@ function main() {
   const api = win.__xuiEnhancer;
   ok(!!api && typeof api === 'object', 'window.__xuiEnhancer 已公开');
   ok(api && Object.isFrozen(api), '公开接口为冻结对象');
-  eq(api && api.version, '0.2.1', '__xuiEnhancer.version 为 0.2.1');
+  eq(api && api.version, '0.2.2', '__xuiEnhancer.version 为 0.2.2');
   for (const fn of ['sanitize', 'clampNum', 'computeColWidth', 'safeName', 'buildName', 'origImage', 'extFromUrl']) {
     eq(typeof (api && api[fn]), 'function', '接口函数 ' + fn);
   }
@@ -158,7 +165,7 @@ function main() {
   eq(D.fontScale, 115, '默认 fontScale=115');
   eq(D.lineHeight, 1.5, '默认 lineHeight=1.5');
   eq(D.bold, false, '默认 bold=false');
-  eq(D.colWidth, 900, '默认 colWidth=900');
+  eq(D.colWidth, 600, '默认 colWidth=600');
   eq(D.downloadButtons, true, '默认 downloadButtons=true');
   eq(D.filenamePrefix, '', '默认 filenamePrefix 空');
   eq(D.customCss, '', '默认 customCss 空');
@@ -174,16 +181,16 @@ function main() {
   const s0 = api.sanitize({});
   eq(s0.fontScale, 115, 'sanitize({}) 回落 fontScale 115');
   eq(s0.lineHeight, 1.5, 'sanitize({}) 回落 lineHeight 1.5');
-  eq(s0.colWidth, 900, 'sanitize({}) 回落 colWidth 900');
+  eq(s0.colWidth, 600, 'sanitize({}) 回落 colWidth 600');
   eq(s0.downloadButtons, true, 'sanitize({}) 回落 downloadButtons true');
 
-  eq(api.sanitize({ fontScale: 999 }).fontScale, 160, 'fontScale 999 钳到 160');
-  eq(api.sanitize({ fontScale: 50 }).fontScale, 100, 'fontScale 50 钳到 100');
+  eq(api.sanitize({ fontScale: 999 }).fontScale, 150, 'fontScale 999 钳到 150');
+  eq(api.sanitize({ fontScale: 50 }).fontScale, 85, 'fontScale 50 钳到 85');
   eq(api.sanitize({ fontScale: 'abc' }).fontScale, 115, 'fontScale 非数回落 115');
   eq(api.sanitize({ lineHeight: 2 }).lineHeight, 1.8, 'lineHeight 2 钳到 1.8');
   eq(api.sanitize({ lineHeight: 0.5 }).lineHeight, 1.3, 'lineHeight 0.5 钳到 1.3');
-  eq(api.sanitize({ colWidth: 100 }).colWidth, 600, 'colWidth 100 钳到 600');
-  eq(api.sanitize({ colWidth: 5000 }).colWidth, 1200, 'colWidth 5000 钳到 1200');
+  eq(api.sanitize({ colWidth: 100 }).colWidth, 480, 'colWidth 100 钳到 480');
+  eq(api.sanitize({ colWidth: 5000 }).colWidth, 760, 'colWidth 5000 钳到 760');
 
   eq(api.sanitize({ bold: 'true' }).bold, true, "bold 'true' 强制为 true");
   eq(api.sanitize({ hidePromoted: 1 }).hidePromoted, true, 'hidePromoted 1 强制为 true');
@@ -202,14 +209,14 @@ function main() {
   const s1 = api.sanitize({ fontScale: 120 });
   eq(s1.fontScale, 120, '部分合并保留指定 fontScale');
   eq(s1.lineHeight, 1.5, '部分合并保留默认 lineHeight');
-  eq(s1.colWidth, 900, '部分合并保留默认 colWidth');
+  eq(s1.colWidth, 600, '部分合并保留默认 colWidth');
 
   // 分区覆盖：100–160 钳制，null/'' 视为跟随
   const sov = api.sanitize({ overrides: { timeline: 130, sidebar: 50, notifications: '', modal: 200 } }).overrides;
   eq(sov.timeline, 130, 'overrides.timeline 130 保留');
-  eq(sov.sidebar, 100, 'overrides.sidebar 50 钳到 100');
+  eq(sov.sidebar, 85, 'overrides.sidebar 50 钳到 85');
   eq(sov.notifications, null, "overrides.notifications '' 视为跟随(null)");
-  eq(sov.modal, 160, 'overrides.modal 200 钳到 160');
+  eq(sov.modal, 150, 'overrides.modal 200 钳到 150');
 
   // ---- clampNum ----
   eq(api.clampNum(5, 1, 10, 0), 5, 'clampNum 区间内原样');
@@ -235,6 +242,106 @@ function main() {
   eq(api.safeName('a b/c:d'), 'a_b_c_d', 'safeName 替换非法字符');
   eq(api.buildName({ user: 'alice', id: '123' }, 2, 'jpg'), 'alice_123_2.jpg', 'buildName 默认命名');
   eq(api.buildName({ user: 'a b', id: '9' }, 1, 'mp4', 'my pre'), 'my_pre_a_b_9_1.mp4', 'buildName 带前缀命名');
+
+  // ---- v0.2.2 设置面板运行时抽查 ----
+  const host = win.document.getElementById('xui-host');
+  const sr = host && host.shadowRoot;
+  ok(!!sr, '设置面板挂载在 Shadow DOM');
+  const gear = sr && sr.querySelector('.xui-gear');
+  const overlay = sr && sr.querySelector('.xui-overlay');
+  ok(!!gear && !!overlay, '齿轮与模态遮罩已渲染');
+  eq(overlay && overlay.hidden, true, '面板默认关闭');
+
+  const navs = sr ? sr.querySelectorAll('.xui-navitem') : [];
+  eq(navs.length, 5, '左侧分类导航 5 项');
+  const catSecs = sr ? sr.querySelectorAll('.xui-cat') : [];
+  eq(catSecs.length, 5, '右侧 5 个分类面板');
+  const readSec = sr && sr.querySelector('.xui-cat[data-cat="read"]');
+  const denoiseSec = sr && sr.querySelector('.xui-cat[data-cat="denoise"]');
+  eq(readSec && readSec.hidden, false, '默认展开「阅读」分类');
+  eq(denoiseSec && denoiseSec.hidden, true, '「去噪」默认收起');
+  ok(!!readSec && !!readSec.querySelector('.xui-row[data-key="fontScale"]'), '阅读分类含字号滑块');
+  eq(!!readSec && readSec.querySelectorAll('.xui-row[data-region]').length, 4, '阅读分类含四区块覆盖');
+
+  // 齿轮点击打开
+  gear.click();
+  eq(overlay.hidden, false, '点击齿轮打开面板');
+  ok(sr.activeElement === sr.querySelector('.xui-search'), '打开后焦点进入搜索框');
+
+  // 分类切换
+  sr.querySelector('.xui-navitem[data-cat="denoise"]').click();
+  eq(denoiseSec.hidden, false, '点击导航切到「去噪」');
+  eq(readSec.hidden, true, '「阅读」同时收起');
+  eq(sr.querySelector('.xui-navitem[data-cat="denoise"]').getAttribute('data-active'), 'true', '当前分类导航高亮');
+
+  // 搜索过滤：跨分类命中 + 高亮 + 徽标
+  const search = sr.querySelector('.xui-search');
+  search.value = '趋势';
+  search.dispatchEvent(new win.Event('input', { bubbles: true }));
+  const trendRow = denoiseSec.querySelector('.xui-row[data-key="hideTrends"]');
+  const boldRow = readSec.querySelector('.xui-row[data-key="bold"]');
+  eq(trendRow.hidden, false, '搜索「趋势」命中 hideTrends 行');
+  eq(boldRow.hidden, true, '非命中行被隐藏');
+  ok(trendRow.classList.contains('xui-hit'), '命中行高亮');
+  eq(readSec.hidden, true, '无命中的「阅读」分类隐藏');
+  eq(sr.querySelector('.xui-navbadge[data-navbadge="denoise"]').textContent, '含匹配', '命中分类标「含匹配」');
+
+  // 清空复原
+  search.value = '';
+  search.dispatchEvent(new win.Event('input', { bubbles: true }));
+  eq(denoiseSec.hidden, false, '清空搜索恢复当前分类');
+  eq(readSec.hidden, true, '清空搜索后仍只显示当前分类');
+  eq(trendRow.classList.contains('xui-hit'), false, '清空后取消高亮');
+
+  // 回到阅读分类，验证改动标记与单行复原
+  sr.querySelector('.xui-navitem[data-cat="read"]').click();
+  eq(readSec.hidden, false, '点击导航回到「阅读」');
+  const fontRow = readSec.querySelector('.xui-row[data-key="fontScale"]');
+  const fontInput = fontRow.querySelector('input[type="range"]');
+  fontInput.value = '130';
+  fontInput.dispatchEvent(new win.Event('input', { bubbles: true }));
+  ok(fontRow.classList.contains('xui-changed'), '改字号后该行显示变更标记');
+  eq(sr.querySelector('.xui-navbadge[data-navbadge="read"]').textContent, '改1', '分类徽标显示「改1」');
+  fontRow.querySelector('.xui-revert').click();
+  eq(fontInput.value, '115', '单行复原回到默认 115');
+  eq(fontRow.classList.contains('xui-changed'), false, '复原后移除变更标记');
+
+  // 底栏恢复默认（当前分类）：写明项数 + 二次确认
+  const footReset = sr.querySelector('.xui-reset-cat');
+  ok((footReset.textContent || '').indexOf('7 项') >= 0, '底栏按钮写明当前分类项数（阅读 7 项）');
+  win.confirm = function () { return true; };
+  fontInput.value = '140';
+  fontInput.dispatchEvent(new win.Event('input', { bubbles: true }));
+  eq(fontInput.value, '140', '改字号到 140');
+  footReset.click();
+  eq(fontInput.value, '115', '恢复当前分类后字号回默认');
+
+  // 四区块覆盖：未覆盖时禁用滑块并显示跟随全局
+  const tlRow = readSec.querySelector('.xui-row[data-region="timeline"]');
+  const tlCb = tlRow.querySelector('.xui-ov');
+  const tlRange = tlRow.querySelector('.xui-ovrange');
+  const tlOut = tlRow.querySelector('.xui-ovout');
+  eq(tlRange.disabled, true, '未覆盖时区块滑块禁用');
+  ok((tlOut.textContent || '').indexOf('跟随全局') >= 0, '未覆盖时显示「跟随全局 X%」');
+  tlCb.checked = true;
+  tlCb.dispatchEvent(new win.Event('change', { bubbles: true }));
+  eq(tlRange.disabled, false, '开启覆盖后滑块可用');
+  ok(/^\d+%$/.test(tlOut.textContent), '开启覆盖后显示具体倍率');
+  tlRow.querySelector('.xui-revert').click();
+  eq(tlRange.disabled, true, '单行复原后回到跟随全局');
+
+  // 导入 / 导出控件
+  ok(!!sr.querySelector('.xui-export') && !!sr.querySelector('.xui-import'), '底栏导出/导入按钮存在');
+  ok(!!sr.querySelector('input[type="file"]'), '导入文件输入存在');
+
+  // 高级分类：全局重置与恢复按钮位置
+  const advSec = sr.querySelector('.xui-cat[data-cat="advanced"]');
+  ok(!!advSec.querySelector('[data-action="resetAll"]'), '高级分类含全局重置');
+  ok(!!advSec.querySelector('[data-action="resetGear"]'), '高级分类含恢复按钮位置');
+
+  // 点击遮罩关闭
+  overlay.click();
+  eq(overlay.hidden, true, '点击遮罩关闭面板');
 
   finish(ctx.dom);
 }

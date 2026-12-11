@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         X UI Enhancer · 放大字号 + 时间线 + 去噪 + 媒体下载
 // @namespace    zoodle-scripts/x-ui-enhancer
-// @version      0.2.1
-// @description  放大 X/Twitter 字号、加宽时间线、行高与加粗、媒体自适应；三大去噪（推广/页面杂物/布局精简）；每条推文媒体下载。右下角齿轮设置浮层，5 组设置+搜索过滤，实时生效并持久化，支持导出/导入。
+// @version      0.2.2
+// @description  放大 X/Twitter 字号、加宽时间线、行高与加粗、媒体自适应；三大去噪（推广/页面杂物/布局精简）；每条推文媒体下载。右下角齿轮打开分类式设置面板（左导航+右设置+搜索过滤），实时生效并持久化，支持导出/导入。
 // @author       zoodle-scripts
 // @match        https://x.com/*
 // @match        https://twitter.com/*
@@ -20,7 +20,7 @@
 // ==/UserScript==
 
 /*
- * X UI Enhancer v0.2.1
+ * X UI Enhancer v0.2.2
  * 纯前端用户脚本：
  *  - 无外部依赖 / CDN；设置与逻辑均本地。
  *  - 不采集、不上报；除「下载按钮」在用户点击时向 X 的 CDN 请求该媒体文件本身外，无任何其它网络请求。
@@ -31,7 +31,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.2.1';
+  const VERSION = '0.2.2';
   var STORE_KEY = 'xui-settings-v2';
 
   // ---------------------------------------------------------------------------
@@ -39,7 +39,7 @@
   // ---------------------------------------------------------------------------
   var DEFAULTS = {
     // ① 阅读
-    fontScale: 115,      // 全局字号倍率 %，100–160
+    fontScale: 115,      // 全局字号倍率 %，85–150
     lineHeight: 1.5,     // 正文行高 1.3–1.8
     bold: false,         // 正文略加粗
     overrides: {         // 分区块单独倍率；null = 跟随全局
@@ -49,7 +49,7 @@
       modal: null
     },
     // ② 宽度
-    colWidth: 900,       // 时间线主列宽（视觉 px），600–1200
+    colWidth: 600,       // 时间线主列宽（视觉 px），480–760
 
     // ③ 去噪（全部默认关闭）
     hidePromoted: false,          // 组1：隐藏推广帖
@@ -134,10 +134,10 @@
     function ovOne(k) {
       var v = ov[k];
       if (v == null || v === '') return null;
-      return clampNum(v, 100, 160, null);
+      return clampNum(v, 85, 150, null);
     }
     return {
-      fontScale: clampNum(src.fontScale, 100, 160, DEFAULTS.fontScale),
+      fontScale: clampNum(src.fontScale, 85, 150, DEFAULTS.fontScale),
       lineHeight: clampNum(src.lineHeight, 1.3, 1.8, DEFAULTS.lineHeight),
       bold: boolOf(src.bold, DEFAULTS.bold),
       overrides: {
@@ -146,7 +146,7 @@
         notifications: ovOne('notifications'),
         modal: ovOne('modal')
       },
-      colWidth: clampNum(src.colWidth, 600, 1200, DEFAULTS.colWidth),
+      colWidth: clampNum(src.colWidth, 480, 760, DEFAULTS.colWidth),
 
       hidePromoted: boolOf(src.hidePromoted, DEFAULTS.hidePromoted),
       blockAdVideoLinks: boolOf(src.blockAdVideoLinks, DEFAULTS.blockAdVideoLinks),
@@ -599,77 +599,356 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 设置浮层 UI（独立 Shadow DOM）
+  // 设置面板 UI（独立 Shadow DOM；左分类导航 + 右设置 + 顶栏搜索 + 底栏操作）
   // ---------------------------------------------------------------------------
   var UI_CSS = [
     ':host{all:initial;}',
     '.xui-root{',
-    '  --bg:#ffffff; --fg:#0f1419; --muted:#536471; --line:#e1e8ed; --field:#f7f9f9; --accent:#1d9bf0;',
-    '  position:relative; font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;',
+    '  --bg:#ffffff; --fg:#0f1419; --muted:#536471; --line:#e1e8ed; --field:#f7f9f9;',
+    '  --accent:#1d9bf0; --danger:#f4212e;',
+    '  font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;',
     '  font-size:13px; line-height:1.5; color:var(--fg);',
     '}',
+    '.xui-root *{ box-sizing:border-box; }',
     '.xui-root[data-theme="dark"]{ --bg:#15202b; --fg:#e7e9ea; --muted:#8b98a5; --line:#38444d; --field:#1e2732; }',
+
+    /* ===== 可拖动齿轮 ===== */
     '.xui-gear{ width:52px; height:52px; min-width:52px; border-radius:50%; border:2px solid rgba(255,255,255,.92);',
     '  cursor:grab; touch-action:none; user-select:none; background:linear-gradient(180deg,#1d9bf0,#1a7fd0); color:#fff;',
     '  font-size:25px; line-height:1; display:flex; align-items:center; justify-content:center;',
     '  box-shadow:0 4px 16px rgba(29,155,240,.55), 0 1px 4px rgba(0,0,0,.35); }',
     '.xui-gear:hover{ filter:brightness(1.08); box-shadow:0 6px 20px rgba(29,155,240,.7); }',
     '.xui-gear[data-dragging="true"]{ cursor:grabbing; filter:brightness(1.12); }',
-    '.xui-panel{ position:absolute; right:0; bottom:62px; width:328px; max-height:76vh; overflow:auto;',
-    '  background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:14px;',
-    '  box-shadow:0 10px 34px rgba(0,0,0,.28); }',
-    '.xui-panel[hidden]{ display:none; }',
-    '.xui-phead{ display:flex; align-items:center; justify-content:space-between; padding:12px 14px;',
-    '  border-bottom:1px solid var(--line); background:var(--bg); font-weight:700; font-size:14px; }',
-    '.xui-phead small{ color:var(--muted); font-weight:400; }',
-    '.xui-close{ border:none; background:transparent; color:var(--muted); font-size:18px; cursor:pointer; padding:2px 6px; border-radius:6px; }',
-    '.xui-close:hover{ background:var(--field); color:var(--fg); }',
-    '.xui-searchwrap{ position:sticky; top:0; z-index:2; padding:8px 14px; background:var(--bg); border-bottom:1px solid var(--line); }',
-    '.xui-search{ width:100%; box-sizing:border-box; padding:7px 10px; border-radius:9px; border:1px solid var(--line);',
+
+    /* ===== 模态遮罩与卡片 ===== */
+    '.xui-overlay{ position:fixed; inset:0; z-index:1; display:flex; align-items:center; justify-content:center;',
+    '  padding:0; background:rgba(0,0,0,.45); }',
+    '.xui-overlay[hidden]{ display:none; }',
+    '.xui-panel{ display:flex; flex-direction:column; width:min(1040px,92vw); height:min(86vh,820px);',
+    '  background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:16px; overflow:hidden;',
+    '  box-shadow:0 24px 70px rgba(0,0,0,.45); }',
+    '@media (min-width:860px){ .xui-panel{ min-width:860px; } }',
+
+    /* ===== 顶栏：标题 + 搜索 + 关闭 ===== */
+    '.xui-phead{ flex:0 0 auto; display:flex; align-items:center; gap:16px; padding:14px 20px;',
+    '  border-bottom:1px solid var(--line); background:var(--bg); }',
+    '.xui-title{ font-size:16px; font-weight:700; white-space:nowrap; }',
+    '.xui-title small{ margin-left:6px; color:var(--muted); font-weight:400; font-size:11px; }',
+    '.xui-searchwrap{ margin-left:auto; }',
+    '.xui-search{ width:260px; padding:8px 12px; border-radius:10px; border:1px solid var(--line);',
     '  background:var(--field); color:var(--fg); font-size:13px; outline:none; }',
-    '.xui-body{ padding:4px 14px 12px; }',
-    '.xui-group{ padding:12px 0; border-bottom:1px solid var(--line); }',
-    '.xui-group:last-child{ border-bottom:none; }',
-    '.xui-gtitle{ font-weight:700; font-size:12px; color:var(--muted); margin:2px 0 8px; }',
-    '.xui-sub{ color:var(--muted); font-size:12px; margin:10px 0 6px; }',
-    '.xui-item{ margin:8px 0; }',
-    '.xui-row{ display:flex; align-items:center; gap:8px; }',
-    '.xui-row label{ flex:0 0 84px; color:var(--fg); }',
-    '.xui-row input[type="range"]{ flex:1 1 auto; min-width:0; accent-color:var(--accent); }',
-    '.xui-row output{ flex:0 0 54px; text-align:right; color:var(--muted); font-variant-numeric:tabular-nums; }',
-    '.xui-row button{ padding:6px 12px; border-radius:8px; border:1px solid var(--line); background:var(--field); color:var(--fg); cursor:pointer; font-size:12px; }',
-    '.xui-row button:hover{ border-color:var(--accent); }',
-    '.xui-region .xui-toggle{ flex:0 0 110px; margin:0; }',
-    '.xui-toggle{ display:flex; align-items:center; gap:6px; padding:4px 0; color:var(--fg); cursor:pointer; }',
-    '.xui-toggle input{ accent-color:var(--accent); }',
-    '.xui-hint{ color:var(--muted); font-size:11px; margin-top:6px; }',
-    '.xui-dl-prefix{ flex:1 1 auto; min-width:0; box-sizing:border-box; padding:7px 10px; border-radius:8px; border:1px solid var(--line); background:var(--field); color:var(--fg); font-size:13px; }',
-    '.xui-custom-css{ width:100%; box-sizing:border-box; border:1px solid var(--line); border-radius:8px; background:var(--field);',
-    '  color:var(--fg); font-family:ui-monospace,Consolas,monospace; font-size:12px; padding:8px; resize:vertical; }',
-    '.xui-toast{ position:absolute; right:0; bottom:62px; transform:translateY(8px); background:var(--fg); color:var(--bg);',
-    '  padding:8px 12px; border-radius:8px; font-size:12px; max-width:280px; box-shadow:0 6px 20px rgba(0,0,0,.3);',
-    '  opacity:0; transition:opacity .2s, transform .2s; pointer-events:none; z-index:10; }',
-    '.xui-toast.show{ opacity:1; transform:translateY(0); }'
+    '.xui-search:focus{ border-color:var(--accent); }',
+    '.xui-close{ flex:0 0 auto; border:none; background:transparent; color:var(--muted); font-size:20px;',
+    '  line-height:1; cursor:pointer; padding:2px 8px; border-radius:8px; }',
+    '.xui-close:hover{ background:var(--field); color:var(--fg); }',
+
+    /* ===== 主体：左导航 + 右内容 ===== */
+    '.xui-main{ flex:1 1 auto; display:flex; min-height:0; }',
+    '.xui-nav{ flex:0 0 200px; width:200px; padding:12px 10px; overflow-y:auto;',
+    '  border-right:1px solid var(--line); background:var(--field); }',
+    '.xui-navitem{ display:flex; align-items:center; gap:8px; width:100%; margin:2px 0; padding:10px 12px;',
+    '  border:none; border-radius:10px; background:transparent; color:var(--fg); font-size:13px;',
+    '  text-align:left; cursor:pointer; }',
+    '.xui-navitem:hover{ background:rgba(29,155,240,.10); }',
+    '.xui-navitem[data-active="true"]{ background:var(--bg); font-weight:700; box-shadow:0 1px 3px rgba(0,0,0,.12); }',
+    '.xui-navicon{ flex:0 0 22px; text-align:center; opacity:.85; }',
+    '.xui-navlabel{ flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }',
+    '.xui-navbadge{ flex:0 0 auto; color:var(--accent); font-size:10px; font-weight:600; }',
+    '.xui-content{ flex:1 1 auto; min-width:0; overflow-y:auto; overscroll-behavior:contain; padding:20px 24px 40px; }',
+
+    /* ===== 分类与子节 ===== */
+    '.xui-cat[hidden]{ display:none; }',
+    '.xui-cathead{ display:flex; align-items:baseline; gap:8px; margin:0 0 4px; font-size:15px; font-weight:700; }',
+    '.xui-catbadge{ color:var(--accent); font-size:11px; font-weight:600; }',
+    '.xui-catdesc{ margin:0 0 14px; color:var(--muted); font-size:12px; }',
+    '.xui-sub{ margin:18px 0 4px; color:var(--muted); font-size:11px; font-weight:700; letter-spacing:.04em; }',
+    '.xui-sub[hidden]{ display:none; }',
+
+    /* ===== 设置行 ===== */
+    '.xui-row{ position:relative; display:flex; align-items:center; gap:16px; padding:10px 0 10px 14px;',
+    '  border-bottom:1px solid var(--line); }',
+    '.xui-row:last-child{ border-bottom:none; }',
+    '.xui-row[hidden]{ display:none; }',
+    '.xui-row::before{ content:""; position:absolute; left:0; top:8px; bottom:8px; width:2px; border-radius:2px;',
+    '  background:transparent; }',
+    '.xui-row.xui-changed::before{ background:var(--accent); }',
+    '.xui-row.xui-hit, .xui-note.xui-hit{ background:rgba(29,155,240,.08); border-radius:8px; }',
+    '.xui-row-block{ display:block; }',
+    '.xui-blockhead{ display:flex; align-items:flex-start; gap:16px; }',
+    '.xui-label{ flex:1 1 auto; min-width:0; }',
+    '.xui-ltext{ font-size:13px; }',
+    '.xui-ldesc{ margin-top:2px; color:var(--muted); font-size:11px; }',
+    '.xui-ctl{ flex:0 0 auto; display:flex; align-items:center; gap:10px; }',
+
+    /* ===== 控件：开关 / 滑块 / 文本 / CSS ===== */
+    '.xui-switch{ position:relative; display:inline-flex; width:40px; height:22px; flex:0 0 auto; }',
+    '.xui-switch input{ position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }',
+    '.xui-switch .xui-track{ position:absolute; inset:0; border-radius:999px; background:var(--line);',
+    '  transition:background .15s; pointer-events:none; }',
+    '.xui-switch .xui-track::after{ content:""; position:absolute; top:2px; left:2px; width:18px; height:18px;',
+    '  border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.35); transition:transform .15s; }',
+    '.xui-switch input:checked + .xui-track{ background:var(--accent); }',
+    '.xui-switch input:checked + .xui-track::after{ transform:translateX(18px); }',
+    '.xui-switch input:focus-visible + .xui-track{ outline:2px solid var(--accent); outline-offset:2px; }',
+    '.xui-switch input:disabled + .xui-track{ opacity:.5; }',
+    '.xui-range{ flex:0 0 200px; min-width:120px; accent-color:var(--accent); }',
+    '.xui-range:disabled{ opacity:.45; }',
+    '.xui-out{ flex:0 0 64px; text-align:right; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; }',
+    '.xui-row.xui-region .xui-range{ flex-basis:140px; }',
+    '.xui-row.xui-region .xui-out{ flex-basis:104px; }',
+    '.xui-text{ width:240px; max-width:100%; padding:7px 10px; border-radius:8px; border:1px solid var(--line);',
+    '  background:var(--field); color:var(--fg); font-size:13px; outline:none; }',
+    '.xui-text:focus{ border-color:var(--accent); }',
+    '.xui-css{ width:100%; height:160px; margin-top:8px; padding:10px; border-radius:8px;',
+    '  border:1px solid var(--line); background:var(--field); color:var(--fg); font-size:12px;',
+    '  font-family:ui-monospace,Consolas,"Courier New",monospace; line-height:1.5; resize:vertical; outline:none; }',
+    '.xui-css:focus{ border-color:var(--accent); }',
+
+    /* ===== 单行复原按钮（仅改动行出现） ===== */
+    '.xui-revert{ border:none; background:transparent; color:var(--muted); font-size:15px; line-height:1;',
+    '  cursor:pointer; padding:3px 5px; border-radius:6px; opacity:0; transition:opacity .12s; }',
+    '.xui-row:hover .xui-revert, .xui-revert:focus-visible{ opacity:1; }',
+    '.xui-revert:hover{ background:var(--field); color:var(--accent); }',
+    '.xui-row:not(.xui-changed) .xui-revert{ display:none; }',
+
+    /* ===== 按钮 / 说明 / 底栏 ===== */
+    '.xui-btn{ border:1px solid var(--line); background:var(--field); color:var(--fg); border-radius:9px;',
+    '  padding:7px 14px; font-size:12px; cursor:pointer; }',
+    '.xui-btn:hover{ border-color:var(--accent); }',
+    '.xui-btn.xui-danger{ color:var(--danger); border-color:rgba(244,33,46,.45); }',
+    '.xui-btn.xui-danger:hover{ background:rgba(244,33,46,.08); }',
+    '.xui-actions{ display:flex; flex-wrap:wrap; gap:10px; margin-top:12px; }',
+    '.xui-note{ margin:14px 0 0; padding:12px 14px; border:1px dashed var(--line); border-radius:10px;',
+    '  color:var(--muted); font-size:12px; }',
+    '.xui-note[hidden]{ display:none; }',
+    '.xui-pfoot{ flex:0 0 auto; display:flex; align-items:center; gap:12px; padding:12px 20px;',
+    '  border-top:1px solid var(--line); background:var(--bg); }',
+    '.xui-footright{ margin-left:auto; display:flex; align-items:center; gap:10px; }',
+    '.xui-saved{ color:var(--muted); font-size:11px; white-space:nowrap; }',
+
+    /* ===== 轻提示 ===== */
+    '.xui-toast{ position:fixed; left:50%; bottom:28px; transform:translate(-50%,8px); background:var(--fg);',
+    '  color:var(--bg); padding:9px 14px; border-radius:9px; font-size:12px; box-shadow:0 8px 24px rgba(0,0,0,.35);',
+    '  opacity:0; transition:opacity .2s, transform .2s; pointer-events:none; z-index:2; }',
+    '.xui-toast.show{ opacity:1; transform:translate(-50%,0); }',
+
+    /* ===== 窄屏降级（只改布局，不删项） ===== */
+    '@media (max-width:1040px){',
+    '  .xui-nav{ flex-basis:160px; width:160px; padding:10px 6px; }',
+    '  .xui-navitem{ padding:9px 10px; }',
+    '}',
+    '@media (max-width:860px){',
+    '  .xui-panel{ width:100vw; height:100vh; border-radius:0; border:none; }',
+    '  .xui-main{ flex-direction:column; }',
+    '  .xui-nav{ flex:0 0 auto; width:auto; display:flex; gap:6px; overflow-x:auto; overflow-y:hidden;',
+    '    border-right:none; border-bottom:1px solid var(--line); padding:8px 10px; }',
+    '  .xui-navitem{ width:auto; flex:0 0 auto; margin:0; padding:8px 10px; white-space:nowrap; }',
+    '  .xui-navlabel{ flex:0 0 auto; }',
+    '}',
+    '@media (max-width:560px){',
+    '  .xui-phead{ flex-wrap:wrap; gap:10px; padding:12px 14px; }',
+    '  .xui-searchwrap{ order:3; margin-left:0; width:100%; }',
+    '  .xui-search{ width:100%; }',
+    '  .xui-content{ padding:14px 16px 32px; }',
+    '  .xui-row{ flex-direction:column; align-items:stretch; gap:8px; padding-left:12px; }',
+    '  .xui-ctl{ width:100%; }',
+    '  .xui-range{ flex:1 1 auto; }',
+    '  .xui-row.xui-region .xui-range{ flex:1 1 auto; }',
+    '  .xui-row.xui-region .xui-out{ flex:0 0 92px; }',
+    '  .xui-text{ width:100%; }',
+    '  .xui-pfoot{ flex-wrap:wrap; padding:10px 14px; }',
+    '  .xui-footright{ width:100%; justify-content:flex-end; }',
+    '}'
   ].join('\n');
 
-  function regionRow(key, label, search) {
-    return '<div class="xui-item xui-row xui-region" data-region="' + key + '" data-search="' + label + ' ' + search + '">' +
-      '<label class="xui-toggle"><input type="checkbox" class="xui-ov" data-region="' + key + '"> ' + label + '</label>' +
-      '<input type="range" class="xui-ovrange" data-region="' + key + '" min="100" max="160" step="1" disabled>' +
-      '<output class="xui-ovout" data-region="' + key + '">—</output>' +
-      '</div>';
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
   }
-  function itemSlider(cls, label, min, max, step, outCls, search) {
-    return '<div class="xui-item xui-row" data-search="' + label + ' ' + (search || '') + '"><label>' + label + '</label>' +
-      '<input type="range" class="' + cls + '" min="' + min + '" max="' + max + '" step="' + step + '">' +
-      '<output class="' + outCls + '"></output></div>';
+
+  function uiNum(v, min, max, def, step) {
+    var n = typeof v === 'number' ? v : parseFloat(v);
+    if (!isFinite(n)) return def;
+    n = Math.max(min, Math.min(max, n));
+    if (step) n = Math.round(n / step) * step;
+    return Math.round(n * 10000) / 10000;
   }
-  function itemToggle(cls, label, search) {
-    return '<label class="xui-item xui-toggle" data-search="' + label + ' ' + (search || '') + '"><input type="checkbox" class="' + cls + '"> ' + label + '</label>';
+
+  // ---- 面板数据模型：5 个分类，全部设置项 ----
+  var REGIONS = [
+    { key: 'timeline', label: '时间线主列', search: 'timeline 时间线 主列' },
+    { key: 'sidebar', label: '侧栏', search: 'sidebar 侧栏 侧边栏' },
+    { key: 'notifications', label: '通知页', search: 'notifications 通知' },
+    { key: 'modal', label: '弹窗 / 详情', search: 'modal 弹窗 详情 dialog' }
+  ];
+
+  var CATS = [
+    {
+      id: 'read', icon: 'Aa', label: '阅读',
+      desc: '整页字号、分区块倍率、行高与字重。拖动滑块即时生效。',
+      items: [
+        { kind: 'range', key: 'fontScale', label: '全局字号', desc: '85%–150% 等比缩放整页文字；快捷键 Alt+↑ / Alt+↓', min: 85, max: 150, step: 5, fmt: 'percent', search: '字号 字体 大小 font size scale 缩放 倍率' },
+        { kind: 'sub', label: '分区块单独倍率' },
+        { kind: 'region', key: 'timeline', label: '时间线主列', desc: '未开启时跟随全局字号', search: 'timeline 时间线 主列' },
+        { kind: 'region', key: 'sidebar', label: '侧栏', desc: '未开启时跟随全局字号', search: 'sidebar 侧栏 侧边栏' },
+        { kind: 'region', key: 'notifications', label: '通知页', desc: '未开启时跟随全局字号', search: 'notifications 通知' },
+        { kind: 'region', key: 'modal', label: '弹窗 / 详情', desc: '未开启时跟随全局字号', search: 'modal 弹窗 详情 dialog' },
+        { kind: 'range', key: 'lineHeight', label: '正文行高', desc: '只作用于推文正文', min: 1.3, max: 1.8, step: 0.05, fmt: 'lh', search: '行高 line height 间距' },
+        { kind: 'switch', key: 'bold', label: '正文略加粗', desc: '推文正文使用更粗字重', search: '加粗 bold 字重 粗体' }
+      ]
+    },
+    {
+      id: 'width', icon: '↔', label: '宽度与布局',
+      desc: '时间线宽度与页面布局精简。列宽按字号倍率自动补偿，窗口过窄时收敛。',
+      items: [
+        { kind: 'range', key: 'colWidth', label: '时间线宽度', desc: '主列视觉宽度（480–760px）', min: 480, max: 760, step: 10, fmt: 'px', search: '宽度 列宽 width column 时间线' },
+        { kind: 'switch', key: 'hideTopBar', label: '隐藏吸顶顶栏', search: '顶栏 topbar 吸顶 header 头部' },
+        { kind: 'switch', key: 'noTimelineBorder', label: '去时间线边框', search: '边框 border 分隔线 线条' },
+        { kind: 'switch', key: 'inlineVideo', label: '视频内嵌播放', desc: '实验项，失败自动降级', search: '视频 video 内嵌 inline 实验' },
+        { kind: 'switch', key: 'defaultFollowing', label: '默认停在 Following', desc: '实验项，失败自动降级', search: 'following 正在关注 默认 实验' },
+        { kind: 'switch', key: 'restoreExternalTitles', label: '还原外链标题', desc: '实验项：无网络请求，只展示链接原文', search: '外链 标题 link title 实验' }
+      ]
+    },
+    {
+      id: 'denoise', icon: '⊘', label: '去噪',
+      desc: '全部默认关闭；每个开关独立生效，失效只影响自身。',
+      items: [
+        { kind: 'sub', label: '推广 / 广告' },
+        { kind: 'switch', key: 'hidePromoted', label: '隐藏推广帖', desc: '识别 Ad / Promoted / 推广 标签', search: '推广 广告 promoted ad 推广帖' },
+        { kind: 'switch', key: 'blockAdVideoLinks', label: '阻止广告外链跳转', desc: '改为内嵌播放，不打开广告链接', search: '广告 外链 ad link 跳转 内嵌' },
+        { kind: 'switch', key: 'hideAdVideoPosts', label: '隐藏带外链的广告视频帖', desc: '更激进，可能少见到部分视频', search: '广告视频 ad video 隐藏' },
+        { kind: 'sub', label: '页面杂物' },
+        { kind: 'switch', key: 'hideTrends', label: '隐藏右侧趋势栏', search: '趋势 trends 右侧栏 侧栏' },
+        { kind: 'switch', key: 'hideWhoToFollow', label: '隐藏「Who to follow / 为你推荐」', search: '推荐 who to follow 为你推荐 you might like' },
+        { kind: 'switch', key: 'hideViewCount', label: '隐藏浏览量等虚荣数字', search: '浏览量 查看数 views 虚荣 数字' },
+        { kind: 'switch', key: 'hideGrokCallsMoney', label: '隐藏 Grok / Calls / Money 入口', search: 'grok calls money 新入口' },
+        { kind: 'switch', key: 'hideSearchBar', label: '隐藏搜索栏', desc: '谨慎：会同时隐藏页面顶部搜索', search: '搜索 search bar 搜索栏' }
+      ]
+    },
+    {
+      id: 'media', icon: '⤓', label: '媒体与下载',
+      desc: '每条推文媒体角落的下载按钮与文件命名。',
+      items: [
+        { kind: 'switch', key: 'downloadButtons', label: '显示媒体下载按钮', desc: '悬停图片 / 视频时出现，不干扰原点击与全屏', search: '下载 download 按钮 媒体' },
+        { kind: 'text', key: 'filenamePrefix', label: '文件名前缀', placeholder: '可留空（默认无前缀）', desc: '命名：前缀_用户名_推文ID_序号.扩展名', search: '前缀 prefix 文件名 filename 命名' },
+        { kind: 'note', label: '媒体布局', text: '图片 / 视频尺寸与圆角等布局设置将在后续版本提供；当前媒体始终跟随主列宽度自适应，不溢出、不裁切。', search: '媒体 布局 media layout 图片 视频 尺寸 圆角' }
+      ]
+    },
+    {
+      id: 'advanced', icon: '⋯', label: '高级',
+      desc: '自定义样式与批量操作。批量操作会二次确认。',
+      items: [
+        { kind: 'css', key: 'customCss', label: '自定义 CSS', desc: '追加在脚本样式之后，留空即禁用', placeholder: '例如：.r-1habvwh { color: red; }', search: '自定义 css custom 样式 兜底' },
+        { kind: 'button', action: 'resetAll', label: '恢复全部默认', desc: '重置所有分类，并恢复设置按钮位置', danger: true, search: '重置 恢复 全部 reset 默认' },
+        { kind: 'button', action: 'resetGear', label: '恢复设置按钮位置', desc: '把右下角齿轮移回默认位置', search: '按钮 位置 齿轮 gear position 复位' }
+      ]
+    }
+  ];
+
+  // 可绑定设置项的扁平表（不含子节 / 说明 / 按钮）
+  var FIELDS = [];
+  CATS.forEach(function (cat) {
+    cat.items.forEach(function (it) {
+      if (it.kind === 'switch' || it.kind === 'range' || it.kind === 'text' || it.kind === 'css' || it.kind === 'region') {
+        FIELDS.push({ kind: it.kind, key: it.key, cat: cat.id, min: it.min, max: it.max, step: it.step, fmt: it.fmt });
+      }
+    });
+  });
+
+  function rowAttrs(it) {
+    var hay = it.label + ' ' + (it.search || '') + (it.desc ? ' ' + it.desc : '');
+    var attrs = ' data-search="' + esc(hay) + '"';
+    if (it.kind === 'region') attrs += ' data-region="' + it.key + '"';
+    else if (it.key) attrs += ' data-key="' + it.key + '"';
+    return attrs;
+  }
+
+  function labelHtml(it) {
+    return '<div class="xui-label"><div class="xui-ltext">' + esc(it.label) + '</div>' +
+      (it.desc ? '<div class="xui-ldesc">' + esc(it.desc) + '</div>' : '') + '</div>';
+  }
+
+  function revertBtn(extra) {
+    return '<button class="xui-revert" type="button" title="恢复此项默认" aria-label="恢复此项默认"' +
+      (extra || '') + '>\u21ba</button>';
+  }
+
+  function rowSwitch(it) {
+    return '<div class="xui-row" data-kind="switch"' + rowAttrs(it) + '>' + labelHtml(it) +
+      '<div class="xui-ctl"><label class="xui-switch"><input type="checkbox" class="xui-in">' +
+      '<span class="xui-track"></span></label>' + revertBtn('') + '</div></div>';
+  }
+
+  function rowRange(it) {
+    return '<div class="xui-row" data-kind="range"' + rowAttrs(it) + '>' + labelHtml(it) +
+      '<div class="xui-ctl"><input type="range" class="xui-range xui-in" min="' + it.min + '" max="' + it.max +
+      '" step="' + it.step + '"><output class="xui-out"></output>' + revertBtn('') + '</div></div>';
+  }
+
+  function rowRegion(it) {
+    return '<div class="xui-row xui-region" data-kind="region"' + rowAttrs(it) + '>' + labelHtml(it) +
+      '<div class="xui-ctl">' +
+      '<label class="xui-switch"><input type="checkbox" class="xui-ov" data-region="' + it.key + '">' +
+      '<span class="xui-track"></span></label>' +
+      '<input type="range" class="xui-range xui-ovrange" data-region="' + it.key + '" min="85" max="150" step="5" disabled>' +
+      '<output class="xui-out xui-ovout" data-region="' + it.key + '"></output>' +
+      revertBtn(' data-region="' + it.key + '"') +
+      '</div></div>';
+  }
+
+  function rowText(it) {
+    return '<div class="xui-row" data-kind="text"' + rowAttrs(it) + '>' + labelHtml(it) +
+      '<div class="xui-ctl"><input type="text" class="xui-text xui-in" placeholder="' + esc(it.placeholder || '') + '">' +
+      revertBtn('') + '</div></div>';
+  }
+
+  function rowCss(it) {
+    return '<div class="xui-row xui-row-block" data-kind="css"' + rowAttrs(it) + '>' +
+      '<div class="xui-blockhead">' + labelHtml(it) + revertBtn('') + '</div>' +
+      '<textarea class="xui-css xui-in" placeholder="' + esc(it.placeholder || '') + '" spellcheck="false"></textarea></div>';
+  }
+
+  function rowButton(it) {
+    return '<div class="xui-row xui-row-block" data-kind="button"' + rowAttrs(it) + '>' +
+      '<div class="xui-blockhead">' + labelHtml(it) + '</div>' +
+      '<div class="xui-actions"><button class="xui-btn' + (it.danger ? ' xui-danger' : '') +
+      '" type="button" data-action="' + it.action + '">' + esc(it.label) + '</button></div></div>';
+  }
+
+  function rowNote(it) {
+    return '<div class="xui-note" data-kind="note"' + rowAttrs(it) + '><strong>' + esc(it.label) + '</strong>　' +
+      esc(it.text) + '</div>';
+  }
+
+  function catHtml(cat) {
+    var body = cat.items.map(function (it) {
+      if (it.kind === 'sub') return '<div class="xui-sub">' + esc(it.label) + '</div>';
+      if (it.kind === 'switch') return rowSwitch(it);
+      if (it.kind === 'range') return rowRange(it);
+      if (it.kind === 'region') return rowRegion(it);
+      if (it.kind === 'text') return rowText(it);
+      if (it.kind === 'css') return rowCss(it);
+      if (it.kind === 'button') return rowButton(it);
+      if (it.kind === 'note') return rowNote(it);
+      return '';
+    }).join('');
+    return '<section class="xui-cat" data-cat="' + cat.id + '" hidden>' +
+      '<h3 class="xui-cathead">' + esc(cat.label) + '<span class="xui-catbadge" data-catbadge="' + cat.id + '"></span></h3>' +
+      (cat.desc ? '<p class="xui-catdesc">' + esc(cat.desc) + '</p>' : '') + body + '</section>';
+  }
+
+  function navHtml() {
+    return CATS.map(function (c) {
+      return '<button class="xui-navitem" type="button" data-cat="' + c.id + '">' +
+        '<span class="xui-navicon">' + esc(c.icon) + '</span>' +
+        '<span class="xui-navlabel">' + esc(c.label) + '</span>' +
+        '<span class="xui-navbadge" data-navbadge="' + c.id + '"></span></button>';
+    }).join('');
   }
 
   var hostEl = null, shadow = null, wrap = null;
-  var el = {};
+  var el = { activeCat: 'read' };
 
   function buildUi() {
     var container = document.createElement('div');
@@ -678,98 +957,30 @@
     container.innerHTML =
       '<style>' + UI_CSS + '</style>' +
       '<button class="xui-gear" type="button" title="X 界面设置（可拖动）" aria-label="X 界面设置">\u2699</button>' +
-      '<section class="xui-panel" hidden>' +
-        '<header class="xui-phead"><span>X 界面优化 <small>v' + VERSION + '</small></span>' +
-          '<button class="xui-close" type="button" title="关闭">\u00d7</button></header>' +
-        '<div class="xui-searchwrap"><input type="search" class="xui-search" placeholder="搜索设置项…"></div>' +
-        '<div class="xui-body">' +
-
-          '<div class="xui-group" data-g="read">' +
-            '<div class="xui-gtitle">① 阅读</div>' +
-            itemSlider('xui-font', '全局字号', 100, 160, 1, 'xui-font-out', '字号 font size 倍率') +
-            '<div class="xui-hint">整页字号倍率（100%–160%）。快捷键 Alt+\u2191 / Alt+\u2193 即时增减。</div>' +
-            '<div class="xui-sub">分区块单独倍率（不勾选＝跟随全局）</div>' +
-            regionRow('timeline', '时间线主列', 'timeline 主列') +
-            regionRow('sidebar', '侧栏', 'sidebar 侧边栏') +
-            regionRow('notifications', '通知页', 'notifications 通知') +
-            regionRow('modal', '弹窗/详情', 'modal 弹窗 详情 dialog') +
-            itemSlider('xui-lh', '行高', 1.3, 1.8, 0.05, 'xui-lh-out', '行高 line-height') +
-            itemToggle('xui-toggle-bold', '正文略加粗', 'bold 加粗 字重') +
+      '<div class="xui-overlay" hidden>' +
+        '<section class="xui-panel" role="dialog" aria-modal="true" aria-label="X 界面设置">' +
+          '<header class="xui-phead">' +
+            '<div class="xui-title">X 界面优化<small>v' + VERSION + '</small></div>' +
+            '<div class="xui-searchwrap"><input type="search" class="xui-search" placeholder="搜索设置项（支持同义词）"></div>' +
+            '<button class="xui-close" type="button" title="关闭" aria-label="关闭">\u00d7</button>' +
+          '</header>' +
+          '<div class="xui-main">' +
+            '<nav class="xui-nav">' + navHtml() + '</nav>' +
+            '<div class="xui-content">' + CATS.map(catHtml).join('') + '</div>' +
           '</div>' +
-
-          '<div class="xui-group" data-g="width">' +
-            '<div class="xui-gtitle">② 宽度</div>' +
-            itemSlider('xui-col', '时间线宽度', 600, 1200, 10, 'xui-col-out', '宽度 width 列宽 column') +
-          '</div>' +
-
-          '<div class="xui-group" data-g="denoise">' +
-            '<div class="xui-gtitle">③ 去噪（默认全关）</div>' +
-            '<div class="xui-sub">推广 / 广告</div>' +
-            itemToggle('xui-hide-promoted', '隐藏推广帖（Ad / Promoted / 推广）', '推广 广告 promoted ad 推广帖') +
-            itemToggle('xui-block-adlinks', '阻止广告外链跳转、改为内嵌播放', '广告 外链 ad link 跳转 内嵌') +
-            itemToggle('xui-hide-advideo', '隐藏带外链的广告视频帖（更激进）', '广告视频 ad video 隐藏') +
-            '<div class="xui-sub">页面杂物</div>' +
-            itemToggle('xui-hide-trends', '隐藏右侧趋势栏', '趋势 trends 右侧栏 侧栏') +
-            itemToggle('xui-hide-who', '隐藏「Who to follow / 为你推荐」模块', '推荐 who to follow 为你推荐 you might like') +
-            itemToggle('xui-hide-views', '隐藏浏览量等虚荣数字', '浏览量 查看数 views 虚荣') +
-            itemToggle('xui-hide-grok', '隐藏 Grok / Calls / Money 入口', 'grok calls money 新入口') +
-            itemToggle('xui-hide-search', '隐藏搜索栏（谨慎）', '搜索 search bar 搜索栏') +
-            '<div class="xui-sub">布局精简</div>' +
-            itemToggle('xui-hide-topbar', '隐藏吸顶顶栏', '顶栏 topbar 吸顶 header') +
-            itemToggle('xui-no-border', '去时间线边框', '边框 border 线条') +
-            itemToggle('xui-inline-video', '视频内嵌播放（实验）', '视频 video 内嵌 inline 实验') +
-            itemToggle('xui-default-following', '默认停在 Following（实验）', 'following 正在关注 默认 实验') +
-            itemToggle('xui-restore-titles', '还原外链标题（实验）', '外链 标题 link title 实验') +
-          '</div>' +
-
-          '<div class="xui-group" data-g="download">' +
-            '<div class="xui-gtitle">④ 下载</div>' +
-            itemToggle('xui-dl-buttons', '显示媒体下载按钮', '下载 download 按钮') +
-            '<div class="xui-item xui-row" data-search="文件名前缀 prefix filename 前缀">' +
-              '<label>文件名前缀</label>' +
-              '<input type="text" class="xui-dl-prefix" placeholder="可留空">' +
-            '</div>' +
-            '<div class="xui-hint">命名：前缀_用户名_推文ID_序号.扩展名；图片下载原图(name=orig)，视频取可下载的 mp4。</div>' +
-          '</div>' +
-
-          '<div class="xui-group" data-g="advanced">' +
-            '<div class="xui-gtitle">⑤ 高级</div>' +
-            '<div class="xui-item" data-search="自定义 css custom 样式 兜底">' +
-              '<div class="xui-sub" style="margin-top:0;">自定义 CSS（兜底，追加在脚本样式之后）</div>' +
-              '<textarea class="xui-custom-css" rows="4" placeholder="例如：.r-1habvwh { color: red; }"></textarea>' +
-            '</div>' +
-            '<div class="xui-item xui-row" data-search="重置 导出 导入 恢复按钮位置 reset export import position">' +
-              '<button class="xui-reset" type="button">重置</button>' +
-              '<button class="xui-export" type="button">导出</button>' +
-              '<button class="xui-import" type="button">导入</button>' +
-              '<button class="xui-reset-pos" type="button">恢复按钮位置</button>' +
+          '<footer class="xui-pfoot">' +
+            '<button class="xui-btn xui-reset-cat" type="button">恢复默认（当前分类）</button>' +
+            '<div class="xui-footright">' +
+              '<span class="xui-saved">已自动保存 · 即时生效</span>' +
+              '<button class="xui-btn xui-export" type="button">导出设置</button>' +
+              '<button class="xui-btn xui-import" type="button">导入设置</button>' +
               '<input type="file" class="xui-file" accept="application/json,.json" hidden>' +
             '</div>' +
-          '</div>' +
-
-        '</div>' +
-      '</section>';
+          '</footer>' +
+        '</section>' +
+      '</div>';
     return container;
   }
-
-  // 勾选框 -> 设置键 映射
-  var TOGGLES = {
-    'xui-toggle-bold': 'bold',
-    'xui-hide-trends': 'hideTrends',
-    'xui-hide-topbar': 'hideTopBar',
-    'xui-hide-views': 'hideViewCount',
-    'xui-hide-promoted': 'hidePromoted',
-    'xui-block-adlinks': 'blockAdVideoLinks',
-    'xui-hide-advideo': 'hideAdVideoPosts',
-    'xui-hide-who': 'hideWhoToFollow',
-    'xui-hide-grok': 'hideGrokCallsMoney',
-    'xui-hide-search': 'hideSearchBar',
-    'xui-no-border': 'noTimelineBorder',
-    'xui-inline-video': 'inlineVideo',
-    'xui-default-following': 'defaultFollowing',
-    'xui-restore-titles': 'restoreExternalTitles',
-    'xui-dl-buttons': 'downloadButtons'
-  };
 
   function detectTheme() {
     var dark = null;
@@ -820,9 +1031,9 @@
       hostEl.style.left = ''; hostEl.style.top = ''; hostEl.style.right = '20px'; hostEl.style.bottom = '20px';
       return;
     }
-    var b = gearBounds(), clamp = function (n) { return Math.max(0, Math.min(1, n)); };
-    hostEl.style.left = (b.left + clamp(pos.x) * (b.right - b.left)) + 'px';
-    hostEl.style.top = (b.top + clamp(pos.y) * (b.bottom - b.top)) + 'px';
+    var b = gearBounds(), clampPos = function (n) { return Math.max(0, Math.min(1, n)); };
+    hostEl.style.left = (b.left + clampPos(pos.x) * (b.right - b.left)) + 'px';
+    hostEl.style.top = (b.top + clampPos(pos.y) * (b.bottom - b.top)) + 'px';
     hostEl.style.right = 'auto'; hostEl.style.bottom = 'auto';
   }
   function saveGearPosFromDom() {
@@ -836,26 +1047,6 @@
   }
   function resetGearPosition() {
     settings.gearPos = null; save(); applyFloatingPosition();
-  }
-  // 面板相对齿轮展开；齿轮移动后保证面板尽量留在可视区
-  function positionPanel() {
-    try {
-      if (!el.panel || !hostEl) return;
-      var r = hostEl.getBoundingClientRect();
-      var pw = 328;
-      var openRight = (r.left - pw) < 8;
-      el.panel.style.left = openRight ? '0' : 'auto';
-      el.panel.style.right = openRight ? 'auto' : '0';
-      var openBelow = r.top < 300;
-      el.panel.style.top = openBelow ? (GEAR_SIZE + 8) + 'px' : 'auto';
-      el.panel.style.bottom = openBelow ? 'auto' : '62px';
-    } catch (e) { /* ignore */ }
-  }
-  function openSettingsPanel() {
-    try {
-      ensureHost();
-      if (el.panel) { el.panel.hidden = false; refreshTheme(); positionPanel(); }
-    } catch (e) { /* ignore */ }
   }
   function setupGearDrag() {
     if (!el.gear) return;
@@ -910,121 +1101,261 @@
     refreshTheme();
   }
 
-  function mountUi() {
-    el.gear = wrap.querySelector('.xui-gear');
-    el.panel = wrap.querySelector('.xui-panel');
-    el.close = wrap.querySelector('.xui-close');
-    el.search = wrap.querySelector('.xui-search');
-    el.font = wrap.querySelector('.xui-font');
-    el.fontOut = wrap.querySelector('.xui-font-out');
-    el.col = wrap.querySelector('.xui-col');
-    el.colOut = wrap.querySelector('.xui-col-out');
-    el.lh = wrap.querySelector('.xui-lh');
-    el.lhOut = wrap.querySelector('.xui-lh-out');
-    el.dlPrefix = wrap.querySelector('.xui-dl-prefix');
-    el.customCss = wrap.querySelector('.xui-custom-css');
-    el.reset = wrap.querySelector('.xui-reset');
-    el.exportBtn = wrap.querySelector('.xui-export');
-    el.importBtn = wrap.querySelector('.xui-import');
-    el.file = wrap.querySelector('.xui-file');
-    el.resetPos = wrap.querySelector('.xui-reset-pos');
-
-    el.toggles = {};
-    for (var cls in TOGGLES) {
-      if (!Object.prototype.hasOwnProperty.call(TOGGLES, cls)) continue;
-      (function (c, key) {
-        var node = wrap.querySelector('.' + c);
-        el.toggles[c] = node;
-        if (node) node.addEventListener('change', function () {
-          settings[key] = !!node.checked;
-          persistApply();
-        });
-      })(cls, TOGGLES[cls]);
-    }
-
-    el.ov = {}; el.ovRange = {}; el.ovOut = {};
-    ['timeline', 'sidebar', 'notifications', 'modal'].forEach(function (k) {
-      el.ov[k] = wrap.querySelector('.xui-ov[data-region="' + k + '"]');
-      el.ovRange[k] = wrap.querySelector('.xui-ovrange[data-region="' + k + '"]');
-      el.ovOut[k] = wrap.querySelector('.xui-ovout[data-region="' + k + '"]');
-      el.ov[k].addEventListener('change', function () {
-        if (el.ov[k].checked) settings.overrides[k] = clampNum(settings.overrides[k] != null ? settings.overrides[k] : settings.fontScale, 100, 160, settings.fontScale);
-        else settings.overrides[k] = null;
-        persistApply();
-      });
-      el.ovRange[k].addEventListener('input', function () {
-        settings.overrides[k] = clampNum(el.ovRange[k].value, 100, 160, settings.fontScale);
-        persistApply();
-      });
-    });
-
-    el.gear.addEventListener('click', function (e) {
-      if (suppressGearClick) { suppressGearClick = false; e.preventDefault(); e.stopPropagation(); return; }
-      el.panel.hidden = !el.panel.hidden;
-      if (!el.panel.hidden) { refreshTheme(); positionPanel(); }
-    });
-    el.close.addEventListener('click', function () { el.panel.hidden = true; });
-    if (el.resetPos) el.resetPos.addEventListener('click', function () { resetGearPosition(); });
-    setupGearDrag();
-    applyFloatingPosition();
-
-    el.font.addEventListener('input', function () { settings.fontScale = clampNum(el.font.value, 100, 160, DEFAULTS.fontScale); persistApply(); });
-    el.col.addEventListener('input', function () { settings.colWidth = clampNum(el.col.value, 600, 1200, DEFAULTS.colWidth); persistApply(); });
-    el.lh.addEventListener('input', function () { settings.lineHeight = clampNum(el.lh.value, 1.3, 1.8, DEFAULTS.lineHeight); persistApply(); });
-
-    el.dlPrefix.addEventListener('input', function () { settings.filenamePrefix = el.dlPrefix.value; save(); });
-    var cssTimer = null;
-    el.customCss.addEventListener('input', function () {
-      settings.customCss = el.customCss.value;
-      if (cssTimer) clearTimeout(cssTimer);
-      cssTimer = setTimeout(function () { save(); ensureStyle(); }, 300);
-    });
-
-    el.search.addEventListener('input', filterSettings);
-    el.reset.addEventListener('click', function () { settings = cloneDefaults(); save(); apply(); syncUi(); ensureStyle(); scanDynamic(); });
-    el.exportBtn.addEventListener('click', exportJson);
-    el.importBtn.addEventListener('click', function () { el.file.click(); });
-    el.file.addEventListener('change', importJson);
-
-    syncUi();
+  function isFocused(node) {
+    try {
+      if (shadow && shadow.activeElement === node) return true;
+      return wrap && wrap.activeElement === node;
+    } catch (e) { return false; }
   }
 
-  function persistApply() { save(); apply(); syncUi(); scanDynamic(); }
+  function rowFor(f) {
+    if (f.kind === 'region') return wrap.querySelector('.xui-row[data-region="' + f.key + '"]');
+    return wrap.querySelector('.xui-row[data-key="' + f.key + '"]');
+  }
 
-  function filterSettings() {
-    var q = (el.search.value || '').trim().toLowerCase();
-    var items = wrap.querySelectorAll('.xui-item');
-    Array.prototype.forEach.call(items, function (it) {
-      var hay = ((it.getAttribute('data-search') || '') + ' ' + (it.textContent || '')).toLowerCase();
-      it.style.display = (!q || hay.indexOf(q) >= 0) ? '' : 'none';
+  function fmtVal(f, v) {
+    if (f.fmt === 'percent') return Math.round(v) + '%';
+    if (f.fmt === 'px') return Math.round(v) + 'px';
+    if (f.fmt === 'lh') return Number(v).toFixed(2);
+    return String(v);
+  }
+
+  function isChanged(f) {
+    if (f.kind === 'region') return settings.overrides[f.key] != null;
+    return settings[f.key] !== DEFAULTS[f.key];
+  }
+
+  function revertField(f) {
+    if (f.kind === 'region') settings.overrides[f.key] = null;
+    else settings[f.key] = JSON.parse(JSON.stringify(DEFAULTS[f.key]));
+    persistApply();
+  }
+
+  function wireField(f) {
+    if (f.kind === 'region') return;
+    var row = rowFor(f);
+    if (!row) return;
+    var revert = row.querySelector('.xui-revert');
+    if (revert) revert.addEventListener('click', function (e) {
+      e.preventDefault(); e.stopPropagation(); revertField(f);
     });
-    wrap.querySelectorAll('.xui-group').forEach(function (g) {
-      var its = g.querySelectorAll('.xui-item');
-      if (!its.length) { g.style.display = ''; return; }
-      var any = false;
-      Array.prototype.forEach.call(its, function (it) { if (it.style.display !== 'none') any = true; });
-      g.style.display = any ? '' : 'none';
+
+    if (f.kind === 'switch') {
+      var cb = row.querySelector('input[type="checkbox"]');
+      cb.addEventListener('change', function () {
+        settings[f.key] = !!cb.checked;
+        persistApply();
+      });
+    } else if (f.kind === 'range') {
+      var rng = row.querySelector('input[type="range"]');
+      rng.addEventListener('input', function () {
+        settings[f.key] = uiNum(rng.value, f.min, f.max, DEFAULTS[f.key], f.step);
+        persistApply();
+      });
+    } else if (f.kind === 'text') {
+      var txt = row.querySelector('input[type="text"]');
+      txt.addEventListener('input', function () {
+        settings[f.key] = txt.value;
+        save(); syncUi();
+      });
+    } else if (f.kind === 'css') {
+      var ta = row.querySelector('textarea');
+      var timer = null;
+      ta.addEventListener('input', function () {
+        settings[f.key] = ta.value;
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(function () { save(); ensureStyle(); syncUi(); }, 300);
+      });
+    }
+  }
+
+  function wireRegion(key) {
+    var row = wrap.querySelector('.xui-row[data-region="' + key + '"]');
+    if (!row) return;
+    var ov = row.querySelector('.xui-ov');
+    var rng = row.querySelector('.xui-ovrange');
+    var revert = row.querySelector('.xui-revert');
+    ov.addEventListener('change', function () {
+      if (ov.checked) {
+        settings.overrides[key] = uiNum(settings.overrides[key] != null ? settings.overrides[key] : settings.fontScale, 85, 150, settings.fontScale, 5);
+      } else {
+        settings.overrides[key] = null;
+      }
+      persistApply();
+    });
+    rng.addEventListener('input', function () {
+      settings.overrides[key] = uiNum(rng.value, 85, 150, settings.fontScale, 5);
+      persistApply();
+    });
+    if (revert) revert.addEventListener('click', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      settings.overrides[key] = null;
+      persistApply();
+    });
+  }
+
+  function setActiveCat(id) {
+    if (!el.cats || !el.cats[id]) return;
+    el.activeCat = id;
+    CATS.forEach(function (c) {
+      if (el.cats[c.id]) el.cats[c.id].hidden = (c.id !== id);
+      if (el.navItems[c.id]) el.navItems[c.id].setAttribute('data-active', c.id === id ? 'true' : 'false');
+    });
+    updateResetLabel();
+  }
+
+  function updateResetLabel() {
+    if (!el.footReset) return;
+    var cat = null;
+    CATS.forEach(function (c) { if (c.id === el.activeCat) cat = c; });
+    if (!cat) return;
+    var n = 0;
+    FIELDS.forEach(function (f) { if (f.cat === cat.id) n++; });
+    el.footReset.textContent = '恢复默认（' + cat.label + ' · ' + n + ' 项）';
+  }
+
+  function changedCount(catId) {
+    var n = 0;
+    FIELDS.forEach(function (f) { if (f.cat === catId && isChanged(f)) n++; });
+    return n;
+  }
+
+  function currentBadgeMode() {
+    return String((el.search && el.search.value) || '').trim() ? 'search' : 'changed';
+  }
+
+  function updateBadges(mode) {
+    if (!el.cats) return;
+    CATS.forEach(function (cat) {
+      var sec = el.cats[cat.id];
+      var nav = el.navItems[cat.id];
+      var text = '';
+      if (mode === 'search') {
+        var hits = parseInt((sec && sec.getAttribute('data-hits')) || '0', 10);
+        text = hits > 0 ? '含匹配' : '';
+      } else {
+        var n = changedCount(cat.id);
+        text = n > 0 ? '改' + n : '';
+      }
+      var nb = nav && nav.querySelector('.xui-navbadge');
+      if (nb) nb.textContent = text;
+      var cb = sec && sec.querySelector('.xui-catbadge');
+      if (cb) cb.textContent = text;
     });
   }
 
   function syncUi() {
     if (!wrap) return;
-    el.font.value = settings.fontScale; el.fontOut.textContent = settings.fontScale + '%';
-    el.col.value = settings.colWidth; el.colOut.textContent = settings.colWidth + 'px';
-    el.lh.value = settings.lineHeight; el.lhOut.textContent = Number(settings.lineHeight).toFixed(2);
-    el.dlPrefix.value = settings.filenamePrefix || '';
-    if (document.activeElement !== el.customCss) el.customCss.value = settings.customCss || '';
-    for (var cls in TOGGLES) {
-      if (!Object.prototype.hasOwnProperty.call(TOGGLES, cls)) continue;
-      var node = el.toggles[cls];
-      if (node) node.checked = !!settings[TOGGLES[cls]];
-    }
-    ['timeline', 'sidebar', 'notifications', 'modal'].forEach(function (k) {
-      var v = settings.overrides[k];
-      el.ov[k].checked = v != null;
-      if (v != null) { el.ovRange[k].disabled = false; el.ovRange[k].value = v; el.ovOut[k].textContent = v + '%'; }
-      else { el.ovRange[k].disabled = true; el.ovRange[k].value = settings.fontScale; el.ovOut[k].textContent = '—'; }
+    FIELDS.forEach(function (f) {
+      var row = rowFor(f);
+      if (!row) return;
+      row.classList.toggle('xui-changed', isChanged(f));
+      if (f.kind === 'region') {
+        var ov = row.querySelector('.xui-ov');
+        var rng = row.querySelector('.xui-ovrange');
+        var out = row.querySelector('.xui-ovout');
+        var v = settings.overrides[f.key];
+        ov.checked = v != null;
+        rng.disabled = v == null;
+        rng.value = v != null ? v : settings.fontScale;
+        out.textContent = v != null ? Math.round(v) + '%' : '跟随全局 ' + Math.round(settings.fontScale) + '%';
+      } else {
+        var input = row.querySelector('.xui-in');
+        if (!input) return;
+        if (f.kind === 'switch') input.checked = !!settings[f.key];
+        else if (f.kind === 'range') {
+          input.value = settings[f.key];
+          var o = row.querySelector('.xui-out');
+          if (o) o.textContent = fmtVal(f, settings[f.key]);
+        } else if (!isFocused(input)) {
+          input.value = settings[f.key] || '';
+        }
+      }
     });
+    updateBadges(currentBadgeMode());
+  }
+
+  function filterSettings() {
+    if (!el.cats || !wrap) return;
+    var q = String((el.search && el.search.value) || '').trim().toLowerCase();
+    var searching = !!q;
+    CATS.forEach(function (cat) {
+      var sec = el.cats[cat.id];
+      if (!sec) return;
+      var hits = 0;
+      var rows = sec.querySelectorAll('.xui-row[data-search], .xui-note[data-search]');
+      Array.prototype.forEach.call(rows, function (row) {
+        var hay = String(row.getAttribute('data-search') || '').toLowerCase();
+        var hit = !searching || hay.indexOf(q) >= 0;
+        row.hidden = !hit;
+        row.classList.toggle('xui-hit', searching && hit);
+        if (hit) hits++;
+      });
+      // 子节标题：其下到下一个子节之间若有可见行才显示
+      Array.prototype.forEach.call(sec.querySelectorAll('.xui-sub'), function (sub) {
+        var any = false, n = sub.nextElementSibling;
+        while (n && !(n.classList && n.classList.contains('xui-sub'))) {
+          if (!n.hidden && n.classList && (n.classList.contains('xui-row') || n.classList.contains('xui-note'))) any = true;
+          n = n.nextElementSibling;
+        }
+        sub.hidden = searching ? !any : false;
+      });
+      sec.setAttribute('data-hits', String(hits));
+      if (searching) sec.hidden = hits === 0;
+      else sec.hidden = cat.id !== el.activeCat;
+    });
+    updateBadges(searching ? 'search' : 'changed');
+  }
+
+  function persistApply() {
+    save();
+    apply();
+    syncUi();
+    filterSettings();
+    scanDynamic();
+  }
+
+  function resetCategory(catId) {
+    var cat = null;
+    CATS.forEach(function (c) { if (c.id === catId) cat = c; });
+    if (!cat) return;
+    var keys = [];
+    FIELDS.forEach(function (f) { if (f.cat === catId) keys.push(f); });
+    if (!keys.length) return;
+    var msg = '恢复「' + cat.label + '」分类的 ' + keys.length + ' 项设置为默认？\n（只影响该分类，其它分类保持不变）';
+    if (!window.confirm(msg)) return;
+    keys.forEach(function (f) {
+      if (f.kind === 'region') settings.overrides[f.key] = null;
+      else settings[f.key] = JSON.parse(JSON.stringify(DEFAULTS[f.key]));
+    });
+    save(); apply(); ensureStyle(); syncUi(); filterSettings(); scanDynamic();
+    toast('已恢复「' + cat.label + '」默认（' + keys.length + ' 项）');
+  }
+
+  function resetAll() {
+    if (!window.confirm('恢复全部设置为默认？这会重置所有分类，并恢复设置按钮位置。')) return;
+    settings = cloneDefaults();
+    save(); apply(); ensureStyle(); syncUi(); filterSettings(); scanDynamic();
+    applyFloatingPosition();
+    toast('已恢复全部默认设置');
+  }
+
+  function openSettingsPanel() {
+    try {
+      ensureHost();
+      if (!el.overlay) return;
+      el.search.value = '';
+      el.overlay.hidden = false;
+      refreshTheme();
+      setActiveCat(el.activeCat);
+      syncUi();
+      filterSettings();
+      try { el.search.focus(); } catch (e) { /* ignore */ }
+    } catch (e) { /* ignore */ }
+  }
+
+  function closeSettingsPanel() {
+    try { if (el.overlay) el.overlay.hidden = true; } catch (e) { /* ignore */ }
   }
 
   function exportJson() {
@@ -1035,6 +1366,7 @@
       a.href = url; a.download = 'x-ui-enhancer-settings.json';
       document.body.appendChild(a); a.click();
       setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 0);
+      toast('已导出设置 JSON');
     } catch (e) { toast('导出失败：' + e); }
   }
 
@@ -1043,21 +1375,85 @@
     if (!f) return;
     var reader = new FileReader();
     reader.onload = function () {
-      try { settings = sanitize(JSON.parse(String(reader.result))); save(); apply(); syncUi(); ensureStyle(); scanDynamic(); }
-      catch (e) { toast('导入失败：JSON 解析错误'); }
+      try {
+        var parsed = JSON.parse(String(reader.result));
+        if (!window.confirm('导入将覆盖当前全部设置，继续？')) { el.file.value = ''; return; }
+        settings = sanitize(parsed);
+        save(); apply(); ensureStyle(); syncUi(); filterSettings(); scanDynamic();
+        applyFloatingPosition();
+        toast('已导入设置');
+      } catch (e) { toast('导入失败：JSON 解析错误'); }
       el.file.value = '';
     };
     reader.readAsText(f);
+  }
+
+  function mountUi() {
+    el.gear = wrap.querySelector('.xui-gear');
+    el.overlay = wrap.querySelector('.xui-overlay');
+    el.panel = wrap.querySelector('.xui-panel');
+    el.close = wrap.querySelector('.xui-close');
+    el.search = wrap.querySelector('.xui-search');
+    el.footReset = wrap.querySelector('.xui-reset-cat');
+    el.exportBtn = wrap.querySelector('.xui-export');
+    el.importBtn = wrap.querySelector('.xui-import');
+    el.file = wrap.querySelector('.xui-file');
+    el.navItems = {};
+    el.cats = {};
+
+    Array.prototype.forEach.call(wrap.querySelectorAll('.xui-navitem'), function (btn) {
+      var id = btn.getAttribute('data-cat');
+      el.navItems[id] = btn;
+      btn.addEventListener('click', function () {
+        el.search.value = '';
+        setActiveCat(id);
+        filterSettings();
+      });
+    });
+    Array.prototype.forEach.call(wrap.querySelectorAll('.xui-cat'), function (sec) {
+      el.cats[sec.getAttribute('data-cat')] = sec;
+    });
+
+    FIELDS.forEach(wireField);
+    REGIONS.forEach(function (r) { wireRegion(r.key); });
+
+    Array.prototype.forEach.call(wrap.querySelectorAll('[data-action]'), function (btn) {
+      btn.addEventListener('click', function () {
+        var a = btn.getAttribute('data-action');
+        if (a === 'resetAll') resetAll();
+        else if (a === 'resetGear') { resetGearPosition(); toast('设置按钮已恢复默认位置'); }
+      });
+    });
+
+    el.gear.addEventListener('click', function (e) {
+      if (suppressGearClick) { suppressGearClick = false; e.preventDefault(); e.stopPropagation(); return; }
+      if (el.overlay.hidden) openSettingsPanel(); else closeSettingsPanel();
+    });
+    el.close.addEventListener('click', closeSettingsPanel);
+    el.overlay.addEventListener('click', function (e) { if (e.target === el.overlay) closeSettingsPanel(); });
+
+    el.search.addEventListener('input', filterSettings);
+    el.footReset.addEventListener('click', function () { resetCategory(el.activeCat); });
+    el.exportBtn.addEventListener('click', exportJson);
+    el.importBtn.addEventListener('click', function () { el.file.click(); });
+    el.file.addEventListener('change', importJson);
+
+    setupGearDrag();
+    applyFloatingPosition();
+    setActiveCat('read');
+    syncUi();
+    filterSettings();
   }
 
   // ---------------------------------------------------------------------------
   // 快捷键 Alt+↑ / Alt+↓
   // ---------------------------------------------------------------------------
   function onKeyDown(e) {
+    if (e.key === 'Escape' && el.overlay && !el.overlay.hidden) { closeSettingsPanel(); return; }
     if (!e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       var next = settings.fontScale + (e.key === 'ArrowUp' ? 5 : -5);
-      var clamped = clampNum(next, 100, 160, settings.fontScale);
+      var clamped = clampNum(next, 85, 150, settings.fontScale);
       if (clamped !== settings.fontScale) { settings.fontScale = clamped; persistApply(); }
       e.preventDefault(); e.stopPropagation();
     }
