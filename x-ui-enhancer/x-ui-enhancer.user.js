@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X UI Enhancer · 放大字号 + 时间线 + 去噪 + 媒体下载
 // @namespace    zoodle-scripts/x-ui-enhancer
-// @version      0.2.0
+// @version      0.2.1
 // @description  放大 X/Twitter 字号、加宽时间线、行高与加粗、媒体自适应；三大去噪（推广/页面杂物/布局精简）；每条推文媒体下载。右下角齿轮设置浮层，5 组设置+搜索过滤，实时生效并持久化，支持导出/导入。
 // @author       zoodle-scripts
 // @match        https://x.com/*
@@ -11,6 +11,7 @@
 // @grant        GM_getValue
 // @grant        GM_addStyle
 // @grant        GM_download
+// @grant        GM_registerMenuCommand
 // @connect      pbs.twimg.com
 // @connect      video.twimg.com
 // @updateURL    https://raw.githubusercontent.com/BErrybearl/zoodle-scripts/main/x-ui-enhancer/x-ui-enhancer.user.js
@@ -19,7 +20,7 @@
 // ==/UserScript==
 
 /*
- * X UI Enhancer v0.2.0
+ * X UI Enhancer v0.2.1
  * 纯前端用户脚本：
  *  - 无外部依赖 / CDN；设置与逻辑均本地。
  *  - 不采集、不上报；除「下载按钮」在用户点击时向 X 的 CDN 请求该媒体文件本身外，无任何其它网络请求。
@@ -30,7 +31,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.2.0';
+  const VERSION = '0.2.1';
   var STORE_KEY = 'xui-settings-v2';
 
   // ---------------------------------------------------------------------------
@@ -70,7 +71,8 @@
     filenamePrefix: '',          // 文件名前缀（可选）
 
     // ⑤ 高级
-    customCss: ''                // 自定义 CSS 兜底
+    customCss: '',               // 自定义 CSS 兜底
+    gearPos: null                // 设置按钮位置（归一化 {x,y}，null=默认右下角）
   };
 
   // ---------------------------------------------------------------------------
@@ -117,6 +119,15 @@
     return def;
   }
 
+  // 设置按钮位置：归一化到 [0,1] 的 {x,y}，非法值回落 null（默认右下角）。
+  function sanitizePos(p) {
+    if (!p || typeof p !== 'object') return null;
+    var x = typeof p.x === 'number' ? p.x : parseFloat(p.x);
+    var y = typeof p.y === 'number' ? p.y : parseFloat(p.y);
+    if (!isFinite(x) || !isFinite(y)) return null;
+    return { x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) };
+  }
+
   function sanitize(input) {
     var src = (input && typeof input === 'object') ? input : {};
     var ov = (src.overrides && typeof src.overrides === 'object') ? src.overrides : {};
@@ -154,7 +165,8 @@
       downloadButtons: boolOf(src.downloadButtons, DEFAULTS.downloadButtons),
       filenamePrefix: typeof src.filenamePrefix === 'string' ? src.filenamePrefix : DEFAULTS.filenamePrefix,
 
-      customCss: typeof src.customCss === 'string' ? src.customCss : DEFAULTS.customCss
+      customCss: typeof src.customCss === 'string' ? src.customCss : DEFAULTS.customCss,
+      gearPos: sanitizePos(src.gearPos)
     };
   }
 
@@ -168,23 +180,24 @@
   // 注入样式：所有改动通过单个 <style> + CSS 自定义属性驱动
   // ---------------------------------------------------------------------------
   var CSS_BASE = [
-    /* ===== 全局缩放 ===== */
+    /* ===== 全局字体缩放（保留整页 zoom：用户确认字号放大有效，是唯一可靠的整页文字缩放方式） ===== */
     '#react-root{',
     '  zoom: var(--xui-gs, 1) !important;',
     '  width: calc(100% / var(--xui-gs, 1)) !important;',
     '  min-height: calc(100vh / var(--xui-gs, 1)) !important;',
     '}',
 
-    /* ===== 时间线主列宽度 ===== */
+    /* ===== 时间线主列宽度（真正撑开；--xui-col 已是按 zoom 反算后的 CSS px） ===== */
     '[data-testid="primaryColumn"]{',
     '  width: calc(var(--xui-col, 900) * 1px) !important;',
     '  max-width: calc(var(--xui-col, 900) * 1px) !important;',
     '  min-width: 0 !important;',
-    '  flex-basis: auto !important;',
-    '  flex-grow: 0 !important;',
-    '  flex-shrink: 0 !important;',
+    '  flex: 0 1 auto !important;',
     '}',
-    '[data-testid="primaryColumn"] > div{ max-width: none !important; }',
+    '[data-testid="primaryColumn"] > div{ max-width: none !important; width: 100% !important; }',
+    /* 解除外层容器对主列的 max-width 钳制：JS 给主列祖先链打 .xui-wide-host */
+    '.xui-wide-host{ max-width: none !important; }',
+    'main[role="main"]{ max-width: none !important; }',
 
     /* ===== 行高 / 加粗 ===== */
     '[data-testid="tweetText"]{ line-height: var(--xui-lh, 1.5) !important; }',
@@ -261,6 +274,21 @@
     return /^\/notifications/.test(location.pathname || '');
   }
 
+  // 给时间线主列的祖先链打 .xui-wide-host，解除父级/外层 section 的 max-width 钳制，
+  // 让主列宽度真正生效（CSS `.xui-wide-host{max-width:none}`）。向上最多 8 层，止于 main[role=main]。
+  function markWideAncestors() {
+    try {
+      var pc = document.querySelector('[data-testid="primaryColumn"]');
+      if (!pc) return;
+      var node = pc.parentElement, depth = 0;
+      while (node && node !== document.body && node !== document.documentElement && depth < 8) {
+        if (node.classList) node.classList.add('xui-wide-host');
+        if (node.matches && node.matches('main[role="main"]')) break;
+        node = node.parentElement; depth++;
+      }
+    } catch (e) { /* ignore */ }
+  }
+
   function apply() {
     ensureStyle();
     var root = document.documentElement;
@@ -308,6 +336,8 @@
       'xui-inline-video': settings.inlineVideo
     };
     for (var k in cls) { if (Object.prototype.hasOwnProperty.call(cls, k)) root.classList.toggle(k, !!cls[k]); }
+
+    try { markWideAncestors(); } catch (e) { /* ignore */ }
   }
 
   // ---------------------------------------------------------------------------
@@ -579,10 +609,13 @@
     '  font-size:13px; line-height:1.5; color:var(--fg);',
     '}',
     '.xui-root[data-theme="dark"]{ --bg:#15202b; --fg:#e7e9ea; --muted:#8b98a5; --line:#38444d; --field:#1e2732; }',
-    '.xui-gear{ width:46px; height:46px; border-radius:50%; border:1px solid var(--line); cursor:pointer;',
-    '  background:var(--bg); color:var(--fg); font-size:22px; line-height:1; box-shadow:0 2px 10px rgba(0,0,0,.2); }',
-    '.xui-gear:hover{ border-color:var(--accent); }',
-    '.xui-panel{ position:absolute; right:0; bottom:56px; width:328px; max-height:76vh; overflow:auto;',
+    '.xui-gear{ width:52px; height:52px; min-width:52px; border-radius:50%; border:2px solid rgba(255,255,255,.92);',
+    '  cursor:grab; touch-action:none; user-select:none; background:linear-gradient(180deg,#1d9bf0,#1a7fd0); color:#fff;',
+    '  font-size:25px; line-height:1; display:flex; align-items:center; justify-content:center;',
+    '  box-shadow:0 4px 16px rgba(29,155,240,.55), 0 1px 4px rgba(0,0,0,.35); }',
+    '.xui-gear:hover{ filter:brightness(1.08); box-shadow:0 6px 20px rgba(29,155,240,.7); }',
+    '.xui-gear[data-dragging="true"]{ cursor:grabbing; filter:brightness(1.12); }',
+    '.xui-panel{ position:absolute; right:0; bottom:62px; width:328px; max-height:76vh; overflow:auto;',
     '  background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:14px;',
     '  box-shadow:0 10px 34px rgba(0,0,0,.28); }',
     '.xui-panel[hidden]{ display:none; }',
@@ -613,7 +646,7 @@
     '.xui-dl-prefix{ flex:1 1 auto; min-width:0; box-sizing:border-box; padding:7px 10px; border-radius:8px; border:1px solid var(--line); background:var(--field); color:var(--fg); font-size:13px; }',
     '.xui-custom-css{ width:100%; box-sizing:border-box; border:1px solid var(--line); border-radius:8px; background:var(--field);',
     '  color:var(--fg); font-family:ui-monospace,Consolas,monospace; font-size:12px; padding:8px; resize:vertical; }',
-    '.xui-toast{ position:absolute; right:0; bottom:56px; transform:translateY(8px); background:var(--fg); color:var(--bg);',
+    '.xui-toast{ position:absolute; right:0; bottom:62px; transform:translateY(8px); background:var(--fg); color:var(--bg);',
     '  padding:8px 12px; border-radius:8px; font-size:12px; max-width:280px; box-shadow:0 6px 20px rgba(0,0,0,.3);',
     '  opacity:0; transition:opacity .2s, transform .2s; pointer-events:none; z-index:10; }',
     '.xui-toast.show{ opacity:1; transform:translateY(0); }'
@@ -644,7 +677,7 @@
     container.setAttribute('data-theme', 'light');
     container.innerHTML =
       '<style>' + UI_CSS + '</style>' +
-      '<button class="xui-gear" type="button" title="X 界面优化设置" aria-label="打开设置">\u2699</button>' +
+      '<button class="xui-gear" type="button" title="X 界面设置（可拖动）" aria-label="X 界面设置">\u2699</button>' +
       '<section class="xui-panel" hidden>' +
         '<header class="xui-phead"><span>X 界面优化 <small>v' + VERSION + '</small></span>' +
           '<button class="xui-close" type="button" title="关闭">\u00d7</button></header>' +
@@ -705,10 +738,11 @@
               '<div class="xui-sub" style="margin-top:0;">自定义 CSS（兜底，追加在脚本样式之后）</div>' +
               '<textarea class="xui-custom-css" rows="4" placeholder="例如：.r-1habvwh { color: red; }"></textarea>' +
             '</div>' +
-            '<div class="xui-item xui-row" data-search="重置 导出 导入 reset export import">' +
+            '<div class="xui-item xui-row" data-search="重置 导出 导入 恢复按钮位置 reset export import position">' +
               '<button class="xui-reset" type="button">重置</button>' +
               '<button class="xui-export" type="button">导出</button>' +
               '<button class="xui-import" type="button">导入</button>' +
+              '<button class="xui-reset-pos" type="button">恢复按钮位置</button>' +
               '<input type="file" class="xui-file" accept="application/json,.json" hidden>' +
             '</div>' +
           '</div>' +
@@ -771,6 +805,93 @@
     } catch (e) { /* ignore */ }
   }
 
+  // ---- 设置按钮：可拖动悬浮（记住位置 / 窗口变小保持可见 / 可恢复默认） ----
+  var GEAR_SIZE = 52, GEAR_MARGIN = 12;
+  var suppressGearClick = false;
+  function gearBounds() {
+    var right = Math.max(0, window.innerWidth - GEAR_SIZE - GEAR_MARGIN);
+    var bottom = Math.max(0, window.innerHeight - GEAR_SIZE - GEAR_MARGIN);
+    return { left: Math.min(GEAR_MARGIN, right), top: Math.min(GEAR_MARGIN, bottom), right: right, bottom: bottom };
+  }
+  function applyFloatingPosition() {
+    if (!hostEl) return;
+    var pos = settings.gearPos;
+    if (!pos || !isFinite(pos.x) || !isFinite(pos.y)) {
+      hostEl.style.left = ''; hostEl.style.top = ''; hostEl.style.right = '20px'; hostEl.style.bottom = '20px';
+      return;
+    }
+    var b = gearBounds(), clamp = function (n) { return Math.max(0, Math.min(1, n)); };
+    hostEl.style.left = (b.left + clamp(pos.x) * (b.right - b.left)) + 'px';
+    hostEl.style.top = (b.top + clamp(pos.y) * (b.bottom - b.top)) + 'px';
+    hostEl.style.right = 'auto'; hostEl.style.bottom = 'auto';
+  }
+  function saveGearPosFromDom() {
+    try {
+      var b = gearBounds();
+      var left = parseFloat(hostEl.style.left), top = parseFloat(hostEl.style.top);
+      if (!isFinite(left) || !isFinite(top)) return;
+      settings.gearPos = { x: (left - b.left) / Math.max(1, b.right - b.left), y: (top - b.top) / Math.max(1, b.bottom - b.top) };
+      save();
+    } catch (e) { /* ignore */ }
+  }
+  function resetGearPosition() {
+    settings.gearPos = null; save(); applyFloatingPosition();
+  }
+  // 面板相对齿轮展开；齿轮移动后保证面板尽量留在可视区
+  function positionPanel() {
+    try {
+      if (!el.panel || !hostEl) return;
+      var r = hostEl.getBoundingClientRect();
+      var pw = 328;
+      var openRight = (r.left - pw) < 8;
+      el.panel.style.left = openRight ? '0' : 'auto';
+      el.panel.style.right = openRight ? 'auto' : '0';
+      var openBelow = r.top < 300;
+      el.panel.style.top = openBelow ? (GEAR_SIZE + 8) + 'px' : 'auto';
+      el.panel.style.bottom = openBelow ? 'auto' : '62px';
+    } catch (e) { /* ignore */ }
+  }
+  function openSettingsPanel() {
+    try {
+      ensureHost();
+      if (el.panel) { el.panel.hidden = false; refreshTheme(); positionPanel(); }
+    } catch (e) { /* ignore */ }
+  }
+  function setupGearDrag() {
+    if (!el.gear) return;
+    var drag = null;
+    var move = function (left, top) {
+      var b = gearBounds();
+      left = Math.max(b.left, Math.min(b.right, left));
+      top = Math.max(b.top, Math.min(b.bottom, top));
+      hostEl.style.left = left + 'px'; hostEl.style.top = top + 'px';
+      hostEl.style.right = 'auto'; hostEl.style.bottom = 'auto';
+    };
+    el.gear.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0 || e.isPrimary === false) return;
+      var r = hostEl.getBoundingClientRect();
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, left: r.left, top: r.top, moved: false };
+      suppressGearClick = false;
+      try { el.gear.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    });
+    el.gear.addEventListener('pointermove', function (e) {
+      if (!drag || drag.id !== e.pointerId) return;
+      var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!drag.moved) { if (Math.sqrt(dx * dx + dy * dy) < 6) return; drag.moved = true; el.gear.setAttribute('data-dragging', 'true'); }
+      move(drag.left + dx, drag.top + dy);
+      e.preventDefault();
+    });
+    var finish = function () {
+      if (!drag) return;
+      var moved = drag.moved; drag = null;
+      el.gear.removeAttribute('data-dragging');
+      if (moved) { suppressGearClick = true; saveGearPosFromDom(); }
+    };
+    el.gear.addEventListener('pointerup', function (e) { if (drag && e.pointerId === drag.id) finish(); });
+    el.gear.addEventListener('pointercancel', function () { drag = null; el.gear.removeAttribute('data-dragging'); suppressGearClick = false; });
+    el.gear.addEventListener('lostpointercapture', function (e) { if (drag && e.pointerId === drag.id) finish(); });
+  }
+
   function ensureHost() {
     if (hostEl && hostEl.isConnected) return;
     if (!document.body) return;
@@ -779,7 +900,7 @@
     if (!hostEl) {
       hostEl = document.createElement('div');
       hostEl.id = 'xui-host';
-      hostEl.style.cssText = 'all:initial;position:fixed;right:18px;bottom:18px;z-index:2147483647;';
+      hostEl.style.cssText = 'all:initial;position:fixed;right:20px;bottom:20px;z-index:2147483647;';
       shadow = hostEl.attachShadow({ mode: 'open' });
       wrap = buildUi();
       shadow.appendChild(wrap);
@@ -806,6 +927,7 @@
     el.exportBtn = wrap.querySelector('.xui-export');
     el.importBtn = wrap.querySelector('.xui-import');
     el.file = wrap.querySelector('.xui-file');
+    el.resetPos = wrap.querySelector('.xui-reset-pos');
 
     el.toggles = {};
     for (var cls in TOGGLES) {
@@ -836,8 +958,15 @@
       });
     });
 
-    el.gear.addEventListener('click', function () { el.panel.hidden = !el.panel.hidden; if (!el.panel.hidden) refreshTheme(); });
+    el.gear.addEventListener('click', function (e) {
+      if (suppressGearClick) { suppressGearClick = false; e.preventDefault(); e.stopPropagation(); return; }
+      el.panel.hidden = !el.panel.hidden;
+      if (!el.panel.hidden) { refreshTheme(); positionPanel(); }
+    });
     el.close.addEventListener('click', function () { el.panel.hidden = true; });
+    if (el.resetPos) el.resetPos.addEventListener('click', function () { resetGearPosition(); });
+    setupGearDrag();
+    applyFloatingPosition();
 
     el.font.addEventListener('input', function () { settings.fontScale = clampNum(el.font.value, 100, 160, DEFAULTS.fontScale); persistApply(); });
     el.col.addEventListener('input', function () { settings.colWidth = clampNum(el.col.value, 600, 1200, DEFAULTS.colWidth); persistApply(); });
@@ -978,6 +1107,14 @@
 
     document.addEventListener('keydown', onKeyDown, true);
     document.addEventListener('click', onDocumentClickCapture, true);
+    window.addEventListener('resize', function () { try { applyFloatingPosition(); } catch (e) { /* ignore */ } });
+
+    try {
+      if (typeof GM_registerMenuCommand === 'function') {
+        GM_registerMenuCommand('打开设置', function () { openSettingsPanel(); });
+        GM_registerMenuCommand('恢复设置按钮位置', function () { resetGearPosition(); });
+      }
+    } catch (e) { /* ignore */ }
 
     window.addEventListener('popstate', onRoute);
     window.addEventListener('hashchange', onRoute);

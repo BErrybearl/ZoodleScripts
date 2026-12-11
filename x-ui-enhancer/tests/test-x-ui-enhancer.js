@@ -1,6 +1,6 @@
 'use strict';
 /**
- * x-ui-enhancer 0.2.0 离线测试（jsdom，零外部依赖，不联网）。
+ * x-ui-enhancer 0.2.1 离线测试（jsdom，零外部依赖，不联网）。
  *
  * 覆盖（不模拟完整 X 页面 DOM，只验证可纯逻辑判定的部分）：
  *   1) 元数据完整：@name/@namespace/@version/@author/@match/@run-at/@grant/@updateURL/@downloadURL/@noframes
@@ -70,7 +70,7 @@ function staticChecks() {
   const name = readMetaLine(CODE, 'name') || '';
   eq(/X UI Enhancer/.test(name), true, '@name 含 X UI Enhancer');
   eq(readMeta(CODE, 'namespace'), 'zoodle-scripts/x-ui-enhancer', '@namespace 为中性值 zoodle-scripts/x-ui-enhancer');
-  eq(readMeta(CODE, 'version'), '0.2.0', '@version 为 0.2.0');
+  eq(readMeta(CODE, 'version'), '0.2.1', '@version 为 0.2.1');
   const author = readMetaLine(CODE, 'author') || '';
   ok(author.length > 0, '@author 已声明');
   ok(!/workhub/i.test(author) && author.indexOf('开发') < 0, '@author 不含 WorkHub/个人署名', author);
@@ -91,7 +91,7 @@ function staticChecks() {
 
   // 脚本内版本号与 @version 一致
   const codeVer = (CODE.match(/const\s+VERSION\s*=\s*['"]([^'"]+)['"]/) || [])[1];
-  eq(codeVer, '0.2.0', '脚本内 const VERSION 为 0.2.0');
+  eq(codeVer, '0.2.1', '脚本内 const VERSION 为 0.2.1');
   eq(codeVer, readMeta(CODE, 'version'), '脚本内版本号与 @version 一致');
 
   // 隐私：源码不含个人绝对路径 / WorkHub 字样
@@ -105,6 +105,14 @@ function staticChecks() {
   ok(CODE.indexOf('WebSocket') < 0, '源码不含 WebSocket');
   ok(CODE.indexOf('eval(') < 0, '源码不含 eval(');
   ok(CODE.indexOf('new Function') < 0, '源码不含 new Function');
+
+  // v0.2.1 结构特征（列宽联动 / 可拖动设置按钮）
+  ok(CODE.indexOf('xui-wide-host') >= 0, '含祖先 max-width 解除样式 .xui-wide-host');
+  ok(CODE.indexOf('function markWideAncestors') >= 0, '含 markWideAncestors（列宽联动）');
+  ok(CODE.indexOf('GM_registerMenuCommand') >= 0, '含 GM_registerMenuCommand 菜单入口');
+  ok(CODE.indexOf('setupGearDrag') >= 0, '含设置按钮拖动 setupGearDrag');
+  ok(CODE.indexOf('xui-reset-pos') >= 0, '含恢复按钮位置控件');
+  ok(CODE.indexOf('width:52px') >= 0, '设置按钮 52px（≥44px）');
 }
 
 // ---------- jsdom 装载 ----------
@@ -132,7 +140,7 @@ function main() {
   const api = win.__xuiEnhancer;
   ok(!!api && typeof api === 'object', 'window.__xuiEnhancer 已公开');
   ok(api && Object.isFrozen(api), '公开接口为冻结对象');
-  eq(api && api.version, '0.2.0', '__xuiEnhancer.version 为 0.2.0');
+  eq(api && api.version, '0.2.1', '__xuiEnhancer.version 为 0.2.1');
   for (const fn of ['sanitize', 'clampNum', 'computeColWidth', 'safeName', 'buildName', 'origImage', 'extFromUrl']) {
     eq(typeof (api && api[fn]), 'function', '接口函数 ' + fn);
   }
@@ -154,6 +162,7 @@ function main() {
   eq(D.downloadButtons, true, '默认 downloadButtons=true');
   eq(D.filenamePrefix, '', '默认 filenamePrefix 空');
   eq(D.customCss, '', '默认 customCss 空');
+  eq(D.gearPos, null, '默认 gearPos=null（默认右下角）');
   for (const k of ['hidePromoted', 'blockAdVideoLinks', 'hideAdVideoPosts', 'hideTrends', 'hideWhoToFollow', 'hideViewCount', 'hideGrokCallsMoney', 'hideSearchBar', 'hideTopBar', 'noTimelineBorder', 'inlineVideo', 'defaultFollowing', 'restoreExternalTitles']) {
     eq(D[k], false, '默认去噪项 ' + k + '=false');
   }
@@ -181,6 +190,13 @@ function main() {
   eq(api.sanitize({ downloadButtons: 'false' }).downloadButtons, false, "downloadButtons 'false' 强制为 false");
   eq(api.sanitize({ filenamePrefix: 123 }).filenamePrefix, '', 'filenamePrefix 非字符串回落空');
   eq(api.sanitize({ customCss: 5 }).customCss, '', 'customCss 非字符串回落空');
+
+  // gearPos（设置按钮位置）
+  eq(api.sanitize({ gearPos: null }).gearPos, null, 'gearPos null 保持 null');
+  eq(JSON.stringify(api.sanitize({ gearPos: { x: 0.5, y: 0.5 } }).gearPos), '{"x":0.5,"y":0.5}', 'gearPos 正常保留');
+  eq(JSON.stringify(api.sanitize({ gearPos: { x: 2, y: -1 } }).gearPos), '{"x":1,"y":0}', 'gearPos 钳制到 [0,1]');
+  eq(api.sanitize({ gearPos: { x: 'abc', y: 1 } }).gearPos, null, 'gearPos 非法数回落 null');
+  eq(api.sanitize({ gearPos: 'nope' }).gearPos, null, 'gearPos 非对象回落 null');
 
   // 合并：只传一项，其余保持默认
   const s1 = api.sanitize({ fontScale: 120 });
