@@ -2,19 +2,21 @@
 
 ## 当前
 
-- 版本：[x-ui-enhancer.user.js](x-ui-enhancer.user.js) 0.2.4。安装、试用与开发步骤见 [README.md](README.md)。
+- 版本：[x-ui-enhancer.user.js](x-ui-enhancer.user.js) 0.2.5。安装、试用与开发步骤见 [README.md](README.md)。
 - 已并入 `zoodle-scripts` 公开合集仓（第 3 个脚本，与 universal-clipper / yt-time-sort 同仓），脚本头部带 Raw `@updateURL` / `@downloadURL`，可由脚本管理器自动更新。
 - 功能：阅读与宽度（字号 85–150% / 分区块覆盖 / 列宽 600–1400px / 行高与加粗 / 媒体自适应）＋ 三大去噪（13 开关，默认全关）＋ 多图九宫格（1/2/3/4/5–9 布局 + 三方案，默认开）＋ 媒体下载（原图 / 视频 mp4 / 流式视频直链 / 全部下载 / 文件名前缀）＋ 右下角胶囊 + 就地浮层设置（顶部标签页 5 分类、搜索、改动标记、记住展开、面板字号跟随全局）＋ 自定义 CSS 兜底。
-- 0.2.4：① 流式视频直链下载（独立开关默认开）：被动旁听页面 `fetch`/`XHR`，只读 X 返回的 GraphQL `media.video_info.variants`，取最高码率 mp4 直链经 `GM_download` 下载，修 `blob:`/MSE 视频报「流式视频不能下载」；仅 m3u8 时给直链+复制并提示外部工具；hook 幂等、失败静默、不改原请求/返回。② 修「从推文详情返回时间线后空白」：路由往返先 `resetInjected` 清注入物、给 React 安静期渲染后再幂等重应用，`markWideAncestors` 幂等并清理残留类，路由后触发 resize 让虚拟列表重测。
+- 0.2.5：**修 v0.2.4 列宽滑块失效**。真因：v0.2.4 改写的 `markWideAncestors` 会按 `getComputedStyle().position==='fixed'` 提前 break、并删除“不属于当前 `querySelector` 祖先链”的 `.xui-wide-host`；`resetInjected` 也清 `.xui-wide-host`。路由过渡（详情与时间线两个 `primaryColumn` 并存）时会把时间线祖先链的类删掉 → 主列被 X 默认约 600px 夹住，滑块看似无效（无头 Edge 实测：旧代码 `tl` 可视宽 1192→600，`tlWide=false`）。修法：`markWideAncestors` 回退 v0.2.3「只加不删」、`resetInjected` 不再碰 `.xui-wide-host` 与缩放变量；返回不空白修复（安静期只作用于九宫格/下载按钮 + resize 重测）保留。无头 Edge 实测：列宽 700→1200 可视宽 500→804、字号 100→140 `zoom` 1→1.4、路由往返后仍生效。
+- 0.2.4：① 流式视频直链下载（独立开关默认开）：被动旁听页面 `fetch`/`XHR`，只读 X 返回的 GraphQL `media.video_info.variants`，取最高码率 mp4 直链经 `GM_download` 下载，修 `blob:`/MSE 视频报「流式视频不能下载」；仅 m3u8 时给直链+复制并提示外部工具；hook 幂等、失败静默、不改原请求/返回。② 修「从推文详情返回时间线后空白」：路由往返先 `resetInjected` 清注入物、给 React 安静期渲染后再幂等重应用，路由后触发 resize 让虚拟列表重测。
 - 0.2.3：① 列宽放宽 600–1400（默认 900），`main` 收回 `max-width:100%` 上限 + 按可用宽度收敛，修横向溢出；② `#react-root` 内弹窗/灯箱按倍率倒数反向缩放，修放大后详情评论区被裁切（弹窗文字不再随全局放大）；③ 面板改胶囊按钮 + 就地浮层（可拖动/可隐藏/记住位置与展开状态、顶部标签、480–560px、80vh、独立滚动、Esc/点外收起）；④ 新增多图九宫格。
 - 0.2.2：面板改为分类式模态卡片（左导航 + 右设置 + 搜索 + 底栏）。
-- 离线测试：`tests/test-x-ui-enhancer.js` 共 248 项断言全部通过（含胶囊开合、面板字号倍率、搜索过滤、改动标记与复原、恢复分类、记忆展开、九宫格渲染、v0.2.4 视频直链 mock 解析、路由往返重应用等运行时抽查）；`npm test` 汇总通过、元数据 0 问题。
+- 离线测试：`tests/test-x-ui-enhancer.js` 共 256 项断言全部通过（含胶囊开合、面板字号倍率、搜索过滤、改动标记与复原、恢复分类、记忆展开、九宫格渲染、v0.2.4 视频直链 mock 解析、路由往返重应用、v0.2.5 列宽回归=拖列宽 `--xui-col` 生效且路由/清理后不被清回、两主列并存不误删 `wide-host`）；`npm test` 汇总通过、元数据 0 问题。另有本机无头 Edge 实测（见上 0.2.5）。
 - 已知限制：未做真机逐项验证（选择器随 X 改版可能失效）；流式视频直链依赖旁听到的 GraphQL `video_info.variants`（需该推文响应已加载；仅有 m3u8 时只能给直链用外部工具下），X 改结构则退化为提示；推广帖识别为启发式；「视频内嵌播放 / 默认停在 Following / 还原外链标题」为实验项、尽力而为。
 
 ## 设计与约束
 
 - 单文件用户脚本、零运行时依赖，不转浏览器扩展、不加构建框架、不新增运行时 CDN；`node_modules/` 不入库。
 - 视觉改动集中在单个 `<style>` + CSS 自定义属性 + `html` 状态类，不逐元素写内联样式；全局放大用 `#react-root { zoom }` 并做宽度反算防溢出；列宽给主列祖先链打 `.xui-wide-host` 解除包裹层 `max-width`，`main` 保留 100% 上限；弹窗/灯箱用 `--xui-inv` 反向缩放。
+- 列宽祖先链用 `.xui-wide-host` 只加不删：`markWideAncestors` 绝不按计算样式 break、也不清理其它节点上的该类（否则路由过渡多个 `primaryColumn` 并存时会误删当前主列的类导致宽度被夹）；`resetInjected` 只清九宫格类/下载按钮，不碰 `.xui-wide-host` 与缩放变量。
 - 设置面板为独立 Shadow DOM（`all: initial` 隔离），右下角胶囊 + 就地浮层（顶部标签页 + 内容区 + 底栏），即时生效、无保存按钮；面板字号用独立倍率 `--xui-ui-gs` 跟随全局，深浅色按 X 背景亮度自动适配。
 - 每个功能模块 `try/catch` 降级，单模块失效不影响其它；下载仅在用户点击时经 `GM_download` 向 X 的 CDN 取该媒体文件本身，无其它网络请求。
 - 公开仓隐私：`@namespace` 为中性 `zoodle-scripts/x-ui-enhancer`；源码不含个人路径 / 账号 / WorkHub 字样；不使用 `WebSocket` / `eval` / 动态构造函数。网络侧仅「流式视频直链下载」会**被动旁听**页面已有的 `fetch`/`XMLHttpRequest`（`__xuiHooked` 幂等、只 `clone()` 旁读 GraphQL、不改原请求与返回、失败静默、不上报），且只读 X 返回的 `video_info.variants`。
@@ -28,5 +30,6 @@
 - 真机确认多图九宫格：2/3/4/5–9 张布局、三方案切换、超 9 张「+N」展开、图片点击仍开原生大图、下载按钮不干扰。核对下载按钮注入。
 - 真机重点验 v0.2.4 视频直链：点开推文详情/时间线视频后点下载，blob 视频能取到 mp4 直链下载；仅 m3u8 时出现直链+复制框；确认 hook 不影响原视频播放与页面其它请求（GraphQL 结构以真实响应为准）。
 - 真机重点验 v0.2.4 路由往返：时间线→详情→返回，时间线正常渲染、不空白、滚动与列宽/缩放正常；反复往返多次仍稳定。
+- 真机重点验 v0.2.5 列宽/缩放：拖列宽滑块主列立即变宽/变窄；拖字号滑块整页立即变大/变小；从详情返回时间线后再拖，宽度与字号仍生效（不被清回默认）；反复往返多次稳定。
 - 视需要把本脚本测试接入根 `scripts/test.js` 的 `SUITES`（当前以 `node x-ui-enhancer/tests/test-x-ui-enhancer.js` 直接运行）。
 

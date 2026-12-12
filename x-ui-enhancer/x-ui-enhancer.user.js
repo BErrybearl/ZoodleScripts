@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X UI Enhancer · 放大字号 + 时间线 + 去噪 + 媒体下载
 // @namespace    zoodle-scripts/x-ui-enhancer
-// @version      0.2.4
+// @version      0.2.5
 // @description  放大 X/Twitter 字号、加宽时间线、行高与加粗、媒体自适应；三大去噪（推广/页面杂物/布局精简）；多图九宫格与媒体下载（流式视频拦截 GraphQL 取 mp4 直链）。右下角胶囊按钮就地展开分类式设置浮层（可拖动/可隐藏/记忆位置），实时生效并持久化，支持导出/导入。
 // @author       zoodle-scripts
 // @match        https://x.com/*
@@ -21,7 +21,7 @@
 // ==/UserScript==
 
 /*
- * X UI Enhancer v0.2.4
+ * X UI Enhancer v0.2.5
  * 纯前端用户脚本：
  *  - 无外部依赖 / CDN；设置与逻辑均本地。
  *  - 不采集、不上报。仅当用户点击「下载」时经 GM_download 向 X 的 CDN 请求该媒体文件本身。
@@ -34,7 +34,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.2.4';
+  const VERSION = '0.2.5';
   var STORE_KEY = 'xui-settings-v2';
 
   // ---------------------------------------------------------------------------
@@ -328,24 +328,20 @@
   // 给时间线主列的祖先链打 .xui-wide-host，解除父级/外层包裹的 max-width 钳制，
   // 让主列宽度真正生效。只放开 primaryColumn 到 main 之间的层级；main 自身保留
   // max-width:100%，作为横向溢出的上限。向上最多 8 层。
+  // 给时间线主列的祖先链打 .xui-wide-host，解除父级/外层包裹的 max-width 钳制，
+  // 让主列宽度真正生效。只放开 primaryColumn 到 main 之间的层级；main 自身保留
+  // max-width:100% 作为横向上限。向上最多 8 层。
+  // 注意：这里只“加”不“删”（与 v0.2.3 一致）。绝不按计算样式 break、也不清理所谓残留——
+  // 那些做法会在 X 复杂/重建中的 DOM 里丢掉当前需要的祖先类，导致列宽被 clamp、滑块失效。
   function markWideAncestors() {
     try {
       var pc = document.querySelector('[data-testid="primaryColumn"]');
       if (!pc) return;
-      var want = [];
       var node = pc.parentElement, depth = 0;
       while (node && node !== document.body && node !== document.documentElement && depth < 8) {
         if (node.matches && node.matches('main[role="main"]')) break;
-        // 跳过固定定位的浮层，避免影响灯箱 / 对话框等 overlay 布局
-        try { if (getComputedStyle(node).position === 'fixed') break; } catch (e) { /* ignore */ }
-        want.push(node);
+        if (node.classList) node.classList.add('xui-wide-host');
         node = node.parentElement; depth++;
-      }
-      // 幂等：给当前祖先链加类，并清理不再属于该链的残留（避免旧类把新页面撑坏 / 反复改 DOM）
-      for (var i = 0; i < want.length; i++) { if (want[i].classList) want[i].classList.add('xui-wide-host'); }
-      var all = document.querySelectorAll('.xui-wide-host');
-      for (var j = 0; j < all.length; j++) {
-        if (want.indexOf(all[j]) < 0) all[j].classList.remove('xui-wide-host');
       }
     } catch (e) { /* ignore */ }
   }
@@ -1991,16 +1987,14 @@
     });
   }
 
-  // 路由「安静期」：路由变化后短暂停掉 DOM 注入，等 React 渲染完再幂等重应用
+  // 路由「安静期」：路由变化后短暂停掉 DOM 注入，等 React 渲染完再幂等重应用。
+  // 注意：resetInjected 只清理会与 React 冲突的媒体注入（九宫格类、下载按钮），
+  // 绝不碰 .xui-wide-host 与 #react-root 的变量/样式——否则路由后列宽/字号会被清回默认。
   var settleUntil = 0;
   function isSettling() { return Date.now() < settleUntil; }
   function resetInjected() {
     try { clearMediaGrid(); } catch (e) { /* ignore */ }
     try { removeDownloadButtons(); } catch (e) { /* ignore */ }
-    try {
-      var ws = document.querySelectorAll('.xui-wide-host');
-      for (var i = 0; i < ws.length; i++) ws[i].classList.remove('xui-wide-host');
-    } catch (e) { /* ignore */ }
   }
   function nudgeResize() {
     try { window.dispatchEvent(new Event('resize')); } catch (e) { /* ignore */ }

@@ -1,6 +1,6 @@
 'use strict';
 /**
- * x-ui-enhancer 0.2.2 离线测试（jsdom，零外部依赖，不联网）。
+ * x-ui-enhancer 0.2.5 离线测试（jsdom，零外部依赖，不联网）。
  *
  * 覆盖（不模拟完整 X 页面 DOM，只验证可纯逻辑判定的部分）：
  *   1) 元数据完整：@name/@namespace/@version/@author/@match/@run-at/@grant/@updateURL/@downloadURL/@noframes
@@ -70,7 +70,7 @@ function staticChecks() {
   const name = readMetaLine(CODE, 'name') || '';
   eq(/X UI Enhancer/.test(name), true, '@name 含 X UI Enhancer');
   eq(readMeta(CODE, 'namespace'), 'zoodle-scripts/x-ui-enhancer', '@namespace 为中性值 zoodle-scripts/x-ui-enhancer');
-  eq(readMeta(CODE, 'version'), '0.2.4', '@version 为 0.2.4');
+  eq(readMeta(CODE, 'version'), '0.2.5', '@version 为 0.2.5');
   const author = readMetaLine(CODE, 'author') || '';
   ok(author.length > 0, '@author 已声明');
   ok(!/workhub/i.test(author) && author.indexOf('开发') < 0, '@author 不含 WorkHub/个人署名', author);
@@ -91,7 +91,7 @@ function staticChecks() {
 
   // 脚本内版本号与 @version 一致
   const codeVer = (CODE.match(/const\s+VERSION\s*=\s*['"]([^'"]+)['"]/) || [])[1];
-  eq(codeVer, '0.2.4', '脚本内 const VERSION 为 0.2.4');
+  eq(codeVer, '0.2.5', '脚本内 const VERSION 为 0.2.5');
   eq(codeVer, readMeta(CODE, 'version'), '脚本内版本号与 @version 一致');
 
   // 隐私：源码不含个人绝对路径 / WorkHub 字样
@@ -169,7 +169,7 @@ function main() {
   const api = win.__xuiEnhancer;
   ok(!!api && typeof api === 'object', 'window.__xuiEnhancer 已公开');
   ok(api && Object.isFrozen(api), '公开接口为冻结对象');
-  eq(api && api.version, '0.2.4', '__xuiEnhancer.version 为 0.2.4');
+  eq(api && api.version, '0.2.5', '__xuiEnhancer.version 为 0.2.5');
   for (const fn of ['sanitize', 'clampNum', 'computeColWidth', 'availableColWidth', 'applyMediaGrid', 'safeName', 'buildName', 'origImage', 'extFromUrl']) {
     eq(typeof (api && api[fn]), 'function', '接口函数 ' + fn);
   }
@@ -571,7 +571,7 @@ function main() {
   ok(rt2.box.isConnected && rt2.box.classList.contains('xui-mg'), '路由后：新节点重新打上九宫格');
   eq(rt2.box.querySelectorAll('[data-testid="tweetPhoto"]').length, 4, '路由后：时间线内容非空（4 张图仍在）');
 
-  // markWideAncestors：幂等 + 清理残留
+  // markWideAncestors：只加不删（v0.2.5 修正：不再按固定定位 break、不再清理“残留”）
   const rmain = win.document.createElement('main');
   rmain.setAttribute('role', 'main');
   const rmid = win.document.createElement('div');
@@ -581,12 +581,45 @@ function main() {
   api.markWideAncestors();
   ok(rmid.classList.contains('xui-wide-host'), 'markWideAncestors 标记主列包裹层');
   eq(rmain.classList.contains('xui-wide-host'), false, '不标记 main 自身');
+  // 只加不删：不影响、也不误删其它已存在的 .xui-wide-host（避免误删当前有效祖先链导致列宽失效）
   const stale = win.document.createElement('div');
   stale.className = 'xui-wide-host';
   win.document.body.appendChild(stale);
   api.markWideAncestors();
-  eq(stale.classList.contains('xui-wide-host'), false, '再次调用清理不属于祖先链的残留');
+  ok(stale.classList.contains('xui-wide-host'), 'markWideAncestors 只加不删（不误删已有类）');
   ok(rmid.classList.contains('xui-wide-host'), '幂等：祖先链标记保留');
+
+  // ---- v0.2.5 回归：拖动列宽立即生效，且路由安静期/清理后不被清回 ----
+  const srW = win.document.getElementById('xui-host').shadowRoot;
+  srW.querySelector('.xui-navitem[data-cat="width"]').click();
+  const colRow = srW.querySelector('.xui-row[data-key="colWidth"]');
+  const colRng = colRow.querySelector('input[type="range"]');
+  colRng.value = '1200'; colRng.dispatchEvent(new win.Event('input', { bubbles: true }));
+  ok(rmid.classList.contains('xui-wide-host'), '拖列宽后主列祖先带 .xui-wide-host（解除 clamp）');
+  const cWide = parseFloat(win.document.documentElement.style.getPropertyValue('--xui-col'));
+  ok(isFinite(cWide) && cWide > 0, '列宽 1200 时 --xui-col 有值');
+  colRng.value = '700'; colRng.dispatchEvent(new win.Event('input', { bubbles: true }));
+  const cNarrow = parseFloat(win.document.documentElement.style.getPropertyValue('--xui-col'));
+  ok(isFinite(cNarrow) && cNarrow < cWide, '拖小列宽后 --xui-col 变小（立即生效）');
+  // 模拟路由安静期：resetInjected + markWideAncestors 之后宽度仍生效
+  api.resetInjected();
+  ok(rmid.classList.contains('xui-wide-host'), 'resetInjected 不清除 .xui-wide-host（列宽不被清回）');
+  api.markWideAncestors();
+  const cAfter = parseFloat(win.document.documentElement.style.getPropertyValue('--xui-col'));
+  ok(Math.abs(cAfter - cNarrow) < 1e-6, '路由往返重应用后 --xui-col 仍为当前值（宽度保持）');
+  ok(rmid.classList.contains('xui-wide-host'), '路由往返后祖先仍带 .xui-wide-host');
+
+  // 两个 primaryColumn 并存（路由过渡的真实情形）：markWideAncestors 不得删掉已有主列的 wide-host
+  const rdetail = win.document.createElement('main');
+  rdetail.setAttribute('role', 'main');
+  const rdw = win.document.createElement('div');
+  const rdpc = win.document.createElement('div');
+  rdpc.setAttribute('data-testid', 'primaryColumn');
+  rdw.appendChild(rdpc); rdetail.appendChild(rdw);
+  win.document.body.insertBefore(rdetail, rmain); // 详情主列排在前面，querySelector 优先命中它
+  api.markWideAncestors();
+  ok(rmid.classList.contains('xui-wide-host'), '出现第二个主列后原主列 wide-host 不被误删（旧 v0.2.4 会删）');
+  ok(rdw.classList.contains('xui-wide-host'), '第二个主列包裹也被标记');
 
   finish(ctx.dom);
 

@@ -1,6 +1,6 @@
 # X 界面优化 · X UI Enhancer
 
-把 X（`x.com` / `twitter.com`）刷得更清楚、更干净、更好用：放大字号、加宽时间线、三大去噪、多图九宫格、媒体一键下载（含流式视频直链），一个脚本顶掉 Minimal Twitter / Control Panel / 媒体下载等多个插件。当前版本 **0.2.4**。
+把 X（`x.com` / `twitter.com`）刷得更清楚、更干净、更好用：放大字号、加宽时间线、三大去噪、多图九宫格、媒体一键下载（含流式视频直链），一个脚本顶掉 Minimal Twitter / Control Panel / 媒体下载等多个插件。当前版本 **0.2.5**。
 
 ## 一键安装
 
@@ -79,16 +79,17 @@
 
     npm run setup
     npm test                                          # 仓库汇总：跑各脚本测试并静态校验所有 *.user.js 元数据
-    node x-ui-enhancer/tests/test-x-ui-enhancer.js    # 本脚本专属用例（248 项断言）
+    node x-ui-enhancer/tests/test-x-ui-enhancer.js    # 本脚本专属用例（256 项断言）
 
 | 测试文件 | 检查范围 |
 |---|---|
-| `tests/test-x-ui-enhancer.js` | 元数据完整（name/namespace/version/author/match/run-at/grant/updateURL/downloadURL/noframes）、`@version` 与脚本内 `const VERSION` 一致、源码无个人路径/WorkHub/动态代码执行 API、网络旁听 hook 幂等标记与 clone 旁路、jsdom 装载不抛错且注入样式与挂载宿主、公开接口 `window.__xuiEnhancer`、默认设置对象、`sanitize` 的范围钳制/布尔强制/缺省合并/分区覆盖/gearPos/媒体方案、v0.2.3 结构特征（胶囊按钮、就地浮层、顶部标签页、分段控件、列宽 100% 上限、弹窗反向缩放、多图九宫格）、v0.2.4 视频直链解析（mock GraphQL 响应：最高码率 mp4、仅 m3u8→hls、唯一兜底、非法 JSON 静默）、路由往返重应用（注入物清理 + 幂等重打九宫格 + markWideAncestors 幂等与残留清理）、面板运行时抽查（胶囊开合、面板字号倍率、分类切换、搜索过滤/高亮/含匹配、改动标记与单行复原、恢复当前分类、四区块覆盖、记忆展开状态、隐藏胶囊、九宫格 4 图/12 图 +N 展开与关闭清除）、`clampNum`/`computeColWidth`（列宽反算）/`origImage`/`extFromUrl`/`safeName`/`buildName` 等纯逻辑 |
+| `tests/test-x-ui-enhancer.js` | 元数据完整（name/namespace/version/author/match/run-at/grant/updateURL/downloadURL/noframes）、`@version` 与脚本内 `const VERSION` 一致、源码无个人路径/WorkHub/动态代码执行 API、网络旁听 hook 幂等标记与 clone 旁路、jsdom 装载不抛错且注入样式与挂载宿主、公开接口 `window.__xuiEnhancer`、默认设置对象、`sanitize` 的范围钳制/布尔强制/缺省合并/分区覆盖/gearPos/媒体方案、v0.2.3 结构特征（胶囊按钮、就地浮层、顶部标签页、分段控件、列宽 100% 上限、弹窗反向缩放、多图九宫格）、v0.2.4 视频直链解析（mock GraphQL 响应：最高码率 mp4、仅 m3u8→hls、唯一兜底、非法 JSON 静默）、路由往返重应用（注入物清理 + 幂等重打九宫格 + markWideAncestors 只加不删）、v0.2.5 列宽回归（拖列宽 `--xui-col` 立即生效且 `.xui-wide-host` 在位、resetInjected 与路由重应用后不被清回、两个 primaryColumn 并存时不误删原主列 `wide-host`）、面板运行时抽查（胶囊开合、面板字号倍率、分类切换、搜索过滤/高亮/含匹配、改动标记与单行复原、恢复当前分类、四区块覆盖、记忆展开状态、隐藏胶囊、九宫格 4 图/12 图 +N 展开与关闭清除）、`clampNum`/`computeColWidth`（列宽反算）/`origImage`/`extFromUrl`/`safeName`/`buildName` 等纯逻辑 |
 
-本套件共 **248 项断言**，任一失败即以退出码 1 结束。用例不模拟完整 X 页面 DOM，真实页面上的选择器命中、下载与去噪效果仍需在浏览器里装好后核对。
+本套件共 **256 项断言**，任一失败即以退出码 1 结束。用例不模拟完整 X 页面 DOM，真实页面上的选择器命中、下载与去噪效果仍需在浏览器里装好后核对。
 
 ## 更新日志
 
+- **0.2.5** —— 修 v0.2.4 引入的**列宽滑块/缩放失效**：v0.2.4 为「返回不空白」改写的 `markWideAncestors` 会按计算样式提前 `break`、并删除“不属于当前 `querySelector` 祖先链”的 `.xui-wide-host`，加上 `resetInjected` 也会清 `.xui-wide-host`——在路由过渡（详情与时间线两个 `primaryColumn` 并存）时会把时间线祖先链的类删掉，导致主列被 X 默认宽度（约 600px）夹住、滑块看似无效。现回退为 v0.2.3 的「只加不删」写法，`resetInjected` 不再碰 `.xui-wide-host` 与缩放变量；返回不空白修复（安静期只作用于九宫格/下载按钮 + resize 重测）保留。用无头 Edge 实测：列宽滑块 700→1200 主列可视宽 500→804、字号 100→140 时 `#react-root` computed zoom 1→1.4、路由往返后仍生效。测试 256 项断言。
 - **0.2.4** —— ① 流式视频直链下载（独立开关，默认开）：被动旁听页面 `fetch`/`XMLHttpRequest`，只读 X 返回的 GraphQL 响应里的 `media.video_info.variants`，取最高码率 mp4 直链用 `GM_download` 下载，解决原来 `blob:`/MSE 视频直接报「流式视频不能下载」；仅有 m3u8 时给出直链 + 复制按钮并提示用外部工具。hook 幂等、失败静默、不改原请求/返回。② 修「从推文详情返回时间线后空白」：路由往返时先清掉注入物、给 React 一段安静期渲染后再幂等重应用（九宫格/下载按钮/wide-host 类），并触发 resize 让虚拟列表重新测量；`markWideAncestors` 变得幂等并清理残留类。测试 248 项断言。
 - **0.2.3** —— ① 列宽放宽到 600–1400px（默认 900），并把 `main` 的 `max-width` 收回到 100% 上限、按窗口可用宽度自动收敛，修横向溢出；② 修缩放副作用：`#react-root` 内弹窗 / 灯箱按全局倍率倒数反向缩放回 1:1，避免大图/详情评论区被裁切；③ 设置面板改为右下角可拖动、可隐藏、记住位置的胶囊按钮 + 就地浮层（顶部标签页、宽 480–560、高 80vh、独立滚动、Esc/点外收起、记住展开状态、面板字号跟随全局倍率）；④ 新增多图九宫格（1/2/3/4/5–9 布局 + 三方案 + 超 9 张 +N 展开，可单独关）。测试 209 项断言。
 - **0.2.2** —— 重做设置面板（只改 UI，功能逻辑不变）：模态卡片改为左分类导航 + 右设置区 + 顶部搜索 + 固定底栏；5 分类（阅读 / 宽度与布局 / 去噪 / 媒体与下载 / 高级）、分类内子节标题、改动行 2px 竖条与悬停 ↺ 单行复原、分类显示「改 N」徽标；底栏「恢复默认（当前分类 · N 项）」带二次确认、导出 / 导入与「已自动保存 · 即时生效」提示；搜索跨分类过滤并高亮、标注「含匹配」；窄屏三级降级（1040 / 860 / 560）。字号范围 85–150%、列宽 480–760px（默认 600）。保留可拖动齿轮与位置记忆。测试 160 项断言。
