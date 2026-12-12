@@ -70,7 +70,7 @@ function staticChecks() {
   const name = readMetaLine(CODE, 'name') || '';
   eq(/X UI Enhancer/.test(name), true, '@name 含 X UI Enhancer');
   eq(readMeta(CODE, 'namespace'), 'zoodle-scripts/x-ui-enhancer', '@namespace 为中性值 zoodle-scripts/x-ui-enhancer');
-  eq(readMeta(CODE, 'version'), '0.2.2', '@version 为 0.2.2');
+  eq(readMeta(CODE, 'version'), '0.2.3', '@version 为 0.2.3');
   const author = readMetaLine(CODE, 'author') || '';
   ok(author.length > 0, '@author 已声明');
   ok(!/workhub/i.test(author) && author.indexOf('开发') < 0, '@author 不含 WorkHub/个人署名', author);
@@ -91,7 +91,7 @@ function staticChecks() {
 
   // 脚本内版本号与 @version 一致
   const codeVer = (CODE.match(/const\s+VERSION\s*=\s*['"]([^'"]+)['"]/) || [])[1];
-  eq(codeVer, '0.2.2', '脚本内 const VERSION 为 0.2.2');
+  eq(codeVer, '0.2.3', '脚本内 const VERSION 为 0.2.3');
   eq(codeVer, readMeta(CODE, 'version'), '脚本内版本号与 @version 一致');
 
   // 隐私：源码不含个人绝对路径 / WorkHub 字样
@@ -106,20 +106,28 @@ function staticChecks() {
   ok(CODE.indexOf('eval(') < 0, '源码不含 eval(');
   ok(CODE.indexOf('new Function') < 0, '源码不含 new Function');
 
-  // v0.2.2 结构特征（列宽联动 / 可拖动按钮 / 分类式设置面板）
+  // v0.2.3 结构特征（列宽联动 / 胶囊浮层 / 多图九宫格 / 缩放修复）
   ok(CODE.indexOf('xui-wide-host') >= 0, '含祖先 max-width 解除样式 .xui-wide-host');
   ok(CODE.indexOf('function markWideAncestors') >= 0, '含 markWideAncestors（列宽联动）');
   ok(CODE.indexOf('GM_registerMenuCommand') >= 0, '含 GM_registerMenuCommand 菜单入口');
-  ok(CODE.indexOf('setupGearDrag') >= 0, '含设置按钮拖动 setupGearDrag');
-  ok(CODE.indexOf('width:52px') >= 0, '设置按钮 52px（≥44px）');
-  ok(CODE.indexOf('xui-overlay') >= 0 && CODE.indexOf('xui-navitem') >= 0, '含模态遮罩与左侧分类导航');
+  ok(CODE.indexOf('setupGearDrag') >= 0, '含胶囊拖动 setupGearDrag');
+  ok(CODE.indexOf('xui-capsule') >= 0, '含右下角胶囊按钮');
+  ok(CODE.indexOf('.xui-panel{ position:fixed') >= 0, '面板为就地浮层（position:fixed）');
+  ok(CODE.indexOf('xui-overlay') < 0, '不再使用全屏遮罩');
+  ok(CODE.indexOf('xui-navitem') >= 0, '含顶部分类标签页');
+  ok(CODE.indexOf('xui-seg') >= 0, '含分段控件（多图方案）');
   ok(CODE.indexOf('xui-reset-cat') >= 0, '含底栏「恢复默认（当前分类）」按钮');
   ok(CODE.indexOf("action: 'resetAll'") >= 0, '含高级分类全局重置');
-  ok(CODE.indexOf('width:260px') >= 0, '搜索框宽 260px');
-  ok(CODE.indexOf('min(1040px,92vw)') >= 0, '面板宽 min(1040px,92vw)');
-  ok(CODE.indexOf('min(86vh,820px)') >= 0, '面板高 min(86vh,820px)');
-  ok(CODE.indexOf('@media (max-width:860px)') >= 0, '含 <860px 窄屏降级');
+  ok(CODE.indexOf("action: 'hideGear'") >= 0, '含隐藏胶囊按钮');
+  ok(CODE.indexOf('width:clamp(480px,56vw,560px)') >= 0, '面板宽 480–560px 自适应');
+  ok(CODE.indexOf('height:min(80vh,760px)') >= 0, '面板高上限 80vh');
+  ok(CODE.indexOf('--xui-ui-gs') >= 0, '面板字体跟随全局倍率');
+  ok(CODE.indexOf('main[role="main"]{ max-width: 100%') >= 0, 'main 保留 100% 上限，防横向溢出');
+  ok(CODE.indexOf('#react-root [role="dialog"]{ zoom: var(--xui-inv, 1)') >= 0, '弹窗/灯箱反向缩放');
+  ok(CODE.indexOf('.xui-mg') >= 0 && CODE.indexOf('data-scheme') >= 0, '含多图九宫格样式');
+  ok(CODE.indexOf('xui-mg-more') >= 0, '含超 9 张「+N」展开');
   ok(CODE.indexOf('已自动保存 · 即时生效') >= 0, '底栏含「已自动保存 · 即时生效」提示');
+
 }
 
 // ---------- jsdom 装载 ----------
@@ -147,8 +155,8 @@ function main() {
   const api = win.__xuiEnhancer;
   ok(!!api && typeof api === 'object', 'window.__xuiEnhancer 已公开');
   ok(api && Object.isFrozen(api), '公开接口为冻结对象');
-  eq(api && api.version, '0.2.2', '__xuiEnhancer.version 为 0.2.2');
-  for (const fn of ['sanitize', 'clampNum', 'computeColWidth', 'safeName', 'buildName', 'origImage', 'extFromUrl']) {
+  eq(api && api.version, '0.2.3', '__xuiEnhancer.version 为 0.2.3');
+  for (const fn of ['sanitize', 'clampNum', 'computeColWidth', 'availableColWidth', 'applyMediaGrid', 'safeName', 'buildName', 'origImage', 'extFromUrl']) {
     eq(typeof (api && api[fn]), 'function', '接口函数 ' + fn);
   }
   // 装载后注入样式与挂载宿主（body 已存在）
@@ -165,9 +173,13 @@ function main() {
   eq(D.fontScale, 115, '默认 fontScale=115');
   eq(D.lineHeight, 1.5, '默认 lineHeight=1.5');
   eq(D.bold, false, '默认 bold=false');
-  eq(D.colWidth, 600, '默认 colWidth=600');
+  eq(D.colWidth, 900, '默认 colWidth=900');
   eq(D.downloadButtons, true, '默认 downloadButtons=true');
   eq(D.filenamePrefix, '', '默认 filenamePrefix 空');
+  eq(D.mediaGrid, true, '默认 mediaGrid=true');
+  eq(D.mediaScheme, 'grid', '默认 mediaScheme=grid');
+  eq(D.panelOpen, false, '默认 panelOpen=false');
+  eq(D.gearHidden, false, '默认 gearHidden=false');
   eq(D.customCss, '', '默认 customCss 空');
   eq(D.gearPos, null, '默认 gearPos=null（默认右下角）');
   for (const k of ['hidePromoted', 'blockAdVideoLinks', 'hideAdVideoPosts', 'hideTrends', 'hideWhoToFollow', 'hideViewCount', 'hideGrokCallsMoney', 'hideSearchBar', 'hideTopBar', 'noTimelineBorder', 'inlineVideo', 'defaultFollowing', 'restoreExternalTitles']) {
@@ -181,7 +193,7 @@ function main() {
   const s0 = api.sanitize({});
   eq(s0.fontScale, 115, 'sanitize({}) 回落 fontScale 115');
   eq(s0.lineHeight, 1.5, 'sanitize({}) 回落 lineHeight 1.5');
-  eq(s0.colWidth, 600, 'sanitize({}) 回落 colWidth 600');
+  eq(s0.colWidth, 900, 'sanitize({}) 回落 colWidth 900');
   eq(s0.downloadButtons, true, 'sanitize({}) 回落 downloadButtons true');
 
   eq(api.sanitize({ fontScale: 999 }).fontScale, 150, 'fontScale 999 钳到 150');
@@ -189,14 +201,19 @@ function main() {
   eq(api.sanitize({ fontScale: 'abc' }).fontScale, 115, 'fontScale 非数回落 115');
   eq(api.sanitize({ lineHeight: 2 }).lineHeight, 1.8, 'lineHeight 2 钳到 1.8');
   eq(api.sanitize({ lineHeight: 0.5 }).lineHeight, 1.3, 'lineHeight 0.5 钳到 1.3');
-  eq(api.sanitize({ colWidth: 100 }).colWidth, 480, 'colWidth 100 钳到 480');
-  eq(api.sanitize({ colWidth: 5000 }).colWidth, 760, 'colWidth 5000 钳到 760');
+  eq(api.sanitize({ colWidth: 100 }).colWidth, 600, 'colWidth 100 钳到 600');
+  eq(api.sanitize({ colWidth: 5000 }).colWidth, 1400, 'colWidth 5000 钳到 1400');
 
   eq(api.sanitize({ bold: 'true' }).bold, true, "bold 'true' 强制为 true");
   eq(api.sanitize({ hidePromoted: 1 }).hidePromoted, true, 'hidePromoted 1 强制为 true');
   eq(api.sanitize({ downloadButtons: 'false' }).downloadButtons, false, "downloadButtons 'false' 强制为 false");
   eq(api.sanitize({ filenamePrefix: 123 }).filenamePrefix, '', 'filenamePrefix 非字符串回落空');
   eq(api.sanitize({ customCss: 5 }).customCss, '', 'customCss 非字符串回落空');
+  eq(api.sanitize({ mediaGrid: 'false' }).mediaGrid, false, "mediaGrid 'false' 强制为 false");
+  eq(api.sanitize({ mediaScheme: 'compact' }).mediaScheme, 'compact', 'mediaScheme compact 保留');
+  eq(api.sanitize({ mediaScheme: 'bogus' }).mediaScheme, 'grid', 'mediaScheme 非法回落 grid');
+  eq(api.sanitize({ panelOpen: 1 }).panelOpen, true, 'panelOpen 1 强制为 true');
+  eq(api.sanitize({ gearHidden: 'true' }).gearHidden, true, "gearHidden 'true' 强制为 true");
 
   // gearPos（设置按钮位置）
   eq(api.sanitize({ gearPos: null }).gearPos, null, 'gearPos null 保持 null');
@@ -209,7 +226,7 @@ function main() {
   const s1 = api.sanitize({ fontScale: 120 });
   eq(s1.fontScale, 120, '部分合并保留指定 fontScale');
   eq(s1.lineHeight, 1.5, '部分合并保留默认 lineHeight');
-  eq(s1.colWidth, 600, '部分合并保留默认 colWidth');
+  eq(s1.colWidth, 900, '部分合并保留默认 colWidth');
 
   // 分区覆盖：100–160 钳制，null/'' 视为跟随
   const sov = api.sanitize({ overrides: { timeline: 130, sidebar: 50, notifications: '', modal: 200 } }).overrides;
@@ -243,36 +260,46 @@ function main() {
   eq(api.buildName({ user: 'alice', id: '123' }, 2, 'jpg'), 'alice_123_2.jpg', 'buildName 默认命名');
   eq(api.buildName({ user: 'a b', id: '9' }, 1, 'mp4', 'my pre'), 'my_pre_a_b_9_1.mp4', 'buildName 带前缀命名');
 
-  // ---- v0.2.2 设置面板运行时抽查 ----
+  // ---- v0.2.3 胶囊浮层运行时抽查 ----
   const host = win.document.getElementById('xui-host');
   const sr = host && host.shadowRoot;
-  ok(!!sr, '设置面板挂载在 Shadow DOM');
-  const gear = sr && sr.querySelector('.xui-gear');
-  const overlay = sr && sr.querySelector('.xui-overlay');
-  ok(!!gear && !!overlay, '齿轮与模态遮罩已渲染');
-  eq(overlay && overlay.hidden, true, '面板默认关闭');
+  ok(!!sr, '设置浮层挂载在 Shadow DOM');
+  const capsule = sr && sr.querySelector('.xui-capsule');
+  const panel = sr && sr.querySelector('.xui-panel');
+  ok(!!capsule && !!panel, '胶囊按钮与浮层面板已渲染');
+  eq(panel && panel.hidden, true, '面板默认收起');
+  eq(!!sr.querySelector('.xui-overlay'), false, '无全屏遮罩元素');
+  ok(!!sr.querySelector('.xui-nav') && !!sr.querySelector('.xui-content'), '面板为顶部标签 + 内容区结构');
 
   const navs = sr ? sr.querySelectorAll('.xui-navitem') : [];
-  eq(navs.length, 5, '左侧分类导航 5 项');
+  eq(navs.length, 5, '顶部标签页 5 项');
   const catSecs = sr ? sr.querySelectorAll('.xui-cat') : [];
-  eq(catSecs.length, 5, '右侧 5 个分类面板');
+  eq(catSecs.length, 5, '5 个分类内容');
   const readSec = sr && sr.querySelector('.xui-cat[data-cat="read"]');
-  const denoiseSec = sr && sr.querySelector('.xui-cat[data-cat="denoise"]');
+  const mediaSec = sr && sr.querySelector('.xui-cat[data-cat="media"]');
   eq(readSec && readSec.hidden, false, '默认展开「阅读」分类');
-  eq(denoiseSec && denoiseSec.hidden, true, '「去噪」默认收起');
-  ok(!!readSec && !!readSec.querySelector('.xui-row[data-key="fontScale"]'), '阅读分类含字号滑块');
+  eq(mediaSec && mediaSec.hidden, true, '「媒体与下载」默认收起');
   eq(!!readSec && readSec.querySelectorAll('.xui-row[data-region]').length, 4, '阅读分类含四区块覆盖');
+  ok(!!mediaSec && !!mediaSec.querySelector('.xui-row[data-key="mediaGrid"]'), '媒体分类含九宫格开关');
+  eq(!!mediaSec && mediaSec.querySelectorAll('.xui-segbtn').length, 3, '多图方案为 3 段控件');
 
-  // 齿轮点击打开
-  gear.click();
-  eq(overlay.hidden, false, '点击齿轮打开面板');
-  ok(sr.activeElement === sr.querySelector('.xui-search'), '打开后焦点进入搜索框');
+  // 面板字体倍率跟随全局
+  const rootEl = sr.querySelector('.xui-root');
+  eq(rootEl.style.getPropertyValue('--xui-ui-gs'), '1.15', '面板字号倍率默认 1.15');
+  approx(parseFloat(win.document.documentElement.style.getPropertyValue('--xui-gs')), 1.15, '全局 zoom 倍率 --xui-gs=1.15');
+  approx(parseFloat(win.document.documentElement.style.getPropertyValue('--xui-inv')), 1 / 1.15, '弹窗反向缩放系数 --xui-inv=1/1.15', 1e-6);
+
+  // 胶囊点击打开（就地浮层，不遮全屏）
+  capsule.click();
+  eq(panel.hidden, false, '点击胶囊打开面板');
+  ok(panel.style.left !== '' && panel.style.top !== '', '打开后计算面板位置（left/top）');
 
   // 分类切换
   sr.querySelector('.xui-navitem[data-cat="denoise"]').click();
-  eq(denoiseSec.hidden, false, '点击导航切到「去噪」');
+  const denoiseSec = sr.querySelector('.xui-cat[data-cat="denoise"]');
+  eq(denoiseSec.hidden, false, '点击标签切到「去噪」');
   eq(readSec.hidden, true, '「阅读」同时收起');
-  eq(sr.querySelector('.xui-navitem[data-cat="denoise"]').getAttribute('data-active'), 'true', '当前分类导航高亮');
+  eq(sr.querySelector('.xui-navitem[data-cat="denoise"]').getAttribute('data-active'), 'true', '当前分类标签高亮');
 
   // 搜索过滤：跨分类命中 + 高亮 + 徽标
   const search = sr.querySelector('.xui-search');
@@ -295,15 +322,17 @@ function main() {
 
   // 回到阅读分类，验证改动标记与单行复原
   sr.querySelector('.xui-navitem[data-cat="read"]').click();
-  eq(readSec.hidden, false, '点击导航回到「阅读」');
+  eq(readSec.hidden, false, '点击标签回到「阅读」');
   const fontRow = readSec.querySelector('.xui-row[data-key="fontScale"]');
   const fontInput = fontRow.querySelector('input[type="range"]');
   fontInput.value = '130';
   fontInput.dispatchEvent(new win.Event('input', { bubbles: true }));
   ok(fontRow.classList.contains('xui-changed'), '改字号后该行显示变更标记');
   eq(sr.querySelector('.xui-navbadge[data-navbadge="read"]').textContent, '改1', '分类徽标显示「改1」');
+  eq(rootEl.style.getPropertyValue('--xui-ui-gs'), '1.3', '面板字号倍率跟随全局变为 1.3');
   fontRow.querySelector('.xui-revert').click();
   eq(fontInput.value, '115', '单行复原回到默认 115');
+  eq(rootEl.style.getPropertyValue('--xui-ui-gs'), '1.15', '复原后面板倍率回到 1.15');
   eq(fontRow.classList.contains('xui-changed'), false, '复原后移除变更标记');
 
   // 底栏恢复默认（当前分类）：写明项数 + 二次确认
@@ -330,20 +359,132 @@ function main() {
   tlRow.querySelector('.xui-revert').click();
   eq(tlRange.disabled, true, '单行复原后回到跟随全局');
 
+  // 展开状态持久化
+  function readStore() {
+    for (let i = 0; i < win.localStorage.length; i++) {
+      const k = win.localStorage.key(i);
+      try {
+        const v = JSON.parse(win.localStorage.getItem(k));
+        if (v && typeof v.fontScale === 'number') return v;
+      } catch (e) { /* ignore */ }
+    }
+    return null;
+  }
+  eq((readStore() || {}).panelOpen, true, '展开状态写入存储（panelOpen=true）');
+
+  // 点击面板外收起
+  win.document.body.dispatchEvent(new win.Event('pointerdown', { bubbles: true }));
+  eq(panel.hidden, true, '点击面板外收起');
+  eq((readStore() || {}).panelOpen, false, '收起状态写入存储（panelOpen=false）');
+
+  // Esc 收起
+  capsule.click();
+  eq(panel.hidden, false, '再次点击胶囊打开');
+  win.document.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  eq(panel.hidden, true, 'Esc 收起面板');
+
+  // 多图方案分段控件
+  sr.querySelector('.xui-navitem[data-cat="media"]').click();
+  eq(mediaSec.hidden, false, '切到「媒体与下载」');
+  const segBtns = mediaSec.querySelectorAll('.xui-segbtn');
+  const segActive = mediaSec.querySelector('.xui-segbtn[data-active="true"]');
+  eq(segActive && segActive.getAttribute('data-val'), 'grid', '多图方案默认选中九宫格');
+  const featureBtn = mediaSec.querySelector('.xui-segbtn[data-val="feature"]');
+  featureBtn.click();
+  eq(featureBtn.getAttribute('data-active'), 'true', '切换到大图优先方案');
+
   // 导入 / 导出控件
   ok(!!sr.querySelector('.xui-export') && !!sr.querySelector('.xui-import'), '底栏导出/导入按钮存在');
   ok(!!sr.querySelector('input[type="file"]'), '导入文件输入存在');
 
-  // 高级分类：全局重置与恢复按钮位置
+  // ---- 多图九宫格运行时抽查 ----
+  function makeTweet(n) {
+    const art = win.document.createElement('article');
+    art.setAttribute('data-testid', 'tweet');
+    const box = win.document.createElement('div');
+    for (let i = 0; i < n; i++) {
+      const cell = win.document.createElement('div');
+      const photo = win.document.createElement('div');
+      photo.setAttribute('data-testid', 'tweetPhoto');
+      photo.appendChild(win.document.createElement('img'));
+      cell.appendChild(photo);
+      box.appendChild(cell);
+    }
+    art.appendChild(box);
+    win.document.body.appendChild(art);
+    return { art, box };
+  }
+
+  const t4 = makeTweet(4);
+  api.applyMediaGrid();
+  ok(t4.box.classList.contains('xui-mg'), '4 图容器打上九宫格类');
+  eq(t4.box.getAttribute('data-n'), '4', '4 图 data-n=4');
+  eq(t4.box.getAttribute('data-cols'), '2', '4 图分两列');
+  eq(t4.box.getAttribute('data-rows'), '2', '4 图分两行');
+  eq(t4.box.getAttribute('data-scheme'), 'feature', '当前方案 feature 写入容器');
+
+  const t12 = makeTweet(12);
+  api.applyMediaGrid();
+  eq(t12.box.querySelectorAll('.xui-mg-extra').length, 3, '超过 9 张隐藏后 3 格');
+  const more = t12.box.querySelector('.xui-mg-more');
+  ok(!!more && more.textContent === '+3', '第 9 格显示「+3」');
+  more.click();
+  eq(t12.box.getAttribute('data-expanded'), '1', '点击「+N」标记展开');
+
+  // 关闭九宫格后清除标记
+  const mgRow = mediaSec.querySelector('.xui-row[data-key="mediaGrid"]');
+  const mgCb = mgRow.querySelector('input[type="checkbox"]');
+  mgCb.checked = false;
+  mgCb.dispatchEvent(new win.Event('change', { bubbles: true }));
+  eq(t4.box.classList.contains('xui-mg'), false, '关闭九宫格后清除容器标记');
+  eq(t12.box.querySelectorAll('.xui-mg-extra').length, 0, '关闭后清除折叠格');
+
+  // 高级分类：全局重置、恢复按钮位置、隐藏胶囊
+  sr.querySelector('.xui-navitem[data-cat="advanced"]').click();
   const advSec = sr.querySelector('.xui-cat[data-cat="advanced"]');
   ok(!!advSec.querySelector('[data-action="resetAll"]'), '高级分类含全局重置');
   ok(!!advSec.querySelector('[data-action="resetGear"]'), '高级分类含恢复按钮位置');
+  ok(!!advSec.querySelector('[data-action="hideGear"]'), '高级分类含隐藏胶囊按钮');
+  advSec.querySelector('[data-action="hideGear"]').click();
+  eq(capsule.hidden, true, '点击隐藏后胶囊不可见');
+  eq((readStore() || {}).gearHidden, true, '隐藏状态写入存储（gearHidden=true）');
 
-  // 点击遮罩关闭
-  overlay.click();
-  eq(overlay.hidden, true, '点击遮罩关闭面板');
+  // ---- 记忆展开状态：带 panelOpen=true 重新装载 ----
+  function findStoreKey(w) {
+    for (let i = 0; i < w.localStorage.length; i++) {
+      const k = w.localStorage.key(i);
+      try {
+        const v = JSON.parse(w.localStorage.getItem(k));
+        if (v && typeof v.fontScale === 'number') return k;
+      } catch (e) { /* ignore */ }
+    }
+    return null;
+  }
+  const storeKey = findStoreKey(win);
+  ok(!!storeKey, '找到设置存储键');
+  if (storeKey) {
+    const vc2 = new VirtualConsole();
+    vc2.on('jsdomError', () => {});
+    const dom2 = new JSDOM('<!doctype html><html><head></head><body></body></html>', {
+      url: 'https://x.com/home',
+      runScripts: 'dangerously',
+      pretendToBeVisual: true,
+      virtualConsole: vc2,
+      beforeParse(w) {
+        try { w.localStorage.setItem(storeKey, JSON.stringify({ fontScale: 115, panelOpen: true })); } catch (e) { /* ignore */ }
+      },
+    });
+    let threw2 = null;
+    try { dom2.window.eval(CODE); } catch (e) { threw2 = e; }
+    eq(threw2 === null, true, '带 panelOpen 装载不抛错');
+    const sr2 = dom2.window.document.getElementById('xui-host').shadowRoot;
+    eq(!!sr2 && sr2.querySelector('.xui-panel').hidden, false, '记忆展开：重新装载后自动展开面板');
+    try { dom2.window.close(); } catch (e) { /* ignore */ }
+  }
 
   finish(ctx.dom);
+
+
 }
 
 function finish(dom) {
