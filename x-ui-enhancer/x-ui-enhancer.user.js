@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         X UI Enhancer · 放大字号 + 时间线 + 去噪 + 媒体下载
 // @namespace    zoodle-scripts/x-ui-enhancer
-// @version      0.2.3
-// @description  放大 X/Twitter 字号、加宽时间线、行高与加粗、媒体自适应；三大去噪（推广/页面杂物/布局精简）；多图九宫格与媒体下载。右下角胶囊按钮就地展开分类式设置浮层（可拖动/可隐藏/记忆位置），实时生效并持久化，支持导出/导入。
+// @version      0.2.4
+// @description  放大 X/Twitter 字号、加宽时间线、行高与加粗、媒体自适应；三大去噪（推广/页面杂物/布局精简）；多图九宫格与媒体下载（流式视频拦截 GraphQL 取 mp4 直链）。右下角胶囊按钮就地展开分类式设置浮层（可拖动/可隐藏/记忆位置），实时生效并持久化，支持导出/导入。
 // @author       zoodle-scripts
 // @match        https://x.com/*
 // @match        https://twitter.com/*
@@ -12,6 +12,7 @@
 // @grant        GM_addStyle
 // @grant        GM_download
 // @grant        GM_registerMenuCommand
+// @grant        unsafeWindow
 // @connect      pbs.twimg.com
 // @connect      video.twimg.com
 // @updateURL    https://raw.githubusercontent.com/BErrybearl/zoodle-scripts/main/x-ui-enhancer/x-ui-enhancer.user.js
@@ -20,18 +21,20 @@
 // ==/UserScript==
 
 /*
- * X UI Enhancer v0.2.3
+ * X UI Enhancer v0.2.4
  * 纯前端用户脚本：
  *  - 无外部依赖 / CDN；设置与逻辑均本地。
- *  - 不采集、不上报；除「下载按钮」在用户点击时向 X 的 CDN 请求该媒体文件本身外，无任何其它网络请求。
- *  - 不使用任何主动网络请求或动态代码执行 API。
- *  - 除用户主动开启的「隐藏」开关（仅 display:none）外不删除 DOM 节点。
+ *  - 不采集、不上报。仅当用户点击「下载」时经 GM_download 向 X 的 CDN 请求该媒体文件本身。
+ *  - 视频直链：被动包装页面已有的网络请求（fetch / XMLHttpRequest），只读取 X 返回的 GraphQL 响应
+ *    里 video_info.variants，缓存 mp4 / m3u8 直链供下载使用；不改动原请求、也不改变其返回，失败静默。
+ *  - 不使用动态代码执行类 API（如 eval、动态构造函数），不主动发起网络请求（除上述下载）。
+ *  - 除用户主动开启的「隐藏」开关（仅 display:none）外不删除用户可见的 DOM 节点。
  *  - 任一功能模块失效只降级该模块（try/catch 包裹），不影响其它功能。
  */
 (function () {
   'use strict';
 
-  const VERSION = '0.2.3';
+  const VERSION = '0.2.4';
   var STORE_KEY = 'xui-settings-v2';
 
   // ---------------------------------------------------------------------------
@@ -68,6 +71,7 @@
 
     // ④ 下载与媒体
     downloadButtons: true,       // 默认显示下载按钮
+    videoDownload: true,         // 流式视频直链下载（拦截 GraphQL 响应取 mp4/m3u8 直链）
     filenamePrefix: '',          // 文件名前缀（可选）
     mediaGrid: true,             // 多图九宫格布局（默认开）
     mediaScheme: 'grid',         // grid=九宫格 contain / feature=大图优先 / compact=紧凑 cover
@@ -167,6 +171,7 @@
       restoreExternalTitles: boolOf(src.restoreExternalTitles, DEFAULTS.restoreExternalTitles),
 
       downloadButtons: boolOf(src.downloadButtons, DEFAULTS.downloadButtons),
+      videoDownload: boolOf(src.videoDownload, DEFAULTS.videoDownload),
       filenamePrefix: typeof src.filenamePrefix === 'string' ? src.filenamePrefix : DEFAULTS.filenamePrefix,
       mediaGrid: boolOf(src.mediaGrid, DEFAULTS.mediaGrid),
       mediaScheme: (src.mediaScheme === 'grid' || src.mediaScheme === 'feature' || src.mediaScheme === 'compact') ? src.mediaScheme : DEFAULTS.mediaScheme,
@@ -327,11 +332,20 @@
     try {
       var pc = document.querySelector('[data-testid="primaryColumn"]');
       if (!pc) return;
+      var want = [];
       var node = pc.parentElement, depth = 0;
       while (node && node !== document.body && node !== document.documentElement && depth < 8) {
         if (node.matches && node.matches('main[role="main"]')) break;
-        if (node.classList) node.classList.add('xui-wide-host');
+        // 跳过固定定位的浮层，避免影响灯箱 / 对话框等 overlay 布局
+        try { if (getComputedStyle(node).position === 'fixed') break; } catch (e) { /* ignore */ }
+        want.push(node);
         node = node.parentElement; depth++;
+      }
+      // 幂等：给当前祖先链加类，并清理不再属于该链的残留（避免旧类把新页面撑坏 / 反复改 DOM）
+      for (var i = 0; i < want.length; i++) { if (want[i].classList) want[i].classList.add('xui-wide-host'); }
+      var all = document.querySelectorAll('.xui-wide-host');
+      for (var j = 0; j < all.length; j++) {
+        if (want.indexOf(all[j]) < 0) all[j].classList.remove('xui-wide-host');
       }
     } catch (e) { /* ignore */ }
   }
@@ -482,6 +496,14 @@
       article.querySelectorAll('[data-testid="videoPlayer"] video, [data-testid="videoComponent"] video, [data-testid="tweetPhoto"] video')
         .forEach(function (v) { var u = videoSrc(v); if (u) push('video', u); });
     } catch (e) { /* ignore */ }
+    try {
+      var hasVideo = false;
+      for (var i = 0; i < out.length; i++) { if (out[i].kind === 'video') { hasVideo = true; break; } }
+      if (!hasVideo && settings.videoDownload && article.querySelector('[data-testid="videoPlayer"], [data-testid="videoComponent"], video')) {
+        var cv = resolveVideoFromCache(tweetMeta(article).id);
+        if (cv && cv.kind === 'mp4') { seen[cv.url] = 1; out.push({ kind: 'video', url: cv.url }); }
+      }
+    } catch (e) { /* ignore */ }
     return out;
   }
 
@@ -506,6 +528,183 @@
       if (un) { user = (un.getAttribute('href') || '').replace(/\//g, '').split('?')[0]; }
     } catch (e) { /* ignore */ }
     return { user: user || 'author', id: id || 'tweet' };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 视频直链缓存：被动读取 X 的 GraphQL 响应，解析 media.video_info.variants，
+  // 按推文 ID 归集最高码率 mp4；仅有 m3u8 时记下 HLS 直链。全部 try/catch、失败静默。
+  // 不发起请求、不修改原响应（fetch 用 clone() 读取，XHR 只旁听 load）。
+  // ---------------------------------------------------------------------------
+  var videoCache = { byTweet: {}, byKey: {}, pool: [] };
+
+  function resetVideoCache() { videoCache = { byTweet: {}, byKey: {}, pool: [] }; }
+
+  // 从 variants 里挑最优：优先最高码率 mp4，无 mp4 则退 m3u8。
+  function pickBestVariant(variants) {
+    try {
+      if (!Array.isArray(variants) || !variants.length) return null;
+      var mp4 = null, hls = null;
+      for (var i = 0; i < variants.length; i++) {
+        var v = variants[i];
+        if (!v || !v.url) continue;
+        var url = String(v.url);
+        var ct = String(v.content_type || '').toLowerCase();
+        var isM3u8 = /mpegurl|m3u8/i.test(ct) || /\.m3u8($|\?)/i.test(url);
+        var isMp4 = /mp4/i.test(ct) || /\.mp4($|\?)/i.test(url);
+        if (isMp4 && !isM3u8) {
+          var br = typeof v.bitrate === 'number' ? v.bitrate : (parseInt(v.bitrate, 10) || 0);
+          if (!mp4 || br > mp4.bitrate) mp4 = { kind: 'mp4', url: url, bitrate: br };
+        } else if (isM3u8 && !hls) {
+          hls = { kind: 'hls', url: url, bitrate: 0 };
+        }
+      }
+      return mp4 || hls;
+    } catch (e) { return null; }
+  }
+
+  function addVideoVariants(id, mediaKey, best) {
+    if (!best) return;
+    try {
+      if (id) {
+        var list = videoCache.byTweet[id] || (videoCache.byTweet[id] = []);
+        var dup = false;
+        for (var i = 0; i < list.length; i++) { if (list[i].url === best.url) { dup = true; break; } }
+        if (!dup) list.push(best);
+      }
+      if (mediaKey) videoCache.byKey[mediaKey] = best;
+      var pdup = false;
+      for (var j = 0; j < videoCache.pool.length; j++) { if (videoCache.pool[j].url === best.url) { pdup = true; break; } }
+      if (!pdup) {
+        videoCache.pool.push(best);
+        if (videoCache.pool.length > 200) videoCache.pool.shift();
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  // 递归遍历 GraphQL JSON：把当前所处的推文 ID 作为上下文向下传递，
+  // 遇到含 video_info.variants 的媒体对象时归集到该推文（也记 media_key）。
+  function walkGraphql(node, ctxId) {
+    try {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) {
+        for (var i = 0; i < node.length; i++) walkGraphql(node[i], ctxId);
+        return;
+      }
+      var id = ctxId;
+      if (typeof node.rest_id === 'string' && /^\d+$/.test(node.rest_id)) id = node.rest_id;
+      if (node.legacy && typeof node.legacy.id_str === 'string' && /^\d+$/.test(node.legacy.id_str)) id = node.legacy.id_str;
+      if (node.video_info && Array.isArray(node.video_info.variants)) {
+        addVideoVariants(id, node.media_key || node.mediaKey, pickBestVariant(node.video_info.variants));
+      }
+      for (var k in node) {
+        if (!Object.prototype.hasOwnProperty.call(node, k)) continue;
+        if (k === 'video_info') continue;
+        walkGraphql(node[k], id);
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  function ingestGraphqlObject(obj) {
+    if (!settings.videoDownload) return;
+    try { walkGraphql(obj, null); } catch (e) { /* ignore */ }
+  }
+
+  function ingestGraphql(text) {
+    if (!settings.videoDownload) return;
+    try {
+      if (typeof text !== 'string' || !text) return;
+      var t = text.charAt(0) === '\ufeff' ? text.slice(1) : text;
+      if (t.charAt(0) !== '{' && t.charAt(0) !== '[') return;
+      ingestGraphqlObject(JSON.parse(t));
+    } catch (e) { /* ignore */ }
+  }
+
+  // 按推文 ID 从缓存取直链；查不到时，若全局只有唯一一个视频直链则兜底采用。
+  function resolveVideoFromCache(id) {
+    if (!settings.videoDownload) return null;
+    try {
+      if (id && videoCache.byTweet[id] && videoCache.byTweet[id].length) {
+        var list = videoCache.byTweet[id];
+        var mp4 = null, hls = null;
+        for (var i = 0; i < list.length; i++) {
+          var v = list[i];
+          if (v.kind === 'mp4') { if (!mp4 || v.bitrate > mp4.bitrate) mp4 = v; }
+          else if (v.kind === 'hls' && !hls) hls = v;
+        }
+        if (mp4 || hls) return mp4 || hls;
+      }
+      var uniq = {};
+      for (var j = 0; j < videoCache.pool.length; j++) uniq[videoCache.pool[j].url] = videoCache.pool[j];
+      var urls = Object.keys(uniq);
+      if (urls.length === 1) return uniq[urls[0]];
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+
+  function isGraphqlUrl(u) {
+    try { return typeof u === 'string' && u.indexOf('/graphql/') >= 0; } catch (e) { return false; }
+  }
+
+  // 一次性安装网络旁听钩子（幂等）：包装 fetch 与 XMLHttpRequest，只读 GraphQL 响应、不改原请求/返回。
+  function installNetHooks() {
+    try {
+      var pw = window;
+      try { if (typeof unsafeWindow !== 'undefined' && unsafeWindow) pw = unsafeWindow; } catch (e) { /* ignore */ }
+
+      // fetch：返回原 Promise 不变；用 clone() 旁路读取，不消费原 body。
+      try {
+        var of = pw.fetch;
+        if (typeof of === 'function' && !of.__xuiHooked) {
+          var nf = function () {
+            var url = '';
+            try { url = (typeof arguments[0] === 'string') ? arguments[0] : ((arguments[0] && arguments[0].url) || ''); } catch (e) {}
+            var p = of.apply(this, arguments);
+            try {
+              if (isGraphqlUrl(url)) {
+                Promise.resolve(p).then(function (resp) {
+                  try {
+                    if (resp && typeof resp.clone === 'function') {
+                      resp.clone().text().then(function (txt) { ingestGraphql(txt); }).catch(function () {});
+                    }
+                  } catch (e) { /* ignore */ }
+                }).catch(function () {});
+              }
+            } catch (e) { /* ignore */ }
+            return p;
+          };
+          nf.__xuiHooked = true;
+          pw.fetch = nf;
+        }
+      } catch (e) { /* ignore */ }
+
+      // XMLHttpRequest：包装 open 记 URL、send 时旁听 load；完全不改 send 的返回与控制流。
+      try {
+        var X = pw.XMLHttpRequest;
+        if (X && X.prototype && !X.prototype.__xuiHooked) {
+          var proto = X.prototype;
+          var oOpen = proto.open, oSend = proto.send;
+          proto.open = function (method, url) {
+            try { this.__xuiUrl = url; } catch (e) { /* ignore */ }
+            return oOpen.apply(this, arguments);
+          };
+          proto.send = function () {
+            try {
+              var self = this;
+              self.addEventListener('load', function () {
+                try {
+                  var url = self.responseURL || self.__xuiUrl || '';
+                  if (!isGraphqlUrl(url)) return;
+                  if (self.responseType === '' || self.responseType === 'text') ingestGraphql(self.responseText);
+                  else if (self.responseType === 'json' && self.response) ingestGraphqlObject(self.response);
+                } catch (e) { /* ignore */ }
+              });
+            } catch (e) { /* ignore */ }
+            return oSend.apply(this, arguments);
+          };
+          proto.__xuiHooked = true;
+        }
+      } catch (e) { /* ignore */ }
+    } catch (e) { /* ignore */ }
   }
 
   function safeName(s) { return String(s || '').replace(/[\\/:*?"<>|\s]+/g, '_').replace(/^_+|_+$/g, ''); }
@@ -542,12 +741,19 @@
 
   function downloadOne(box, article) {
     try {
-      var info = boxUrl(box);
-      if (!info) { toast('无法解析该媒体地址（可能是流式视频）'); return; }
       var meta = tweetMeta(article);
       var boxes = mediaBoxes(article);
       var idx = boxes.indexOf(box) + 1;
       if (idx <= 0) idx = 1;
+      var info = boxUrl(box);
+      if (!info) {
+        // DOM 上是 blob:/MSE 取不到源：改从 GraphQL 响应缓存取直链
+        var cv = resolveVideoFromCache(meta.id);
+        if (cv && cv.kind === 'mp4') { triggerDownload(cv.url, buildName(meta, idx, 'mp4')); return; }
+        if (cv && cv.kind === 'hls') { showHlsInfo(cv.url); return; }
+        toast('无法解析该媒体地址（可能是流式视频）：请稍候重试，或先点开推文详情让脚本读取直链');
+        return;
+      }
       triggerDownload(info.url, buildName(meta, idx, extFromUrl(info.url, info.kind)));
     } catch (e) { toast('下载失败：' + e); }
   }
@@ -582,7 +788,7 @@
       var media = document.querySelectorAll('[data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"]');
       Array.prototype.forEach.call(media, function (box) {
         var art = box.closest && box.closest('article');
-        if (!art) return;
+        if (!art || !box.isConnected) return;
         if (box.querySelector(':scope > .xui-dl-btn')) return;
         try { if (getComputedStyle(box).position === 'static') box.style.position = 'relative'; } catch (e) { box.style.position = 'relative'; }
         var btn = makeDlButton(function () { downloadOne(box, art); }, '\u2913', '下载此媒体', 'xui-dl-btn');
@@ -664,6 +870,7 @@
         var container = group.container;
         var boxes = group.boxes;
         if (!container || container === art || container.tagName === 'ARTICLE') return;
+        if (!container.isConnected || !container.childElementCount) return;
         if (container.querySelector('[data-testid="videoPlayer"]')) return;
         var cells = gridCells(container, boxes).filter(Boolean);
         var uniqCells = [];
@@ -759,6 +966,7 @@
 
   // 统一动态扫描（打标推广 + 注入/移除下载按钮 + 实验项）
   function scanDynamic() {
+    if (isSettling()) return; // 路由切换后先让 React 渲染稳定，避免注入物与重渲染打架
     try {
       if (settings.hidePromoted || settings.hideAdVideoPosts || settings.blockAdVideoLinks) {
         var arts = document.querySelectorAll('article[data-testid="tweet"]');
@@ -914,6 +1122,16 @@
     '  opacity:0; transition:opacity .2s, transform .2s; pointer-events:none; z-index:3; }',
     '.xui-toast.show{ opacity:1; transform:translate(-50%,0); }',
 
+    /* ===== HLS 直链提示（仅 m3u8，无直连 mp4 时给出复制） ===== */
+    '.xui-hlsinfo{ position:fixed; left:50%; bottom:24px; transform:translateX(-50%); width:min(560px,calc(100vw - 24px));',
+    '  background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:12px;',
+    '  box-shadow:0 14px 40px rgba(0,0,0,.42); padding:14px 16px; z-index:5; font-size:calc(13px * var(--xui-ui-gs,1)); }',
+    '.xui-hlstitle{ font-weight:700; margin-bottom:6px; }',
+    '.xui-hlsdesc{ color:var(--muted); font-size:.85em; margin-bottom:8px; line-height:1.45; }',
+    '.xui-hlsrow{ display:flex; gap:8px; align-items:center; }',
+    '.xui-hlsurl{ flex:1 1 auto; min-width:0; padding:6px 10px; border-radius:8px; border:1px solid var(--line);',
+    '  background:var(--field); color:var(--fg); font-size:.85em; outline:none; }',
+
     /* ===== 窄屏降级（只改布局，不删项） ===== */
     '@media (max-width:560px){',
     '  .xui-panel{ width:calc(100vw - 12px); height:calc(100vh - 80px); border-radius:12px; }',
@@ -997,10 +1215,11 @@
       desc: '多图按张数重排，右上角下载按钮可单独关闭。',
       items: [
         { kind: 'switch', key: 'downloadButtons', label: '显示媒体下载按钮', desc: '悬停图片 / 视频时出现，不干扰原点击与全屏', search: '下载 download 按钮 媒体' },
+        { kind: 'switch', key: 'videoDownload', label: '流式视频直链下载', desc: '拦截 GraphQL 响应取 mp4 直链；仅 m3u8 时给直链+复制', search: '视频 video 流式 blob mse 直链 mp4 m3u8 下载' },
         { kind: 'switch', key: 'mediaGrid', label: '多图九宫格', desc: '按张数重排：1 大图 / 2 并排 / 3 左大右两小 / 4 四宫格 / 5–9 九宫格', search: '九宫格 网格 grid 多图 布局 相册 media' },
         { kind: 'seg', key: 'mediaScheme', label: '多图方案', desc: '方案 1 contain 不裁切；方案 3 cover 铺满', search: '方案 布局 scheme contain cover 裁切 大图 缩略图', options: [{ v: 'grid', label: '九宫格' }, { v: 'feature', label: '大图优先' }, { v: 'compact', label: '紧凑封面' }] },
         { kind: 'text', key: 'filenamePrefix', label: '文件名前缀', placeholder: '可留空（默认无前缀）', desc: '命名：前缀_用户名_推文ID_序号.扩展名', search: '前缀 prefix 文件名 filename 命名' },
-        { kind: 'note', label: '说明', text: '超过 9 张先铺满 9 格，点第 9 格「+N」展开；点图仍走 X 原生大图。无法识别的媒体结构会保持原样（自动降级）。', search: '媒体 布局 media layout 图片 视频 说明' }
+        { kind: 'note', label: '说明', text: '超过 9 张先铺满 9 格，点第 9 格「+N」展开；点图仍走 X 原生大图。流式视频（blob:/MSE）改从 GraphQL 直链下载，仅有 m3u8 时给直链+复制。无法识别的结构保持原样（自动降级）。', search: '媒体 布局 media layout 图片 视频 说明' }
       ]
     },
     {
@@ -1189,6 +1408,53 @@
       requestAnimationFrame(function () { t.classList.add('show'); });
       setTimeout(function () { t.classList.remove('show'); setTimeout(function () { t.remove(); }, 250); }, 2400);
     } catch (e) { /* ignore */ }
+  }
+
+  // HLS（m3u8）直链提示：给出可复制的直链 + 外部工具建议（无法经 GM_download 直接下 HLS）
+  var hlsBox = null;
+  function copyText(txt) {
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(txt).then(function () { toast('已复制 m3u8 直链'); }).catch(function () { fallbackCopy(txt); });
+        return;
+      }
+    } catch (e) { /* ignore */ }
+    fallbackCopy(txt);
+  }
+  function fallbackCopy(txt) {
+    try {
+      var i = document.createElement('textarea');
+      i.value = txt; i.style.cssText = 'position:fixed;opacity:0;left:-9999px;';
+      document.body.appendChild(i); i.select();
+      document.execCommand('copy'); i.remove();
+      toast('已复制 m3u8 直链');
+    } catch (e) { toast('复制失败，请手动选择链接'); }
+  }
+  function showHlsInfo(url) {
+    try {
+      ensureHost();
+      if (!wrap) { toast('该视频为 HLS 流式，m3u8 直链：' + url); return; }
+      if (!hlsBox || !hlsBox.isConnected) {
+        hlsBox = document.createElement('div');
+        hlsBox.className = 'xui-hlsinfo';
+        hlsBox.innerHTML =
+          '<div class="xui-hlstitle">该视频是流式（HLS），没有直连 mp4</div>' +
+          '<div class="xui-hlsdesc">可用 ffmpeg / Gopeed / N_m3u8DL-RE 等外部工具下载下面的 m3u8；或复制到播放器。</div>' +
+          '<div class="xui-hlsrow"><input class="xui-hlsurl" type="text" readonly spellcheck="false">' +
+          '<button class="xui-btn xui-hlscopy" type="button">复制</button>' +
+          '<button class="xui-btn xui-hlsclose" type="button">关闭</button></div>';
+        wrap.appendChild(hlsBox);
+        hlsBox.querySelector('.xui-hlscopy').addEventListener('click', function () {
+          try { copyText(hlsBox.querySelector('.xui-hlsurl').value); } catch (e) { /* ignore */ }
+        });
+        hlsBox.querySelector('.xui-hlsclose').addEventListener('click', function () {
+          try { hlsBox.remove(); } catch (e) { /* ignore */ } hlsBox = null;
+        });
+      }
+      var inp = hlsBox.querySelector('.xui-hlsurl');
+      if (inp) { inp.value = url; try { inp.focus(); inp.select(); } catch (e) { /* ignore */ } }
+      toast('该视频为 HLS，已给出 m3u8 直链');
+    } catch (e) { try { toast('该视频为流式 HLS，m3u8 直链：' + url); } catch (e2) { /* ignore */ } }
   }
 
   // ---- 胶囊按钮：可拖动悬浮（记住位置 / 窗口变小保持可见 / 可恢复默认） ----
@@ -1725,16 +1991,44 @@
     });
   }
 
+  // 路由「安静期」：路由变化后短暂停掉 DOM 注入，等 React 渲染完再幂等重应用
+  var settleUntil = 0;
+  function isSettling() { return Date.now() < settleUntil; }
+  function resetInjected() {
+    try { clearMediaGrid(); } catch (e) { /* ignore */ }
+    try { removeDownloadButtons(); } catch (e) { /* ignore */ }
+    try {
+      var ws = document.querySelectorAll('.xui-wide-host');
+      for (var i = 0; i < ws.length; i++) ws[i].classList.remove('xui-wide-host');
+    } catch (e) { /* ignore */ }
+  }
+  function nudgeResize() {
+    try { window.dispatchEvent(new Event('resize')); } catch (e) { /* ignore */ }
+    try { requestAnimationFrame(function () { try { window.dispatchEvent(new Event('resize')); } catch (e) { /* ignore */ } }); } catch (e) { /* ignore */ }
+  }
+
   function onRoute() {
+    // 路由往返（列表→详情→返回）：先清掉上一页注入物，给 React 一段「安静期」渲染稳定，
+    // 之后再幂等重新应用，避免下载按钮 / 九宫格 / wide-host 类在 React 重挂载时打架导致时间线空白。
     didDefaultFollowing = false;
-    apply();
-    refreshTheme();
-    setTimeout(scanDynamic, 300);
+    settleUntil = Date.now() + 600;
+    try { resetInjected(); } catch (e) { /* ignore */ }
+    try { apply(); refreshTheme(); } catch (e) { /* ignore */ }
+    [120, 350, 700, 1200].forEach(function (ms) {
+      setTimeout(function () {
+        if (ms >= 700) settleUntil = 0;
+        try { apply(); } catch (e) { /* ignore */ }
+        if (ms >= 700) {
+          try { refreshTheme(); scanDynamic(); nudgeResize(); } catch (e) { /* ignore */ }
+        }
+      }, ms);
+    });
   }
 
   function start() {
     ensureStyle();
     apply();
+    try { installNetHooks(); } catch (e) { /* ignore */ }
 
     document.addEventListener('keydown', onKeyDown, true);
     document.addEventListener('click', onDocumentClickCapture, true);
@@ -1788,7 +2082,16 @@
       safeName: safeName,
       buildName: buildName,
       origImage: origImage,
-      extFromUrl: extFromUrl
+      extFromUrl: extFromUrl,
+      // v0.2.4 视频直链 + 路由往返重应用（供离线测试）
+      ingestGraphql: ingestGraphql,
+      pickBestVariant: pickBestVariant,
+      resolveVideoFromCache: resolveVideoFromCache,
+      resetVideoCache: resetVideoCache,
+      getVideoCache: function () { return videoCache; },
+      scanDynamic: scanDynamic,
+      resetInjected: resetInjected,
+      markWideAncestors: markWideAncestors
     });
   } catch (e) { /* ignore */ }
 

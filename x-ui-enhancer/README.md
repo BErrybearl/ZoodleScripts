@@ -1,6 +1,6 @@
 # X 界面优化 · X UI Enhancer
 
-把 X（`x.com` / `twitter.com`）刷得更清楚、更干净、更好用：放大字号、加宽时间线、三大去噪、多图九宫格、媒体一键下载，一个脚本顶掉 Minimal Twitter / Control Panel / 媒体下载等多个插件。当前版本 **0.2.3**。
+把 X（`x.com` / `twitter.com`）刷得更清楚、更干净、更好用：放大字号、加宽时间线、三大去噪、多图九宫格、媒体一键下载（含流式视频直链），一个脚本顶掉 Minimal Twitter / Control Panel / 媒体下载等多个插件。当前版本 **0.2.4**。
 
 ## 一键安装
 
@@ -37,7 +37,8 @@
 ### 媒体下载（默认显示下载按钮）
 - 每条推文的图片 / 视频角落有低调的小下载按钮（悬停显示，不干扰原点击 / 全屏）。
 - 图片下载**原图**（`name=small|medium|...` 改为 `name=orig`）；组图每张都有按钮，另有「全部下载」。
-- 视频 / GIF：解析该推文可下载的 mp4 源下载；流式 MSE 视频（`<video src="blob:…">`）受保护无法直取，会提示降级。
+- **视频直链下载（默认开启，可单独关）**：被动旁听页面已有的 `fetch` / `XMLHttpRequest`，只读取 X 返回的 GraphQL（TweetDetail / TweetResultByRestId / 时间线等）里的 `media.video_info.variants`，取**最高码率 mp4 直链**用 `GM_download` 下载，从而解决原来 `<video src="blob:…">`（MSE 流式）无法直取的问题。仅有 `m3u8` 时，给出 m3u8 直链 + 复制按钮，并提示用 ffmpeg / Gopeed / N_m3u8DL-RE 等外部工具下载（HLS 无法经 `GM_download` 直接下）。
+- hook 幂等、失败静默、绝不改变原请求与返回；不改动原始视频播放。
 - 文件名 `用户名_推文ID_序号.扩展名`，可在设置里加自定义前缀。
 
 ## 设置面板
@@ -55,14 +56,16 @@
 ## 隐私与安全
 
 - 单文件、零外部依赖、无 CDN；不采集、不上报；设置只存本机。
-- 不使用 `fetch` / `XMLHttpRequest` / `WebSocket` / `eval` / `new Function`。
-- 联网仅限下载：只有点击下载按钮时，才通过 `GM_download` 向 X 的 CDN（`pbs.twimg.com` / `video.twimg.com`）请求该媒体文件本身；无任何其它网络请求。
-- 除主动开启的「隐藏」开关（仅 `display:none`）外，不删除 DOM 节点。
+- 不主动发起网络请求；唯一例外是「视频直链下载」会**被动旁听**页面已有的 `fetch` / `XMLHttpRequest`，只读 X 返回的 GraphQL 响应以取视频直链——不改动原请求、不改变其返回、不上报任何内容；且仅在点击下载时才向 CDN 取该文件本身。
+- 不使用 `WebSocket` / `eval` / 动态构造函数等动态代码执行能力。
+- 联网下载仅限：点击下载按钮时，经 `GM_download` 向 X 的 CDN（`pbs.twimg.com` / `video.twimg.com`）请求该媒体文件本身；无其它网络请求。
+- 除主动开启的「隐藏」开关（仅 `display:none`）外，不删除用户可见的 DOM 节点。
 
 ## 已知限制
 
 - **未做真机逐项验证**：X 前端结构改动频繁，某功能不生效多半是选择器需要更新。主锚点：`#react-root`、`[data-testid="primaryColumn"/"sidebarColumn"/"tweetText"/"TopBarContainer"/"tweetPhoto"/"videoPlayer"/"videoComponent"/"User-Name"]`、`[role="group"]`、`[role="dialog"]`。
-- **视频下载**：X 大量视频走 MSE（`<video src="blob:">`）取不到 mp4，会降级并提示；能取到 progressive mp4 的才可下。
+- **视频下载**：流式视频（`<video src="blob:…">`/MSE）依赖旁听到的 GraphQL 响应里的 `video_info.variants` 取直链——需要该推文的 GraphQL 响应已被页面加载（打开详情或已滚动经过时通常会加载）。若还没捕获到，会提示稍后重试或先打开推文详情；只有 m3u8 时给直链+复制，需外部工具下载。X 改版若换了响应结构，可能取不到直链而退化为提示。
+- **路由往返**：从时间线点进推文详情再返回，脚本会先清掉注入物、给 React 一段安静期渲染后再幂等重应用，并触发一次 resize 让虚拟列表重新测量，避免返回后时间线空白；若某版本 React 结构差异较大仍出现异常，可在「高级 → 恢复全部默认」后刷新页面。
 - **推广帖识别**为启发式（靠标签短文本与 “Ad from …” 文案），可能漏判或极少数误判；默认关闭。
 - **实验项**（视频内嵌播放 / 默认停在 Following / 还原外链标题）为尽力而为，可能不生效或能力有限（「还原标题」无网络请求下只能展示链接原文），失败会降级、不影响其它功能；默认全关。
 - **全局 `zoom`** 是等比缩放（字号放大依赖它）；弹窗 / 灯箱（`#react-root` 内的 `[role="dialog"]`）已反向缩放回 1:1 以避免放大后内容被裁切，因此弹窗内文字不随全局放大（正文时间线仍放大）。个别固定定位浮层在少数浏览器上可能轻微错位；Firefox 需较新版本。
@@ -76,16 +79,17 @@
 
     npm run setup
     npm test                                          # 仓库汇总：跑各脚本测试并静态校验所有 *.user.js 元数据
-    node x-ui-enhancer/tests/test-x-ui-enhancer.js    # 本脚本专属用例（209 项断言）
+    node x-ui-enhancer/tests/test-x-ui-enhancer.js    # 本脚本专属用例（248 项断言）
 
 | 测试文件 | 检查范围 |
 |---|---|
-| `tests/test-x-ui-enhancer.js` | 元数据完整（name/namespace/version/author/match/run-at/grant/updateURL/downloadURL/noframes）、`@version` 与脚本内 `const VERSION` 一致、源码无个人路径/WorkHub/主动网络 API、jsdom 装载不抛错且注入样式与挂载宿主、公开接口 `window.__xuiEnhancer`、默认设置对象、`sanitize` 的范围钳制/布尔强制/缺省合并/分区覆盖/gearPos/媒体方案、v0.2.3 结构特征（胶囊按钮、就地浮层、顶部标签页、分段控件、列宽 100% 上限、弹窗反向缩放、多图九宫格）、面板运行时抽查（胶囊开合、面板字号倍率、分类切换、搜索过滤/高亮/含匹配、改动标记与单行复原、恢复当前分类、四区块覆盖、记忆展开状态、隐藏胶囊、九宫格 4 图/12 图 +N 展开与关闭清除）、`clampNum`/`computeColWidth`（列宽反算）/`origImage`/`extFromUrl`/`safeName`/`buildName` 等纯逻辑 |
+| `tests/test-x-ui-enhancer.js` | 元数据完整（name/namespace/version/author/match/run-at/grant/updateURL/downloadURL/noframes）、`@version` 与脚本内 `const VERSION` 一致、源码无个人路径/WorkHub/动态代码执行 API、网络旁听 hook 幂等标记与 clone 旁路、jsdom 装载不抛错且注入样式与挂载宿主、公开接口 `window.__xuiEnhancer`、默认设置对象、`sanitize` 的范围钳制/布尔强制/缺省合并/分区覆盖/gearPos/媒体方案、v0.2.3 结构特征（胶囊按钮、就地浮层、顶部标签页、分段控件、列宽 100% 上限、弹窗反向缩放、多图九宫格）、v0.2.4 视频直链解析（mock GraphQL 响应：最高码率 mp4、仅 m3u8→hls、唯一兜底、非法 JSON 静默）、路由往返重应用（注入物清理 + 幂等重打九宫格 + markWideAncestors 幂等与残留清理）、面板运行时抽查（胶囊开合、面板字号倍率、分类切换、搜索过滤/高亮/含匹配、改动标记与单行复原、恢复当前分类、四区块覆盖、记忆展开状态、隐藏胶囊、九宫格 4 图/12 图 +N 展开与关闭清除）、`clampNum`/`computeColWidth`（列宽反算）/`origImage`/`extFromUrl`/`safeName`/`buildName` 等纯逻辑 |
 
-本套件共 **209 项断言**，任一失败即以退出码 1 结束。用例不模拟完整 X 页面 DOM，真实页面上的选择器命中、下载与去噪效果仍需在浏览器里装好后核对。
+本套件共 **248 项断言**，任一失败即以退出码 1 结束。用例不模拟完整 X 页面 DOM，真实页面上的选择器命中、下载与去噪效果仍需在浏览器里装好后核对。
 
 ## 更新日志
 
+- **0.2.4** —— ① 流式视频直链下载（独立开关，默认开）：被动旁听页面 `fetch`/`XMLHttpRequest`，只读 X 返回的 GraphQL 响应里的 `media.video_info.variants`，取最高码率 mp4 直链用 `GM_download` 下载，解决原来 `blob:`/MSE 视频直接报「流式视频不能下载」；仅有 m3u8 时给出直链 + 复制按钮并提示用外部工具。hook 幂等、失败静默、不改原请求/返回。② 修「从推文详情返回时间线后空白」：路由往返时先清掉注入物、给 React 一段安静期渲染后再幂等重应用（九宫格/下载按钮/wide-host 类），并触发 resize 让虚拟列表重新测量；`markWideAncestors` 变得幂等并清理残留类。测试 248 项断言。
 - **0.2.3** —— ① 列宽放宽到 600–1400px（默认 900），并把 `main` 的 `max-width` 收回到 100% 上限、按窗口可用宽度自动收敛，修横向溢出；② 修缩放副作用：`#react-root` 内弹窗 / 灯箱按全局倍率倒数反向缩放回 1:1，避免大图/详情评论区被裁切；③ 设置面板改为右下角可拖动、可隐藏、记住位置的胶囊按钮 + 就地浮层（顶部标签页、宽 480–560、高 80vh、独立滚动、Esc/点外收起、记住展开状态、面板字号跟随全局倍率）；④ 新增多图九宫格（1/2/3/4/5–9 布局 + 三方案 + 超 9 张 +N 展开，可单独关）。测试 209 项断言。
 - **0.2.2** —— 重做设置面板（只改 UI，功能逻辑不变）：模态卡片改为左分类导航 + 右设置区 + 顶部搜索 + 固定底栏；5 分类（阅读 / 宽度与布局 / 去噪 / 媒体与下载 / 高级）、分类内子节标题、改动行 2px 竖条与悬停 ↺ 单行复原、分类显示「改 N」徽标；底栏「恢复默认（当前分类 · N 项）」带二次确认、导出 / 导入与「已自动保存 · 即时生效」提示；搜索跨分类过滤并高亮、标注「含匹配」；窄屏三级降级（1040 / 860 / 560）。字号范围 85–150%、列宽 480–760px（默认 600）。保留可拖动齿轮与位置记忆。测试 160 项断言。
 - **0.2.1** —— 修复真机反馈：① 列宽真正生效（同时解除主列父级/外层容器的 `max-width` 钳制，按字号倍率对宽度补偿、窗口过窄自动收敛，解决“字号大、列窄 → 显示异常”）；② 设置按钮加大到 52px、高对比配色并加 tooltip「X 界面设置」；③ 设置按钮可拖动、记住位置（`GM_setValue`）、窗口变小时保持可见、可恢复默认，并新增脚本菜单入口（打开设置 / 恢复设置按钮位置）。字号缩放方式不变（保留整页 `zoom`）。测试 113 项断言。

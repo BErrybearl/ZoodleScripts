@@ -70,7 +70,7 @@ function staticChecks() {
   const name = readMetaLine(CODE, 'name') || '';
   eq(/X UI Enhancer/.test(name), true, '@name 含 X UI Enhancer');
   eq(readMeta(CODE, 'namespace'), 'zoodle-scripts/x-ui-enhancer', '@namespace 为中性值 zoodle-scripts/x-ui-enhancer');
-  eq(readMeta(CODE, 'version'), '0.2.3', '@version 为 0.2.3');
+  eq(readMeta(CODE, 'version'), '0.2.4', '@version 为 0.2.4');
   const author = readMetaLine(CODE, 'author') || '';
   ok(author.length > 0, '@author 已声明');
   ok(!/workhub/i.test(author) && author.indexOf('开发') < 0, '@author 不含 WorkHub/个人署名', author);
@@ -91,7 +91,7 @@ function staticChecks() {
 
   // 脚本内版本号与 @version 一致
   const codeVer = (CODE.match(/const\s+VERSION\s*=\s*['"]([^'"]+)['"]/) || [])[1];
-  eq(codeVer, '0.2.3', '脚本内 const VERSION 为 0.2.3');
+  eq(codeVer, '0.2.4', '脚本内 const VERSION 为 0.2.4');
   eq(codeVer, readMeta(CODE, 'version'), '脚本内版本号与 @version 一致');
 
   // 隐私：源码不含个人绝对路径 / WorkHub 字样
@@ -99,12 +99,13 @@ function staticChecks() {
   ok(!/[A-Za-z]:[\\]Users[\\]/.test(CODE), '源码不含 Windows 用户目录绝对路径');
   ok(CODE.indexOf('/' + 'Users/') < 0 && CODE.indexOf('/' + 'home/') < 0, '源码不含 macOS/Linux 用户目录路径');
 
-  // 无主动网络 / 动态代码执行 API（GM_download 属脚本管理器下载通道，不计入）
-  ok(CODE.indexOf('fetch(') < 0, '源码不含 fetch(');
-  ok(CODE.indexOf('XMLHttpRequest') < 0, '源码不含 XMLHttpRequest');
+  // 动态代码执行 API 仍然禁用；v0.2.4 起允许【被动旁听】页面 fetch/XHR 读取 GraphQL
+  // （不发起请求、不改原请求与返回）。GM_download 属脚本管理器下载通道，不计入。
   ok(CODE.indexOf('WebSocket') < 0, '源码不含 WebSocket');
   ok(CODE.indexOf('eval(') < 0, '源码不含 eval(');
   ok(CODE.indexOf('new Function') < 0, '源码不含 new Function');
+  ok(CODE.indexOf('__xuiHooked') >= 0, '网络 hook 带幂等标记 __xuiHooked');
+  ok(CODE.indexOf('installNetHooks') >= 0, '含网络旁听安装 installNetHooks');
 
   // v0.2.3 结构特征（列宽联动 / 胶囊浮层 / 多图九宫格 / 缩放修复）
   ok(CODE.indexOf('xui-wide-host') >= 0, '含祖先 max-width 解除样式 .xui-wide-host');
@@ -127,6 +128,19 @@ function staticChecks() {
   ok(CODE.indexOf('.xui-mg') >= 0 && CODE.indexOf('data-scheme') >= 0, '含多图九宫格样式');
   ok(CODE.indexOf('xui-mg-more') >= 0, '含超 9 张「+N」展开');
   ok(CODE.indexOf('已自动保存 · 即时生效') >= 0, '底栏含「已自动保存 · 即时生效」提示');
+
+  // v0.2.4 结构特征（视频直链 hook / 路由往返修复）
+  ok(CODE.indexOf('installNetHooks()') >= 0, '启动时安装网络旁听 hook');
+  ok(CODE.indexOf('__xuiHooked = true') >= 0, 'hook 幂等标记赋值');
+  ok(CODE.indexOf('resp.clone') >= 0, 'fetch 用 clone() 旁听，不改原响应');
+  ok(CODE.indexOf('pickBestVariant') >= 0, '含视频 variant 择优 pickBestVariant');
+  ok(CODE.indexOf('resolveVideoFromCache') >= 0, '含视频直链解析 resolveVideoFromCache');
+  ok(/m3u8/i.test(CODE), '含 m3u8（HLS 直链兜底）');
+  ok(CODE.indexOf('showHlsInfo') >= 0, '含 HLS m3u8 直链提示 showHlsInfo');
+  ok(CODE.indexOf('videoDownload') >= 0, '含流式视频直链下载开关 videoDownload');
+  ok(CODE.indexOf('resetInjected') >= 0, '含路由往返清理 resetInjected');
+  ok(CODE.indexOf('isSettling') >= 0, '含路由安静期 isSettling');
+  ok(CODE.indexOf('nudgeResize') >= 0, '含路由后 resize 触发重测');
 
 }
 
@@ -155,8 +169,11 @@ function main() {
   const api = win.__xuiEnhancer;
   ok(!!api && typeof api === 'object', 'window.__xuiEnhancer 已公开');
   ok(api && Object.isFrozen(api), '公开接口为冻结对象');
-  eq(api && api.version, '0.2.3', '__xuiEnhancer.version 为 0.2.3');
+  eq(api && api.version, '0.2.4', '__xuiEnhancer.version 为 0.2.4');
   for (const fn of ['sanitize', 'clampNum', 'computeColWidth', 'availableColWidth', 'applyMediaGrid', 'safeName', 'buildName', 'origImage', 'extFromUrl']) {
+    eq(typeof (api && api[fn]), 'function', '接口函数 ' + fn);
+  }
+  for (const fn of ['ingestGraphql', 'pickBestVariant', 'resolveVideoFromCache', 'resetVideoCache', 'getVideoCache', 'scanDynamic', 'resetInjected', 'markWideAncestors']) {
     eq(typeof (api && api[fn]), 'function', '接口函数 ' + fn);
   }
   // 装载后注入样式与挂载宿主（body 已存在）
@@ -175,6 +192,7 @@ function main() {
   eq(D.bold, false, '默认 bold=false');
   eq(D.colWidth, 900, '默认 colWidth=900');
   eq(D.downloadButtons, true, '默认 downloadButtons=true');
+  eq(D.videoDownload, true, '默认 videoDownload=true（流式视频直链下载开）');
   eq(D.filenamePrefix, '', '默认 filenamePrefix 空');
   eq(D.mediaGrid, true, '默认 mediaGrid=true');
   eq(D.mediaScheme, 'grid', '默认 mediaScheme=grid');
@@ -195,6 +213,7 @@ function main() {
   eq(s0.lineHeight, 1.5, 'sanitize({}) 回落 lineHeight 1.5');
   eq(s0.colWidth, 900, 'sanitize({}) 回落 colWidth 900');
   eq(s0.downloadButtons, true, 'sanitize({}) 回落 downloadButtons true');
+  eq(s0.videoDownload, true, 'sanitize({}) 回落 videoDownload true');
 
   eq(api.sanitize({ fontScale: 999 }).fontScale, 150, 'fontScale 999 钳到 150');
   eq(api.sanitize({ fontScale: 50 }).fontScale, 85, 'fontScale 50 钳到 85');
@@ -207,6 +226,8 @@ function main() {
   eq(api.sanitize({ bold: 'true' }).bold, true, "bold 'true' 强制为 true");
   eq(api.sanitize({ hidePromoted: 1 }).hidePromoted, true, 'hidePromoted 1 强制为 true');
   eq(api.sanitize({ downloadButtons: 'false' }).downloadButtons, false, "downloadButtons 'false' 强制为 false");
+  eq(api.sanitize({ videoDownload: 'false' }).videoDownload, false, "videoDownload 'false' 强制为 false");
+  eq(api.sanitize({ videoDownload: 1 }).videoDownload, true, 'videoDownload 1 强制为 true');
   eq(api.sanitize({ filenamePrefix: 123 }).filenamePrefix, '', 'filenamePrefix 非字符串回落空');
   eq(api.sanitize({ customCss: 5 }).customCss, '', 'customCss 非字符串回落空');
   eq(api.sanitize({ mediaGrid: 'false' }).mediaGrid, false, "mediaGrid 'false' 强制为 false");
@@ -481,6 +502,91 @@ function main() {
     eq(!!sr2 && sr2.querySelector('.xui-panel').hidden, false, '记忆展开：重新装载后自动展开面板');
     try { dom2.window.close(); } catch (e) { /* ignore */ }
   }
+
+  // ---- v0.2.4 视频直链解析（mock GraphQL 响应） ----
+  api.resetVideoCache();
+  const mockDetail = JSON.stringify({
+    data: { tweetResult: { result: {
+      __typename: 'Tweet',
+      rest_id: '1234567890',
+      legacy: { id_str: '1234567890', extended_entities: { media: [
+        { media_key: '7_abc', type: 'video', video_info: { variants: [
+          { bitrate: 832000, content_type: 'video/mp4', url: 'https://video.twimg.com/a/low.mp4?tag=1' },
+          { bitrate: 2176000, content_type: 'video/mp4', url: 'https://video.twimg.com/a/high.mp4?tag=1' },
+          { content_type: 'application/x-mpegURL', url: 'https://video.twimg.com/a/playlist.m3u8' }
+        ] } }
+      ] } }
+    } } }
+  });
+  let ingThrew = null;
+  try { api.ingestGraphql(mockDetail); } catch (e) { ingThrew = e; }
+  eq(ingThrew, null, 'ingestGraphql 解析 mock 响应不抛错');
+  const rv = api.resolveVideoFromCache('1234567890');
+  ok(!!rv && rv.kind === 'mp4', '按推文 ID 解析到 mp4 直链');
+  eq(rv && rv.url, 'https://video.twimg.com/a/high.mp4?tag=1', '选最高码率 mp4（2.176Mbps）');
+
+  // 仅有 m3u8 → 返回 hls
+  api.resetVideoCache();
+  api.ingestGraphql(JSON.stringify({ result: { rest_id: '999', legacy: { id_str: '999', extended_entities: { media: [
+    { media_key: '7_x', type: 'video', video_info: { variants: [
+      { content_type: 'application/x-mpegURL', url: 'https://video.twimg.com/x/pl.m3u8' }
+    ] } }
+  ] } } } }));
+  const hv = api.resolveVideoFromCache('999');
+  ok(!!hv && hv.kind === 'hls', '仅 m3u8 时解析为 hls');
+  eq(hv && hv.url, 'https://video.twimg.com/x/pl.m3u8', 'hls 取 m3u8 直链');
+
+  // pickBestVariant 纯函数
+  eq(api.pickBestVariant([]), null, 'pickBestVariant 空数组返回 null');
+  const pv = api.pickBestVariant([
+    { bitrate: 100, content_type: 'video/mp4', url: 'https://v/a.mp4' },
+    { bitrate: 900, content_type: 'video/mp4', url: 'https://v/b.mp4' }
+  ]);
+  eq(pv && pv.url, 'https://v/b.mp4', 'pickBestVariant 取最高码率');
+
+  // 非法 JSON 静默不抛
+  let badThrew = null;
+  try { api.ingestGraphql('not-json{'); } catch (e) { badThrew = e; }
+  eq(badThrew, null, 'ingestGraphql 非法 JSON 静默不抛');
+
+  // 未知 ID + 全局唯一视频 → 兜底采用
+  api.resetVideoCache();
+  api.ingestGraphql(JSON.stringify({ result: { rest_id: '555', legacy: { id_str: '555', extended_entities: { media: [
+    { video_info: { variants: [ { bitrate: 500, content_type: 'video/mp4', url: 'https://v/only.mp4' } ] } }
+  ] } } } }));
+  const fb = api.resolveVideoFromCache('no-such-id');
+  eq(fb && fb.url, 'https://v/only.mp4', '全局唯一视频直链时兜底采用');
+  api.resetVideoCache();
+
+  // ---- v0.2.4 路由往返：注入物清理 + 幂等重应用（不空白） ----
+  mgCb.checked = true; // 重新开启九宫格（前一段测试关掉了）
+  mgCb.dispatchEvent(new win.Event('change', { bubbles: true }));
+  const rt1 = makeTweet(4);
+  api.applyMediaGrid();
+  ok(rt1.box.classList.contains('xui-mg'), '路由前：4 图打上九宫格类');
+  rt1.art.remove(); // 模拟 React 卸载旧列表节点
+  const rt2 = makeTweet(4); // 返回时间线后全新渲染的节点
+  api.resetInjected();
+  api.applyMediaGrid();
+  ok(rt2.box.isConnected && rt2.box.classList.contains('xui-mg'), '路由后：新节点重新打上九宫格');
+  eq(rt2.box.querySelectorAll('[data-testid="tweetPhoto"]').length, 4, '路由后：时间线内容非空（4 张图仍在）');
+
+  // markWideAncestors：幂等 + 清理残留
+  const rmain = win.document.createElement('main');
+  rmain.setAttribute('role', 'main');
+  const rmid = win.document.createElement('div');
+  const rpc = win.document.createElement('div');
+  rpc.setAttribute('data-testid', 'primaryColumn');
+  rmid.appendChild(rpc); rmain.appendChild(rmid); win.document.body.appendChild(rmain);
+  api.markWideAncestors();
+  ok(rmid.classList.contains('xui-wide-host'), 'markWideAncestors 标记主列包裹层');
+  eq(rmain.classList.contains('xui-wide-host'), false, '不标记 main 自身');
+  const stale = win.document.createElement('div');
+  stale.className = 'xui-wide-host';
+  win.document.body.appendChild(stale);
+  api.markWideAncestors();
+  eq(stale.classList.contains('xui-wide-host'), false, '再次调用清理不属于祖先链的残留');
+  ok(rmid.classList.contains('xui-wide-host'), '幂等：祖先链标记保留');
 
   finish(ctx.dom);
 
