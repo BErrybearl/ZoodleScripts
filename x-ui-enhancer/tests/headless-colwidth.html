@@ -6,30 +6,39 @@
 <style>
   html, body { margin: 0; padding: 0; overflow: hidden; background: #fff; }
   body { font: 14px/1.4 system-ui, sans-serif; }
-  header[role="banner"] { position: fixed; left: 0; top: 0; width: 275px; height: 100vh; background: #eee; }
-  main[role="main"] { display: flex; justify-content: center; width: 100%; max-width: 990px; margin: 0 auto; }
-  .xui-outer { display: flex; width: 100%; max-width: 600px; }
-  .xui-inner { width: 100%; max-width: 600px; }
+  /* 还原真实 X.com 布局结构：
+     - header[role="banner"] 用 flex-grow:1 居中内容，大屏上 header 自身宽度包含大量居中留白，
+       真正的导航区是里面的 nav（275px）；
+     - main[role="main"] 固定 990px，里面再套一层固定像素宽度（不设 max-width）的容器，
+       再里面才是横向 flex 行：primaryColumn（max-width:600px）+ sidebarColumn（350px）。 */
+  .xui-shell { display: flex; align-items: flex-start; }
+  header[role="banner"] { flex-grow: 1; display: flex; justify-content: flex-end; }
+  header[role="banner"] nav { width: 275px; flex: 0 0 275px; height: 100vh; background: #eee; }
+  main[role="main"] { flex: 0 0 990px; width: 990px; display: flex; min-width: 0; }
+  .xui-fixed { width: 990px; flex: 0 0 auto; }
+  .xui-row { display: flex; }
   [data-testid="primaryColumn"] { width: 600px; max-width: 600px; flex-shrink: 0; background: #fafafa; }
   [data-testid="sidebarColumn"] { width: 350px; flex-shrink: 0; background: #f0f0f0; }
 </style>
 </head>
 <body>
 <div id="react-root">
-  <main role="main">
-    <div class="xui-outer">
-      <div class="xui-inner">
-        <section><div><div>
+  <div class="xui-shell">
+    <header role="banner"><div><nav>nav</nav></div></header>
+    <main role="main">
+      <div class="xui-fixed">
+        <div class="xui-row">
           <div data-testid="primaryColumn">
-            <article data-testid="tweet"><div>tweet</div></article>
+            <div><div>
+              <article data-testid="tweet"><div>tweet</div></article>
+            </div></div>
           </div>
-        </div></div></section>
+          <div data-testid="sidebarColumn">side</div>
+        </div>
       </div>
-    </div>
-    <div data-testid="sidebarColumn">side</div>
-  </main>
+    </main>
+  </div>
 </div>
-<header role="banner">nav</header>
 <pre id="result">PENDING</pre>
 <script src="../x-ui-enhancer.user.js"></script>
 <script>
@@ -76,23 +85,33 @@
     try {
       await wait(150);
       if (!window.__xuiEnhancer) throw new Error('no __xuiEnhancer');
-      var outer = document.querySelector('.xui-outer');
-      var inner = document.querySelector('.xui-inner');
+      var hdr = document.querySelector('header[role="banner"]');
+      var nav = hdr.querySelector('nav');
+      var fixed = document.querySelector('.xui-fixed');
+      var row = document.querySelector('.xui-row');
+      out.headerWidth = Math.round(hdr.getBoundingClientRect().width * 10) / 10;
+      out.navWidth = Math.round(nav.getBoundingClientRect().width * 10) / 10;
+
       if (setW(700)) { await wait(80); out.w700 = width(); }
       if (setW(1200)) { await wait(80); out.w1200 = width(); }
       out.diagAfterDrag = window.__xuiEnhancer.collectColDiag();
-      // 模拟 React 重写 primaryColumn 与祖先的 style
+      out.fixedInlineAfter = fixed.style.width;
+
+      // 模拟 React 重写 primaryColumn 与祖先（含固定像素宽度包裹层）的 style
       var el = pc();
       el.style.setProperty('width', '600px', 'important');
       el.style.setProperty('max-width', '600px', 'important');
-      outer.style.setProperty('max-width', '600px', 'important');
-      inner.style.setProperty('max-width', '600px', 'important');
+      fixed.style.setProperty('width', '990px', 'important');
+      fixed.style.setProperty('max-width', '600px', 'important');
+      row.style.setProperty('max-width', '600px', 'important');
       await wait(260); // 等 MutationObserver + 60ms 防抖
       out.wAfterRewrite = width();
       out.inlineAfter = el.style.width;
+      out.fixedInlineAfterRewrite = fixed.style.width;
+      out.fixedMaxWidthAfterRewrite = fixed.style.maxWidth;
       out.diagAfterRewrite = window.__xuiEnhancer.collectColDiag();
 
-      // 多图：2 张保持原生、3 张宫格（cover + 透明底）
+      // 多图：2 张保持原生、3 张宫格（cover + 透明底）；compact 比 grid 更紧凑
       var t2 = mkTweet(2), t3 = mkTweet(3);
       window.__xuiEnhancer.applyMediaGrid();
       out.grid2 = t2.box.classList.contains('xui-mg');
@@ -101,16 +120,32 @@
       var gimg = t3.box.querySelector('[data-testid="tweetPhoto"] img');
       out.grid3ObjectFit = gimg ? getComputedStyle(gimg).objectFit : null;
       out.grid3Bg = getComputedStyle(t3.box).backgroundColor;
+      out.grid3Gap = getComputedStyle(t3.box).gap;
+      var host = document.getElementById('xui-host');
+      var segC = host && host.shadowRoot && host.shadowRoot.querySelector('.xui-segbtn[data-val="compact"]');
+      if (segC) segC.click();
+      await wait(60);
+      out.compactScheme = t3.box.getAttribute('data-scheme');
+      out.compactGap = getComputedStyle(t3.box).gap;
+      out.compactAspect = getComputedStyle(t3.box).aspectRatio;
 
-      // 在 main 之上再套一层真实限制，验证诊断能报出限制来源
+      // 人为施加限制（max-width:800px），验证诊断能报出限制来源
       var wrap = document.createElement('div');
       wrap.style.maxWidth = '800px';
       wrap.style.width = '100%';
+      var shell = document.querySelector('.xui-shell');
       var mainEl = document.querySelector('main[role="main"]');
-      mainEl.parentNode.insertBefore(wrap, mainEl);
+      shell.insertBefore(wrap, mainEl);
       wrap.appendChild(mainEl);
       await wait(120);
       out.diagWithLimiter = window.__xuiEnhancer.collectColDiag();
+
+      // 换成固定 width:800px（无 max-width），诊断同样要能报出
+      wrap.style.maxWidth = '';
+      wrap.style.width = '800px';
+      await wait(120);
+      out.diagWithWidthLimiter = window.__xuiEnhancer.collectColDiag();
+
       out.ok = true;
     } catch (e) {
       out.errors.push(String(e && e.message || e));

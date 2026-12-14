@@ -19,6 +19,7 @@ const SUITES = [
   { file: 'universal-clipper/tests/test-entry.js', required: true },
   { file: 'universal-clipper/tests/test-edge-perf.js', required: false },
   { file: 'yt-time-sort/tests/test-yt-time-sort.js', required: false },
+  { file: 'x-ui-enhancer/tests/test-x-ui-enhancer.js', required: true },
 ];
 
 const exists = (rel) => fs.existsSync(path.join(ROOT, rel));

@@ -1,6 +1,6 @@
 # X 界面优化 · X UI Enhancer
 
-把 X（`x.com` / `twitter.com`）刷得更清楚、更干净、更好用：放大字号、加宽时间线、三大去噪、多图九宫格、媒体一键下载（含流式视频直链），一个脚本顶掉 Minimal Twitter / Control Panel / 媒体下载等多个插件。当前版本 **0.2.5**。
+把 X（`x.com` / `twitter.com`）刷得更清楚、更干净、更好用：放大字号、加宽时间线、三大去噪、多图九宫格、媒体一键下载（含流式视频直链），一个脚本顶掉 Minimal Twitter / Control Panel / 媒体下载等多个插件。当前版本 **0.2.7**。
 
 ## 一键安装
 
@@ -18,27 +18,27 @@
 
 ### 阅读与宽度
 - **全局字号倍率** 85–150%（默认 115%），作用于整个界面；`Alt+↑` / `Alt+↓` 实时增减；时间线 / 侧栏 / 通知 / 弹窗四区块可单独覆盖（默认跟随全局，未覆盖时滑块置灰并显示「跟随全局 X%」）。
-- **时间线主列宽度** 600–1400px（默认 900），真正撑开主列（只解除主列到 `main` 之间的 `max-width` 钳制，`main` 自身以 100% 为上限，避免横向溢出），按字号缩放做宽度补偿；同时按窗口实际可用宽度自动收敛，避免顶出视口。v0.2.6 起用 CSS `!important` + `primaryColumn` 内联 `!important` 双保险，并由 MutationObserver 监听主列及祖先的 `style/class`，X 重写后自动压回；设置面板「宽度与布局 → 列宽诊断」实时显示实际 px 与限制来源。
+- **时间线主列宽度** 600–1400px（默认 900），真正撑开主列（只解除主列到 `main` 之间各层包裹的 `max-width` 与固定像素 `width` 钳制，`main` 自身以 100% 为上限，避免横向溢出），按字号缩放做宽度补偿；同时按窗口实际可用宽度自动收敛（只量 `header[role="banner"]` 内的 `nav` 实际宽并封顶，不误扣大屏 header 的居中留白）。v0.2.7 起：主列用 `flex: 0 0 auto` 禁止被 flex 压缩；CSS `!important` + `primaryColumn` 内联 `!important` 双保险，并由 MutationObserver 监听所有主列（多主列并存时全覆盖）及祖先的 `style/class`，X 重写后自动压回；设置面板「宽度与布局 → 列宽诊断」实时显示实际 px 与限制来源（区分 `max-width` 与固定 `width` 两种限制），面板关闭时不测量（不做无谓重排）。
 - **行高** 1.3–1.8（默认 1.5）＋「正文略加粗」开关。
 - **媒体自适应**：图片 / 视频跟随主列，放大后不溢出、不裁切。
 - **弹窗 / 灯箱不参与缩放**：`#react-root` 内的 `[role="dialog"]`（大图灯箱、推文详情）按全局倍率的倒数反向缩放，回到 1:1 布局，避免放大后评论区显示不全；代价是弹窗内文字不随全局放大。
 
 ### 多图九宫格（默认开启，可单独关）
 - 按张数自动重排：**1–2 张保持 X 原生布局（不套宫格）**；3 张左大右两小；4 张 2×2；5–9 张 3×3 九宫格。
-- 三种方案：**九宫格**（`cover` 铺满，默认）/ **大图优先**（首图大 + 缩略条）/ **紧凑封面**（`cover` 铺满）；三种方案都铺满格子，容器透明，不再出现黑底黑边（letterbox）。
+- 三种方案：**九宫格**（`cover` 铺满，`gap:2px`，默认）/ **大图优先**（首图大 + 缩略条）/ **紧凑封面**（`gap:1px`、圆角 12px、`16:9` 横向比例，比标准九宫格更紧凑，仍为 `cover`）；三种方案都铺满格子，容器透明，不再出现黑底黑边（letterbox）。
 - 超过 9 张先铺满 9 格，第 9 格显示「+N」，点击展开全部；点图仍走 X 原生大图；图片角落的下载按钮照常可用。
 - 只对图片共同包裹层打标重排，不改动 X 的点击与灯箱逻辑；识别不到的结构保持原样（`try/catch` 自动降级）。
 
 ### 三大去噪（全部默认关闭）
 - **推广 / 广告**：隐藏推广帖（识别 `Ad` / `Promoted` / `推广` 标签或 “Ad from …” 文案）；阻止广告外链跳转、改为内嵌播放；隐藏带外链的广告视频帖（更激进）。
-- **页面杂物**：隐藏右侧趋势栏 / 「Who to follow · 为你推荐」模块 / 浏览量等虚荣数字 / Grok·Calls·Money 入口 / 搜索栏（谨慎）。
+- **页面杂物**：隐藏整个右侧栏（趋势 / 推荐 / 侧栏搜索，隐藏后主列可用宽度更大）/ 「Who to follow · 为你推荐」模块 / 浏览量等虚荣数字 / Grok·Calls·Money 入口 / 搜索栏（谨慎）。
 - **布局精简**：隐藏吸顶顶栏；去时间线边框；**实验项（默认关）**：视频内嵌播放、默认停在 Following、还原外链标题。
 
 ### 媒体下载（默认显示下载按钮）
 - 每条推文的图片 / 视频角落有低调的小下载按钮（悬停显示，不干扰原点击 / 全屏）。
-- 图片下载**原图**（`name=small|medium|...` 改为 `name=orig`）；组图每张都有按钮，另有「全部下载」。
+- 图片下载**原图**（`name=small|medium|...` 改为 `name=orig`）；组图每张都有按钮，另有「全部下载」（纯 HLS 视频会直接给出 m3u8 复制框）。
 - **视频直链下载（默认开启，可单独关）**：被动旁听页面已有的 `fetch` / `XMLHttpRequest`，只读取 X 返回的 GraphQL（TweetDetail / TweetResultByRestId / 时间线等）里的 `media.video_info.variants`，取**最高码率 mp4 直链**用 `GM_download` 下载，从而解决原来 `<video src="blob:…">`（MSE 流式）无法直取的问题。仅有 `m3u8` 时，给出 m3u8 直链 + 复制按钮，并提示用 ffmpeg / Gopeed / N_m3u8DL-RE 等外部工具下载（HLS 无法经 `GM_download` 直接下）。
-- hook 幂等、失败静默、绝不改变原请求与返回；不改动原始视频播放。
+- hook 幂等、失败静默、绝不改变原请求与返回；不改动原始视频播放。视频直链缓存有 FIFO 上限（按推文 ID 300 条、按 media_key 400 个），长时间刷 X 不会持续涨内存。
 - 文件名 `用户名_推文ID_序号.扩展名`，可在设置里加自定义前缀。
 
 ## 设置面板
@@ -69,7 +69,7 @@
 - **推广帖识别**为启发式（靠标签短文本与 “Ad from …” 文案），可能漏判或极少数误判；默认关闭。
 - **实验项**（视频内嵌播放 / 默认停在 Following / 还原外链标题）为尽力而为，可能不生效或能力有限（「还原标题」无网络请求下只能展示链接原文），失败会降级、不影响其它功能；默认全关。
 - **全局 `zoom`** 是等比缩放（字号放大依赖它）；弹窗 / 灯箱（`#react-root` 内的 `[role="dialog"]`）已反向缩放回 1:1 以避免放大后内容被裁切，因此弹窗内文字不随全局放大（正文时间线仍放大）。个别固定定位浮层在少数浏览器上可能轻微错位；Firefox 需较新版本。
-- **列宽** 600–1400px，按字号倍率补偿，并按窗口实际可用宽度自动收敛；窗口很窄或侧栏占用大时实际宽度会小于滑块值，属预期。真机上若仍不变，打开「宽度与布局 → 列宽诊断」看实际 px、窗口上限和限制来源，把该行内容反馈即可定位。
+- **列宽** 600–1400px，按字号倍率补偿，并按窗口实际可用宽度自动收敛；窗口很窄或侧栏占用大时实际宽度会小于滑块值，属预期。真机上若仍不变，打开「宽度与布局 → 列宽诊断」看实际 px、窗口上限和限制来源（`max-width` 或固定 `width`），把该行内容反馈即可定位。
 - **多图九宫格** 依赖 `data-testid="tweetPhoto"` 与图片共同包裹层的推断，X 改版后可能识别不到（此时保持原生布局、不报错）；1–2 张不介入；方案 2「大图优先」为近似布局，效果以真机为准。
 - 依赖选择器的模块（推荐、Grok/Calls/Money、浏览量、去边框、搜索栏）随改版可能失效，各为独立开关、失效只影响自身。
 
@@ -79,17 +79,18 @@
 
     npm run setup
     npm test                                          # 仓库汇总：跑各脚本测试并静态校验所有 *.user.js 元数据
-    node x-ui-enhancer/tests/test-x-ui-enhancer.js    # 本脚本专属用例（269 项断言）
+    node x-ui-enhancer/tests/test-x-ui-enhancer.js    # 本脚本专属用例（326 项断言）
     node x-ui-enhancer/tests/headless-colwidth.js     # 无头 Edge 列宽/多图实测（需本机 Edge，缺失自动跳过）
 
 | 测试文件 | 检查范围 |
 |---|---|
-| `tests/test-x-ui-enhancer.js` | 元数据完整（name/namespace/version/author/match/run-at/grant/updateURL/downloadURL/noframes）、`@version` 与脚本内 `const VERSION` 一致、源码无个人路径/WorkHub/动态代码执行 API、网络旁听 hook 幂等标记与 clone 旁路、jsdom 装载不抛错且注入样式与挂载宿主、公开接口 `window.__xuiEnhancer`、默认设置对象、`sanitize` 的范围钳制/布尔强制/缺省合并/分区覆盖/gearPos/媒体方案、v0.2.3 结构特征（胶囊按钮、就地浮层、顶部标签页、分段控件、列宽 100% 上限、弹窗反向缩放、多图九宫格）、v0.2.4 视频直链解析（mock GraphQL 响应：最高码率 mp4、仅 m3u8→hls、唯一兜底、非法 JSON 静默）、路由往返重应用（注入物清理 + 幂等重打九宫格 + markWideAncestors 只加不删）、v0.2.5 列宽回归（拖列宽 `--xui-col` 立即生效且 `.xui-wide-host` 在位、resetInjected 与路由重应用后不被清回、两个 primaryColumn 并存时不误删原主列 `wide-host`）、v0.2.6 多图与列宽回归（2 图保持原生 / 3 图进宫格、默认方案 cover、容器透明、主列内联 !important 宽度与诊断读数）、面板运行时抽查（胶囊开合、面板字号倍率、分类切换、搜索过滤/高亮/含匹配、改动标记与单行复原、恢复当前分类、四区块覆盖、记忆展开状态、隐藏胶囊、九宫格 4 图/12 图 +N 展开与关闭清除）、`clampNum`/`computeColWidth`（列宽反算）/`origImage`/`extFromUrl`/`safeName`/`buildName` 等纯逻辑 |
+| `tests/test-x-ui-enhancer.js` | 元数据完整（name/namespace/version/author/match/run-at/grant/updateURL/downloadURL/noframes）、`@version` 与脚本内 `const VERSION` 一致、源码无个人路径/WorkHub/动态代码执行 API、网络旁听 hook 幂等标记与 clone 旁路、jsdom 装载不抛错且注入样式与挂载宿主、公开接口 `window.__xuiEnhancer`、默认设置对象、`sanitize` 的范围钳制/布尔强制/缺省合并/分区覆盖/gearPos/媒体方案、v0.2.3 结构特征（胶囊按钮、就地浮层、顶部标签页、分段控件、列宽 100% 上限、弹窗反向缩放、多图九宫格）、v0.2.4 视频直链解析（mock GraphQL 响应：最高码率 mp4、仅 m3u8→hls、唯一兜底、非法 JSON 静默）、路由往返重应用（注入物清理 + 幂等重打九宫格 + markWideAncestors 只加不删）、v0.2.5 列宽回归（拖列宽 `--xui-col` 立即生效且 `.xui-wide-host` 在位、resetInjected 与路由重应用后不被清回、两个 primaryColumn 并存时不误删原主列 `wide-host`）、v0.2.6 多图与列宽回归（2 图保持原生 / 3 图进宫格、默认方案 cover、容器透明、主列内联 !important 宽度与诊断读数）、v0.2.7 回归（多 `primaryColumn` 均写内联宽度与 flex `0 0 auto`、祖先固定 `width:990px` 解除为 `auto` 且 `!important`、大屏 header 居中留白不误扣 nav 封顶、compact 与 grid 样式区分、videoCache byTweet 300 / byKey 400 FIFO 淘汰、onRoute 连续调用清掉上一轮 4 个定时器、colLimiter 识别固定 `width` 与 `max-width` 限制并带属性名+像素值、多主列时 collectColDiag 选可见主列、面板关闭时不更新诊断行）、面板运行时抽查（胶囊开合、面板字号倍率、分类切换、搜索过滤/高亮/含匹配、改动标记与单行复原、恢复当前分类、四区块覆盖、记忆展开状态、隐藏胶囊、九宫格 4 图/12 图 +N 展开与关闭清除）、`clampNum`/`computeColWidth`（列宽反算）/`origImage`/`extFromUrl`/`safeName`/`buildName` 等纯逻辑 |
 
-本套件共 **269 项断言**，任一失败即以退出码 1 结束。另有 `tests/headless-colwidth.js`：用本机无头 Edge 在 1440×900、深层嵌套 + React 重写 `style` 的场景下实测主列可视宽度（700→1200 必须真的变宽、重写后自动压回），并验证 2 图保持原生、3 图宫格 `cover` 且容器透明；找不到 Edge 时打印 SKIP、不阻塞。用例不模拟完整 X 页面 DOM，真实页面上的选择器命中、下载与去噪效果仍需在浏览器里装好后核对。
+本套件共 **326 项断言**，任一失败即以退出码 1 结束。另有 `tests/headless-colwidth.js`：用本机无头 Edge 在 1920×1080、还原真实 X.com 布局结构（`header[role="banner"]` `flex-grow:1` 居中留白 + 实际 275px `nav`；`main > div` 固定 `width:990px`（无 `max-width`）> flex 行 `primaryColumn` + `sidebarColumn` 350px）下实测：列宽 700→1200 时主列可视宽确实大幅变大（不被 990−350 夹死）、React 重写主列与祖先 style 后自动压回且祖先 `width:auto/max-width:none`、诊断能报出人为施加的 `max-width:800px` 与固定 `width:800px` 限制；并验证 2 图保持原生、3 图宫格 `cover` + 透明底 + `gap:2px`、切到 compact 后 `gap:1px`；找不到 Edge 时打印 SKIP、不阻塞。用例不模拟完整 X 页面 DOM，真实页面上的选择器命中、下载与去噪效果仍需在浏览器里装好后核对。
 
 ## 更新日志
 
+- **0.2.7** —— ① **彻底修真机列宽不生效**（叠加修复 5 个缺陷）：主列改 `flex: 0 0 auto` 禁止在有限宽度的 flex 行里被压缩；`.xui-wide-host` 与内联样式对主列到 `main` 之间的祖先同时解除固定像素 `width`（真实 X 的 `main > div` 常用 `width:990px` 而非 `max-width`），补 `primaryColumn > div > div { max-width:none }`；`availableColWidth` 改为优先量 `header[role="banner"] nav` 实际宽度并封顶（不再把大屏 header 的居中留白当导航宽度扣掉）；多 `primaryColumn` 并存时全部处理（标记/内联/观察器/诊断，诊断优先取可见主列）；`scheduleColSync` 同步更新 `--xui-col` 并无条件幂等重压祖先（React 只改祖先 style 也能压回）；`colLimiter` 兼查固定 `width` 与 `max-width` 并记录属性名与像素值。② **性能/稳定性/交互**：面板关闭或诊断行不可见时不做 DOM 测量（不再每 1.5s 强制重排）；`onRoute` 记录并清理上一轮定时器，快速连点路由不互相打架；`videoCache` 加 FIFO 上限（byTweet 300 / byKey 400）；`compact` 方案改为 `gap:1px` + `12px` 圆角 + `16:9`，与标准九宫格（`gap:2px`）明确区分，并修正注释 `grid=九宫格 cover`；`downloadAll` 遇纯 HLS 视频直接给 m3u8 复制框；`hideTrends` 描述补充可用宽度说明；`isPromoted` 只匹配叶子 `span`。无头 Edge 1920×1080 真实结构（header flex-grow 居中 + nav 275 + main > 固定 990px 容器 + sidebar 350）实测：列宽 700→700px、1200→1200px（不被 990−350 或 header 留白夹死），React 重写 600/990 后自动压回 1200px 且祖先 `width=auto/max-width=none`；诊断报出 `max-width:800px` 与固定 `width:800px`；2 图原生、3 图 `cover` 透明底、`compact` gap 1px。测试 326 项断言。
 - **0.2.6** —— ① **多图显示修复**：1–2 张保持 X 原生布局（2 张不再被套进九宫格），3 张及以上才重排；宫格容器去掉黑底、三种方案统一 `cover` 铺满，杜绝 `contain` + 黑底造成的四周黑边 / letterbox；结构不符合预期仍自动降级原生。② **列宽真机失效再修**：旧 `availableColWidth` 把 nav + sidebar + 56 全扣掉，真机 600–1400 很容易被夹到同一上限；现改为只保留左侧导航（右侧栏可被推挤），并在 `primaryColumn` 上写内联 `width/max-width !important`、祖先写内联 `max-width:none`，配合 MutationObserver 监听主列及祖先 `style/class`，React 重写后约 60ms 内压回；设置面板新增「列宽诊断」实时显示实际 px、窗口上限与限制来源（tag+class+computed max-width）。无头 Edge 1440×900 深层嵌套实测：列宽 700→可视 700px、1200→1117px、React 重写 600 后自动回到 1117px；2 图不宫格、3 图 `cover` 且背景透明。测试 269 项断言。
 - **0.2.5** —— 修 v0.2.4 引入的**列宽滑块/缩放失效**：v0.2.4 为「返回不空白」改写的 `markWideAncestors` 会按计算样式提前 `break`、并删除“不属于当前 `querySelector` 祖先链”的 `.xui-wide-host`，加上 `resetInjected` 也会清 `.xui-wide-host`——在路由过渡（详情与时间线两个 `primaryColumn` 并存）时会把时间线祖先链的类删掉，导致主列被 X 默认宽度（约 600px）夹住、滑块看似无效。现回退为 v0.2.3 的「只加不删」写法，`resetInjected` 不再碰 `.xui-wide-host` 与缩放变量；返回不空白修复（安静期只作用于九宫格/下载按钮 + resize 重测）保留。用无头 Edge 实测：列宽滑块 700→1200 主列可视宽 500→804、字号 100→140 时 `#react-root` computed zoom 1→1.4、路由往返后仍生效。测试 256 项断言。
 - **0.2.4** —— ① 流式视频直链下载（独立开关，默认开）：被动旁听页面 `fetch`/`XMLHttpRequest`，只读 X 返回的 GraphQL 响应里的 `media.video_info.variants`，取最高码率 mp4 直链用 `GM_download` 下载，解决原来 `blob:`/MSE 视频直接报「流式视频不能下载」；仅有 m3u8 时给出直链 + 复制按钮并提示用外部工具。hook 幂等、失败静默、不改原请求/返回。② 修「从推文详情返回时间线后空白」：路由往返时先清掉注入物、给 React 一段安静期渲染后再幂等重应用（九宫格/下载按钮/wide-host 类），并触发 resize 让虚拟列表重新测量；`markWideAncestors` 变得幂等并清理残留类。测试 248 项断言。
