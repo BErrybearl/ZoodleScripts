@@ -2,11 +2,11 @@
 
 ## 当前
 
-- 版本：[x-ui-enhancer.user.js](x-ui-enhancer.user.js) 0.2.7。安装、试用与开发步骤见 [README.md](README.md)。
+- 版本：[x-ui-enhancer.user.js](x-ui-enhancer.user.js) 0.2.8。安装、试用与开发步骤见 [README.md](README.md)。
 - 已并入 `zoodle-scripts` 公开合集仓（第 3 个脚本，与 universal-clipper / yt-time-sort 同仓），脚本头部带 Raw `@updateURL` / `@downloadURL`，可由脚本管理器自动更新。
-- 功能：阅读与宽度（字号 85–150% / 分区块覆盖 / 列宽 600–1400px / 行高与加粗 / 媒体自适应）＋ 三大去噪（13 开关，默认全关）＋ 多图（3 张以上）九宫格（3/4/5–9 布局 + 三方案，默认开；1–2 张保持原生）＋ 媒体下载（原图 / 视频 mp4 / 流式视频直链 / 全部下载 / 文件名前缀）＋ 右下角胶囊 + 就地浮层设置（顶部标签页 5 分类、搜索、改动标记、记住展开、面板字号跟随全局）＋ 自定义 CSS 兜底。
-- 0.2.7：① **彻底修真机列宽失效**（5 重真因）：`primaryColumn` 改 `flex: 0 0 auto !important` 禁止被 flex 压缩；`.xui-wide-host` 与祖先内联解除固定像素 `width`（真实 X `main > div` 常用 `width: 990px` 而非 `max-width`）并放开 `primaryColumn > div > div` 的 `max-width`；`availableColWidth` 改为优先量 `header nav` 宽并封顶防大屏误扣居中留白；多 `primaryColumn` 全部遍历且诊断优先选可见主列；`scheduleColSync` 同步写 `--xui-col` 并无条件幂等重压祖先；`colLimiter` 补齐固定 `width` 限制识别。② **性能与交互优化**：面板关闭或诊断行不可见时跳过 `updateColDiag` 避免强制重排；`onRoute` 清理旧定时器防连点冲突；`videoCache.byTweet/byKey` 加 FIFO 上限（300/400）；多图 `compact` 改 `gap:1px` + `16:9` 与 `grid` 区分；`downloadAll` 纯 HLS 弹 m3u8 复制框；`isPromoted` 仅扫叶子 `span`；`hideTrends` 说明澄清；测试接入根 `scripts/test.js`。
-- 离线测试：`tests/test-x-ui-enhancer.js` 共 **326** 项断言全绿并接入 `npm test`（全仓 442/0，元数据 0 问题）；`tests/headless-colwidth.js`（本机无头 Edge，缺失自动 SKIP）在 1920×1080 还原真实 X 结构（`header flex-grow:1` 510.2px + `nav` 316.3px + `main > div` 固定 `width:990px` + `sidebar 350px`）实测：700→700px、1200→1200px、React 重写 600/990 后回到 1200px，诊断正确报出 `max-width:800px` 与固定 `width:800px`，2 图原生 / 3 图 cover 透明底 / compact `gap:1px`。
+- 功能：阅读与宽度（字号 85–150% + 预设档位 / 分区块覆盖 / 列宽 600–1400px + 预设档位 / 行高与加粗 / 媒体自适应）＋ 三大去噪（13 开关，默认全关）＋ 多图（3 张以上）九宫格（3/4/5–9 布局 + 三方案，默认开；1–2 张原生）＋ 媒体下载与推文截图一键分享（原图 / 视频 mp4 / 流式直链 / 全部下载 / 推文卡片 PNG 复制与保存 / 一键复制纯净链接与 Markdown 引用）＋ 右下角等比胶囊 + 就地浮层设置（三态主题、顶部标签页、搜索与空状态、一键暂停脚本、快捷键 `Alt+,` / `Alt+[/]` / `Alt+↑↓`）＋ 自定义 CSS 兜底。
+- 0.2.8：① **弹层偏移与按钮等比缩放**：反向缩放上移至 `#layers`（`width:100vw`），修复分享菜单/`...` 菜单因二次 zoom 错位；合并弹窗倍率规则修特异性压死；解除 `article [role="group"]` `425px` 限制与 `TopBarContainer`/`card.wrapper` 限制；隐藏右侧栏自动居中；Shadow DOM 统一 `--u` 令牌实现胶囊/开关/控件等比缩放；「全部下载」与角落下载按钮改 X 原生 ghost + 内联 SVG + 下载三态 + 修隐形点击热区。② **多模型交叉审查缺陷修复**：排除引用推文媒体串扰；操作栏锚定 reply group；`resolveVideoFromCache` 已知 ID 不再错下别条视频；补齐 `inlineVideo`、修 `defaultFollowing` `/home`、`hideTopBar` 改取消吸顶、收窄 Grok 与 `isPromoted`；滑块拖动 rAF 轻量化、`MutationObserver` `subtree` + 后台零轮询、`unsafeWindow.history` + 仅 `pathname` 变化重置、三态主题（Light/Dim/Lights Out）。③ **新功能**：零依赖原生 Canvas 2D **推文截图一键分享**（`GM_xmlhttpRequest` 防跨域污染，单击复制 PNG 到剪贴板、`Shift+单击` 保存 PNG）、一键预设档位、一键复制纯净链接/Markdown 引用、一键暂停脚本。
+- 离线测试：`tests/test-x-ui-enhancer.js` 共 **549** 项断言全绿并接入 `npm test`（全仓 665/0，元数据 0 问题）；`tests/headless-colwidth.js`（无头 Edge 1920×1080 真实 X 结构）实测 PASS：列宽 700→700px / 1200→1200px、分享菜单对齐 `dx=-0.02px, dy=-0.02px`、操作栏 `1200px`、弹窗倍率 `1.2`、胶囊 `115%→43.69px / 140%→53.19px`、推文截图 Canvas `1376×428` PNG。
 - 已知限制：未做真机逐项验证（选择器随 X 改版可能失效）；流式视频直链依赖旁听到的 GraphQL `video_info.variants`（需该推文响应已加载；仅有 m3u8 时只能给直链用外部工具下），X 改结构则退化为提示；推广帖识别为启发式；「视频内嵌播放 / 默认停在 Following / 还原外链标题」为实验项、尽力而为。
 
 ## 设计与约束
@@ -27,5 +27,5 @@
 - 真机确认多图：1–2 张保持 X 原生（不再套宫格/黑底）、3/4/5–9 张布局、三方案切换均铺满无黑边、超 9 张「+N」展开、图片点击仍开原生大图、下载按钮不干扰。核对下载按钮注入。
 - 真机重点验 v0.2.4 视频直链：点开推文详情/时间线视频后点下载，blob 视频能取到 mp4 直链下载；仅 m3u8 时出现直链+复制框；确认 hook 不影响原视频播放与页面其它请求（GraphQL 结构以真实响应为准）。
 - 真机重点验 v0.2.4 路由往返：时间线→详情→返回，时间线正常渲染、不空白、滚动与列宽/缩放正常；反复往返多次仍稳定。
-- 真机重点验 v0.2.7 列宽/缩放：拖列宽滑块主列立即变宽/变窄（含大屏与右侧栏开启场景）；从详情返回时间线后再拖，宽度与字号仍生效；列宽诊断读数随拖动变化且能正确报出 `max-width` / `width` 限制来源；多图 `compact` 与 `grid` 视觉区分明显。
+- 真机重点验 v0.2.8：分享/`...` 菜单是否精准贴合按钮不偏移；操作栏按钮是否随列宽拉开、全部下载/截图/胶囊按钮是否等比协调；一键推文截图复制剪贴板与 `Shift+单击` 保存 PNG 效果；三态主题、预设档位、滑块拖动流畅度与一键暂停脚本。
 
