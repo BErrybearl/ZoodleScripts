@@ -10,7 +10,9 @@
      - header[role="banner"] 用 flex-grow:1 居中内容，大屏上 header 自身宽度包含大量居中留白，
        真正的导航区是里面的 nav（275px）；
      - main[role="main"] 固定 990px，里面再套一层固定像素宽度（不设 max-width）的容器，
-       再里面才是横向 flex 行：primaryColumn（max-width:600px）+ sidebarColumn（350px）。 */
+       再里面才是横向 flex 行：primaryColumn（max-width:600px）+ sidebarColumn（350px）；
+     - #react-root 内的 #layers 是 X 的弹层容器（分享菜单 / ... 菜单 / 悬停卡都渲染在这里），
+       X 用 getBoundingClientRect() 拿到视口坐标后写进 #layers。 */
   .xui-shell { display: flex; align-items: flex-start; }
   header[role="banner"] { flex-grow: 1; display: flex; justify-content: flex-end; }
   header[role="banner"] nav { width: 275px; flex: 0 0 275px; height: 100vh; background: #eee; }
@@ -19,6 +21,10 @@
   .xui-row { display: flex; }
   [data-testid="primaryColumn"] { width: 600px; max-width: 600px; flex-shrink: 0; background: #fafafa; }
   [data-testid="sidebarColumn"] { width: 350px; flex-shrink: 0; background: #f0f0f0; }
+  #layers { position: fixed; top: 0; left: 0; height: 100%; pointer-events: none; }
+  /* X 原生把推文操作栏限制在 425px，脚本应解除它并让按钮随列宽铺开 */
+  .bar-group { max-width: 425px; display: flex; gap: 8px; }
+  .dlg { width: 240px; height: 60px; background: #fff; border: 1px solid #ccc; margin: 8px; }
 </style>
 </head>
 <body>
@@ -29,15 +35,25 @@
       <div class="xui-fixed">
         <div class="xui-row">
           <div data-testid="primaryColumn">
-            <div><div>
-              <article data-testid="tweet"><div>tweet</div></article>
-            </div></div>
+            <article data-testid="tweet" id="barTweet">
+              <div data-testid="User-Name">
+                <a href="/alice">@alice</a>
+                <a href="/alice/status/123">now</a>
+              </div>
+              <div data-testid="tweetText">投稿正文</div>
+              <div role="group" id="actionGroup" class="bar-group">
+                <button type="button" data-testid="reply" id="replyBtn">回复</button>
+                <button type="button" id="shareBtn">分享</button>
+              </div>
+            </article>
           </div>
           <div data-testid="sidebarColumn">side</div>
         </div>
       </div>
     </main>
   </div>
+  <div id="layers"><div role="dialog" id="dlgInLayers" class="dlg">灯箱</div></div>
+  <div role="dialog" id="dlgInRoot" class="dlg">弹窗</div>
 </div>
 <pre id="result">PENDING</pre>
 <script src="../x-ui-enhancer.user.js"></script>
@@ -50,17 +66,23 @@
     var el = pc();
     return el ? Math.round(el.getBoundingClientRect().width * 10) / 10 : null;
   }
-  function slider() {
-    var host = document.getElementById('xui-host');
-    return host && host.shadowRoot && host.shadowRoot.querySelector('.xui-row[data-key="colWidth"] input[type="range"]');
+  function host() { return document.getElementById('xui-host'); }
+  function shadow() { return host() && host().shadowRoot; }
+  function slider(key) {
+    var sr = shadow();
+    if (!sr) return null;
+    var row = sr.querySelector('.xui-row[data-key="' + key + '"]');
+    return row ? row.querySelector('input[type="range"]') : null;
   }
-  function setW(v) {
-    var s = slider();
-    if (!s) { out.errors.push('no slider'); return false; }
-    s.value = String(v);
-    s.dispatchEvent(new Event('input', { bubbles: true }));
+  function setRange(rng, v) {
+    if (!rng) return false;
+    rng.value = String(v);
+    rng.dispatchEvent(new Event('input', { bubbles: true }));
+    rng.dispatchEvent(new Event('change', { bubbles: true }));
     return true;
   }
+  function setW(v) { return setRange(slider('colWidth'), v); }
+  function setFont(v) { return setRange(slider('fontScale'), v); }
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   var PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=';
   function mkTweet(n) {
@@ -92,26 +114,72 @@
       out.headerWidth = Math.round(hdr.getBoundingClientRect().width * 10) / 10;
       out.navWidth = Math.round(nav.getBoundingClientRect().width * 10) / 10;
 
+      // ---- 胶囊基准高度（字号 115%） ----
+      var cap = shadow() && shadow().querySelector('.xui-capsule');
+      out.capH115 = cap ? Math.round(cap.getBoundingClientRect().height * 100) / 100 : null;
+
+      // ---- 列宽 700 / 1200 + React 重写压回（沿用 v0.2.7 契约） ----
       if (setW(700)) { await wait(80); out.w700 = width(); }
+      var groupEl = document.getElementById('actionGroup');
+      out.groupW700 = Math.round(groupEl.getBoundingClientRect().width * 10) / 10;
       if (setW(1200)) { await wait(80); out.w1200 = width(); }
+      out.groupW1200 = Math.round(groupEl.getBoundingClientRect().width * 10) / 10;
+      out.groupMaxWidth = getComputedStyle(groupEl).maxWidth;
       out.diagAfterDrag = window.__xuiEnhancer.collectColDiag();
       out.fixedInlineAfter = fixed.style.width;
 
-      // 模拟 React 重写 primaryColumn 与祖先（含固定像素宽度包裹层）的 style
+      // ---- v0.2.8：#layers 分享菜单定位对齐（zoom 1.15 下误差应 <= 2px） ----
+      out.reactRootZoom = getComputedStyle(document.getElementById('react-root')).zoom;
+      var layers = document.getElementById('layers');
+      out.layersZoom = getComputedStyle(layers).zoom;
+      var shareBtn = document.getElementById('shareBtn');
+      var br = shareBtn.getBoundingClientRect();
+      var menu = document.createElement('div');
+      menu.style.position = 'fixed';
+      menu.style.left = br.left + 'px';
+      menu.style.top = br.top + 'px';
+      menu.style.width = '220px';
+      menu.style.height = '120px';
+      layers.appendChild(menu);
+      await wait(20);
+      var mr = menu.getBoundingClientRect();
+      out.menuDx = Math.round((mr.left - br.left) * 100) / 100;
+      out.menuDy = Math.round((mr.top - br.top) * 100) / 100;
+      out.btnLeft = Math.round(br.left * 100) / 100;
+      out.menuLeft = Math.round(mr.left * 100) / 100;
+
+      // ---- v0.2.8：弹窗倍率覆盖（overrides.modal）真正生效 ----
+      out.dlgZoomDefaultLayers = getComputedStyle(document.getElementById('dlgInLayers')).zoom;
+      var sr = shadow();
+      var modalCb = sr && sr.querySelector('.xui-ov[data-region="modal"]');
+      if (modalCb && !modalCb.checked) modalCb.click();
+      await wait(60);
+      var modalRng = sr && sr.querySelector('.xui-ovrange[data-region="modal"]');
+      setRange(modalRng, 120);
+      await wait(90);
+      out.dlgZoomLayers = getComputedStyle(document.getElementById('dlgInLayers')).zoom;
+      out.dlgZoomRoot = getComputedStyle(document.getElementById('dlgInRoot')).zoom;
+      out.dlgVar = getComputedStyle(document.documentElement).getPropertyValue('--xui-dlg-zoom').trim();
+      // 复原弹窗覆盖，避免影响后续测量
+      var modalRevert = sr && sr.querySelector('.xui-row[data-region="modal"] .xui-revert');
+      if (modalRevert) modalRevert.click();
+      await wait(60);
+
+      // ---- 模拟 React 重写 primaryColumn 与祖先（含固定像素宽度包裹层）的 style ----
       var el = pc();
       el.style.setProperty('width', '600px', 'important');
       el.style.setProperty('max-width', '600px', 'important');
       fixed.style.setProperty('width', '990px', 'important');
       fixed.style.setProperty('max-width', '600px', 'important');
       row.style.setProperty('max-width', '600px', 'important');
-      await wait(260); // 等 MutationObserver + 60ms 防抖
+      await wait(260); // 等 MutationObserver + 250ms 防抖
       out.wAfterRewrite = width();
       out.inlineAfter = el.style.width;
       out.fixedInlineAfterRewrite = fixed.style.width;
       out.fixedMaxWidthAfterRewrite = fixed.style.maxWidth;
       out.diagAfterRewrite = window.__xuiEnhancer.collectColDiag();
 
-      // 多图：2 张保持原生、3 张宫格（cover + 透明底）；compact 比 grid 更紧凑
+      // ---- 多图：2 张保持原生、3 张宫格（cover + 透明底）；compact 更紧凑 ----
       var t2 = mkTweet(2), t3 = mkTweet(3);
       window.__xuiEnhancer.applyMediaGrid();
       out.grid2 = t2.box.classList.contains('xui-mg');
@@ -121,15 +189,25 @@
       out.grid3ObjectFit = gimg ? getComputedStyle(gimg).objectFit : null;
       out.grid3Bg = getComputedStyle(t3.box).backgroundColor;
       out.grid3Gap = getComputedStyle(t3.box).gap;
-      var host = document.getElementById('xui-host');
-      var segC = host && host.shadowRoot && host.shadowRoot.querySelector('.xui-segbtn[data-val="compact"]');
+      var segC = sr && sr.querySelector('.xui-segbtn[data-val="compact"]');
       if (segC) segC.click();
       await wait(60);
       out.compactScheme = t3.box.getAttribute('data-scheme');
       out.compactGap = getComputedStyle(t3.box).gap;
       out.compactAspect = getComputedStyle(t3.box).aspectRatio;
 
-      // 人为施加限制（max-width:800px），验证诊断能报出限制来源
+      // ---- v0.2.8：胶囊随字号倍率等比扩大 ----
+      setFont(140);
+      await wait(90);
+      var cap2 = shadow() && shadow().querySelector('.xui-capsule');
+      out.capH140 = cap2 ? Math.round(cap2.getBoundingClientRect().height * 100) / 100 : null;
+      out.uiGs140 = getComputedStyle(document.documentElement).getPropertyValue('--xui-ui-gs').trim();
+      setFont(115);
+      await wait(90);
+      var cap3 = shadow() && shadow().querySelector('.xui-capsule');
+      out.capH115After = cap3 ? Math.round(cap3.getBoundingClientRect().height * 100) / 100 : null;
+
+      // ---- 人为施加限制（max-width:800px），验证诊断能报出限制来源 ----
       var wrap = document.createElement('div');
       wrap.style.maxWidth = '800px';
       wrap.style.width = '100%';
@@ -145,6 +223,26 @@
       wrap.style.width = '800px';
       await wait(120);
       out.diagWithWidthLimiter = window.__xuiEnhancer.collectColDiag();
+
+      // ---- v0.2.8：推文截图 Canvas 渲染 PNG 实测 ----
+      try {
+        var cardCanvas = window.__xuiEnhancer.renderTweetCardCanvas({
+          displayName: 'Alice',
+          handle: '@alice',
+          timeText: '1月1日',
+          text: '你好，推文截图测试！',
+          theme: 'light',
+          meta: { user: 'alice', id: '123' }
+        }, { avatar: null, images: [] });
+        out.shotIsCanvas = !!(cardCanvas && cardCanvas.tagName === 'CANVAS');
+        out.shotWidth = cardCanvas ? cardCanvas.width : null;
+        out.shotHeight = cardCanvas ? cardCanvas.height : null;
+        var shotPng = '';
+        try { shotPng = cardCanvas ? cardCanvas.toDataURL('image/png') : ''; } catch (e) { out.errors.push('toDataURL: ' + e.message); }
+        out.shotPngPrefix = shotPng.slice(0, 22);
+      } catch (e) {
+        out.errors.push('shot: ' + (e && e.message || e));
+      }
 
       out.ok = true;
     } catch (e) {

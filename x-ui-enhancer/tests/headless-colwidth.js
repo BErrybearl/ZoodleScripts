@@ -1,8 +1,11 @@
 'use strict';
 /**
- * v0.2.7 无头 Edge 列宽实测（还原真实 X.com 布局，不是 jsdom）。
+ * v0.2.8 无头 Edge 实测（还原真实 X.com 布局，不是 jsdom）。
  * 布局：header[role=banner] flex-grow:1 居中留白 + 实际 275px nav；
- *       main > div（固定 width:990px，无 max-width）> flex 行（primaryColumn + sidebarColumn 350px）。
+ *       main > div（固定 width:990px，无 max-width）> flex 行（primaryColumn + sidebarColumn 350px）；
+ *       #react-root 内另有 #layers（X 的弹层容器）与两种 [role=dialog]。
+ * 实测：① 列宽 700/1200 + React 重写压回；② #layers 分享菜单定位对齐（zoom 1.15 下误差 ≤ 2px）；
+ *       ③ 操作栏 [role=group] 解除 425px 随列宽拉宽；④ 弹窗倍率覆盖生效；⑤ 胶囊随字号等比缩放。
  * 运行：node x-ui-enhancer/tests/headless-colwidth.js
  * 需要本机 Edge；找不到时退出码 0 并打印 SKIP（不阻塞离线套件）。
  */
@@ -56,6 +59,7 @@ try { data = JSON.parse(m[1]); } catch (e) {
 
 const problems = [];
 const num = (v) => typeof v === 'number' && isFinite(v);
+const toNum = (v) => (v === null || v === undefined || v === '' ? NaN : Number(v));
 if (!data.ok) problems.push('页面脚本报错：' + (data.errors || []).join(' | '));
 if (!num(data.w700)) problems.push('w700 无值');
 if (!num(data.w1200)) problems.push('w1200 无值');
@@ -106,6 +110,59 @@ else if (dw.prop !== 'width' || !num(dw.limitPx) || Math.abs(dw.limitPx - 800) >
   problems.push('固定 width 限制诊断不对：' + JSON.stringify(dw));
 }
 
+// ---------- v0.2.8 新增实测判定 ----------
+// ① #layers 反向缩放：zoom 应约等于 1/1.15；分享菜单应与按钮对齐（误差 ≤ 2px）
+if (!isFinite(toNum(data.layersZoom)) || Math.abs(toNum(data.layersZoom) - 1 / 1.15) > 0.02) {
+  problems.push('#layers 反向缩放系数不对：' + data.layersZoom + '（期望约 ' + (1 / 1.15).toFixed(4) + '）');
+}
+if (!num(data.menuDx) || Math.abs(data.menuDx) > 2) {
+  problems.push('#layers 分享菜单横向偏移过大：dx=' + data.menuDx + 'px（按钮 ' + data.btnLeft + ' / 菜单 ' + data.menuLeft + '）');
+}
+if (!num(data.menuDy) || Math.abs(data.menuDy) > 2) {
+  problems.push('#layers 分享菜单纵向偏移过大：dy=' + data.menuDy + 'px');
+}
+// ② 操作栏解除 425px 并随列宽拉宽
+if (String(data.groupMaxWidth) !== 'none') {
+  problems.push('操作栏 max-width 未解除：' + data.groupMaxWidth);
+}
+if (!num(data.groupW700) || data.groupW700 < 426) {
+  problems.push('操作栏仍被 425px 夹住：' + data.groupW700);
+}
+if (num(data.groupW700) && num(data.groupW1200) && !(data.groupW1200 > data.groupW700 + 200)) {
+  problems.push('操作栏宽度未随列宽等比拉宽：' + data.groupW700 + ' → ' + data.groupW1200);
+}
+// ③ 弹窗倍率覆盖生效：#layers 内 = dlg，root 内 = dlg / 全局倍率
+if (!isFinite(toNum(data.dlgZoomDefaultLayers)) || Math.abs(toNum(data.dlgZoomDefaultLayers) - 1) > 0.01) {
+  problems.push('未开弹窗覆盖时 #layers 内弹窗 zoom 应为 1：' + data.dlgZoomDefaultLayers);
+}
+if (!isFinite(toNum(data.dlgZoomLayers)) || Math.abs(toNum(data.dlgZoomLayers) - 1.2) > 0.02) {
+  problems.push('弹窗倍率覆盖未生效（#layers 内应为 1.2）：' + data.dlgZoomLayers);
+}
+if (!isFinite(toNum(data.dlgZoomRoot)) || Math.abs(toNum(data.dlgZoomRoot) - 1.2 / 1.15) > 0.02) {
+  problems.push('#react-root 内弹窗 zoom 应为 1.2/1.15≈1.0435：' + data.dlgZoomRoot);
+}
+// ④ 胶囊随字号倍率等比缩放（115% → 140% 高度比约 1.217）
+if (!num(data.capH115) || Math.abs(data.capH115 - 38 * 1.15) > 1) {
+  problems.push('胶囊 115% 时高度应约 ' + (38 * 1.15).toFixed(1) + 'px：' + data.capH115);
+}
+if (num(data.capH115) && num(data.capH140) && Math.abs(data.capH140 / data.capH115 - 1.4 / 1.15) > 0.03) {
+  problems.push('胶囊未随字号倍率等比缩放：' + data.capH115 + ' → ' + data.capH140);
+}
+
+// ⑤ 推文截图 Canvas 渲染 PNG 实测
+if (data.shotIsCanvas !== true) {
+  problems.push('推文截图渲染未返回真实 canvas');
+}
+if (data.shotWidth !== 1376) {
+  problems.push('推文截图 canvas.width 应为 1376：' + data.shotWidth);
+}
+if (!num(data.shotHeight) || !(data.shotHeight > 200)) {
+  problems.push('推文截图 canvas.height 应大于 200：' + data.shotHeight);
+}
+if (String(data.shotPngPrefix) !== 'data:image/png;base64,') {
+  problems.push('推文截图 toDataURL 未返回 PNG data URL：' + data.shotPngPrefix);
+}
+
 console.log('无头 Edge 实测（1920×1080，真实 X 结构：header flex-grow 居中 + main > div 固定 990px + sidebar 350px）：');
 console.log('  header 可视宽 ' + data.headerWidth + 'px（含居中留白），nav 实际宽 ' + data.navWidth + 'px');
 console.log('  列宽 700  → primaryColumn 可视宽 ' + data.w700 + 'px');
@@ -123,6 +180,16 @@ console.log('  诊断（人为加 max-width:800px）：' +
   (dl ? dl.label + '(' + dl.prop + ' ' + Math.round(dl.limitPx) + 'px)' : '未报出'));
 console.log('  诊断（人为加固定 width:800px）：' +
   (dw ? dw.label + '(' + dw.prop + ' ' + Math.round(dw.limitPx) + 'px)' : '未报出'));
+console.log('  v0.2.8 #layers：zoom=' + data.layersZoom + '（期望 ' + (1 / 1.15).toFixed(4) +
+  '）；分享菜单对齐 dx=' + data.menuDx + 'px, dy=' + data.menuDy + 'px');
+console.log('  v0.2.8 操作栏：max-width=' + data.groupMaxWidth + '，700→' + data.groupW700 +
+  'px，1200→' + data.groupW1200 + 'px');
+console.log('  v0.2.8 弹窗倍率：默认 layers=' + data.dlgZoomDefaultLayers + '；覆盖 120% 后 layers=' +
+  data.dlgZoomLayers + '，root=' + data.dlgZoomRoot + '（--xui-dlg-zoom=' + data.dlgVar + '）');
+console.log('  v0.2.8 胶囊高度：115% → ' + data.capH115 + 'px，140% → ' + data.capH140 +
+  'px（--xui-ui-gs 140% 时 ' + data.uiGs140 + '）');
+console.log('  v0.2.8 推文截图：canvas=' + data.shotIsCanvas + '，' + data.shotWidth + '×' + data.shotHeight +
+  '，PNG 前缀=' + data.shotPngPrefix);
 if (problems.length) {
   console.log('FAIL: ' + problems.join('；'));
   process.exit(1);
