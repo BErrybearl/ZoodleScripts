@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X UI Enhancer · 放大字号 + 时间线 + 去噪 + 媒体下载
 // @namespace    zoodle-scripts/x-ui-enhancer
-// @version      0.2.5
+// @version      0.2.6
 // @description  放大 X/Twitter 字号、加宽时间线、行高与加粗、媒体自适应；三大去噪（推广/页面杂物/布局精简）；多图九宫格与媒体下载（流式视频拦截 GraphQL 取 mp4 直链）。右下角胶囊按钮就地展开分类式设置浮层（可拖动/可隐藏/记忆位置），实时生效并持久化，支持导出/导入。
 // @author       zoodle-scripts
 // @match        https://x.com/*
@@ -21,7 +21,7 @@
 // ==/UserScript==
 
 /*
- * X UI Enhancer v0.2.5
+ * X UI Enhancer v0.2.6
  * 纯前端用户脚本：
  *  - 无外部依赖 / CDN；设置与逻辑均本地。
  *  - 不采集、不上报。仅当用户点击「下载」时经 GM_download 向 X 的 CDN 请求该媒体文件本身。
@@ -34,7 +34,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.2.5';
+  const VERSION = '0.2.6';
   var STORE_KEY = 'xui-settings-v2';
 
   // ---------------------------------------------------------------------------
@@ -229,7 +229,7 @@
 
     /* ===== 多图九宫格（JS 给共同容器打 .xui-mg / data-n / data-scheme） ===== */
     '.xui-mg{ display:grid !important; gap:2px !important; width:100% !important; border-radius:16px !important;',
-    '  overflow:hidden !important; background:#000 !important; grid-template-areas:none !important; grid-auto-flow:row !important; }',
+    '  overflow:hidden !important; background:transparent !important; grid-template-areas:none !important; grid-auto-flow:row !important; }',
     '.xui-mg > *{ position:relative !important; min-width:0 !important; min-height:0 !important; margin:0 !important;',
     '  height:100% !important; grid-area:auto !important; }',
     '.xui-mg > .xui-mg-other{ display:none !important; }',
@@ -240,14 +240,13 @@
     '.xui-mg[data-rows="2"]{ grid-template-rows:repeat(2,minmax(0,1fr)) !important; }',
     '.xui-mg[data-cols="3"]{ grid-template-columns:repeat(3,minmax(0,1fr)) !important;',
     '  grid-auto-rows:minmax(0,1fr) !important; }',
-    '.xui-mg[data-n="2"]{ aspect-ratio:16/9; }',
     '.xui-mg[data-n="3"]{ aspect-ratio:16/10; }',
     '.xui-mg[data-n="3"] > *:first-child{ grid-row:span 2 !important; }',
     '.xui-mg[data-n="4"]{ aspect-ratio:1/1; }',
     '.xui-mg[data-cols="3"]{ aspect-ratio:4/3; }',
 
-    /* 方案 1（默认）：九宫格 contain，不裁切 */
-    '.xui-mg[data-scheme="grid"] [data-testid="tweetPhoto"] img{ object-fit:contain !important; }',
+    /* 方案 1（默认）：九宫格 cover 铺满，避免 contain 的 letterbox 黑边 */
+    '.xui-mg[data-scheme="grid"] [data-testid="tweetPhoto"] img{ object-fit:cover !important; }',
     /* 方案 3：紧凑 cover，裁切铺满 */
     '.xui-mg[data-scheme="compact"] [data-testid="tweetPhoto"] img{ object-fit:cover !important; }',
     /* 方案 2：首图大图 + 其余缩略条 */
@@ -346,17 +345,179 @@
     } catch (e) { /* ignore */ }
   }
 
-  // 可用宽度：扣掉左侧导航与右侧栏，避免把主列撑出视口造成横向滚动。
+  // 可用宽度：只保留左侧导航，不再扣右侧栏（右侧栏可以被推挤/收缩）。
+  // 旧算法把 nav+sidebar+56 全扣掉，真机上 600–1400 很容易全被夹到同一个
+  // 上限，滑块看起来完全没反应——这正是 v0.2.5 在真机失效的原因之一。
   function availableColWidth(want) {
     try {
       var nav = document.querySelector('header[role="banner"]');
-      var side = document.querySelector('[data-testid="sidebarColumn"]');
       var navW = nav ? nav.getBoundingClientRect().width : 0;
-      var sideW = side ? side.getBoundingClientRect().width : 0;
-      var avail = window.innerWidth - (navW || 0) - (sideW || 0) - 56;
-      if (!isFinite(avail) || avail < 520) avail = window.innerWidth - 56;
+      var vw = window.innerWidth || document.documentElement.clientWidth || 0;
+      var avail = vw - (navW || 0) - 24;
+      // header 若整行铺满（navW≈视口宽），退回只留 32px 边距的上限。
+      if (!isFinite(avail) || avail < 520) avail = vw - 32;
+      if (!isFinite(avail) || avail < 480) avail = 480;
       return Math.max(480, Math.min(want, Math.floor(avail)));
     } catch (e) { return want; }
+  }
+
+  // 当前应写入主列的 CSS px（已按全局 zoom / 主列局部 zoom 反算）。
+  function currentColPx() {
+    var gs = settings.fontScale / 100;
+    var mainOv = routeIsNotifications() ? settings.overrides.notifications : settings.overrides.timeline;
+    var mainLocal = mainOv == null ? 1 : (mainOv / 100) / gs;
+    return computeColWidth(availableColWidth(settings.colWidth), gs, mainLocal);
+  }
+
+  // 双保险：CSS !important 之外，再在 primaryColumn 上写内联 !important，
+  // 并给祖先链写内联 max-width:none。React 重写 style 后由观察器压回来。
+  function applyColumnWidth(px) {
+    try {
+      var pc = document.querySelector('[data-testid="primaryColumn"]');
+      if (!pc) return null;
+      if (!isFinite(px)) px = currentColPx();
+      if (!isFinite(px) || px <= 0) return null;
+      var value = Math.round(px * 100) / 100 + 'px';
+      if (pc.style.width !== value) pc.style.setProperty('width', value, 'important');
+      if (pc.style.maxWidth !== value) pc.style.setProperty('max-width', value, 'important');
+      if (pc.style.minWidth !== '0px') pc.style.setProperty('min-width', '0px', 'important');
+      if (pc.style.flex !== '0 1 auto') pc.style.setProperty('flex', '0 1 auto', 'important');
+      var node = pc.parentElement, depth = 0;
+      while (node && node !== document.body && node !== document.documentElement && depth < 8) {
+        if (node.matches && node.matches('main[role="main"]')) break;
+        if (node.classList) node.classList.add('xui-wide-host');
+        if (node.style) {
+          if (node.style.maxWidth !== 'none') node.style.setProperty('max-width', 'none', 'important');
+          if (node.style.minWidth !== '0px') node.style.setProperty('min-width', '0', 'important');
+        }
+        node = node.parentElement; depth++;
+      }
+      return value;
+    } catch (e) { return null; }
+  }
+
+  // 把 computed 长度换算成 px：px 直接取值；% 按父级宽度换算；其余忽略。
+  function lengthPx(raw, node) {
+    if (!raw || raw === 'none') return NaN;
+    var m = parseFloat(raw);
+    if (!isFinite(m) || m <= 0) return NaN;
+    if (/px$/i.test(raw)) return m;
+    if (/%$/.test(raw)) {
+      try {
+        var base = node.parentElement ? node.parentElement.getBoundingClientRect().width : 0;
+        if (base > 0) return m / 100 * base;
+      } catch (e) { /* ignore */ }
+    }
+    return NaN;
+  }
+
+  // 诊断：找出当前真正限制主列宽度的祖先（computed max-width 最小的那层）。
+  function colLimiter(pc, actual) {
+    try {
+      var node = pc.parentElement, depth = 0, best = null;
+      while (node && node !== document.body && node !== document.documentElement && depth < 10) {
+        var cs = window.getComputedStyle(node);
+        var mw = lengthPx(cs.maxWidth, node);
+        var w = lengthPx(cs.width, node);
+        if (isFinite(mw) && mw > 0 && (!isFinite(actual) || mw <= actual + 1)) {
+          var cls = (node.className && typeof node.className === 'string')
+            ? '.' + node.className.trim().split(/\s+/).filter(Boolean).slice(0, 2).join('.') : '';
+          var item = { label: node.tagName.toLowerCase() + cls, maxWidth: mw,
+                       raw: cs.maxWidth, width: isFinite(w) ? w : null };
+          if (!best || mw < best.maxWidth) best = item;
+        }
+        node = node.parentElement; depth++;
+      }
+      return best;
+    } catch (e) { return null; }
+  }
+
+  function collectColDiag() {
+    try {
+      var pc = document.querySelector('[data-testid="primaryColumn"]');
+      var out = { actual: null, desired: settings.colWidth, cssVar: null,
+                  inlineWidth: '', limiter: null, available: null };
+      out.available = availableColWidth(1e9);
+      if (pc) {
+        var r = pc.getBoundingClientRect();
+        out.actual = r && isFinite(r.width) ? Math.round(r.width * 10) / 10 : null;
+        out.inlineWidth = pc.style && pc.style.width ? pc.style.width : '';
+        out.limiter = colLimiter(pc, out.actual);
+      }
+      var n = parseFloat(document.documentElement.style.getPropertyValue('--xui-col'));
+      out.cssVar = isFinite(n) ? Math.round(n * 10) / 10 : null;
+      return out;
+    } catch (e) {
+      return { actual: null, desired: settings.colWidth, cssVar: null, inlineWidth: '',
+               limiter: null, available: null };
+    }
+  }
+
+  function updateColDiag() {
+    try {
+      var host = document.getElementById('xui-host');
+      var row = host && host.shadowRoot && host.shadowRoot.querySelector('[data-diag="colWidth"]');
+      if (!row) return;
+      var box = row.querySelector('.xui-diagval');
+      if (!box) return;
+      var d = collectColDiag();
+      var bits = ['实际 ' + (d.actual == null ? '—' : d.actual + 'px'),
+                  '目标 ' + d.desired + 'px'];
+      if (isFinite(d.available) && d.desired > d.available + 1) {
+        bits.push('窗口上限 ' + Math.round(d.available) + 'px');
+      }
+      bits.push(d.limiter
+        ? '限制 ' + d.limiter.label + '（max-width ' + Math.round(d.limiter.maxWidth) + 'px' +
+          (isFinite(d.limiter.width) ? ' / width ' + Math.round(d.limiter.width) + 'px' : '') + '）'
+        : '限制 未发现');
+      box.textContent = bits.join(' · ');
+      box.title = 'CSS 变量 --xui-col=' + (d.cssVar == null ? '—' : d.cssVar + 'px') +
+        '；内联 width=' + (d.inlineWidth || '—');
+    } catch (e) { /* ignore */ }
+  }
+
+  // 监听主列及其祖先的 style/class：React 重写后把宽度再压一遍。
+  var colObserver = null;
+  var colSyncTimer = 0;
+  var colWatching = '';
+
+  function scheduleColSync() {
+    try {
+      if (colSyncTimer) return;
+      colSyncTimer = setTimeout(function () {
+        colSyncTimer = 0;
+        var pc = document.querySelector('[data-testid="primaryColumn"]');
+        if (!pc) return;
+        var want = currentColPx();
+        var value = Math.round(want * 100) / 100 + 'px';
+        if (pc.style.width !== value || pc.style.maxWidth !== value) applyColumnWidth(want);
+        updateColDiag();
+      }, 60);
+    } catch (e) { /* ignore */ }
+  }
+
+  function setupColObserver() {
+    try {
+      if (typeof MutationObserver === 'undefined') return;
+      var pc = document.querySelector('[data-testid="primaryColumn"]');
+      if (!pc) return;
+      var chain = [], node = pc, depth = 0;
+      while (node && node !== document.documentElement && depth < 10) {
+        chain.push(node);
+        if (node.matches && node.matches('main[role="main"]')) break;
+        node = node.parentElement; depth++;
+      }
+      var key = chain.map(function (n) {
+        return n.tagName + '#' + (n.id || '') + '.' + (typeof n.className === 'string' ? n.className : '');
+      }).join('|');
+      if (colObserver && key === colWatching) return;
+      colWatching = key;
+      if (!colObserver) colObserver = new MutationObserver(scheduleColSync);
+      else colObserver.disconnect();
+      chain.forEach(function (n) {
+        try { colObserver.observe(n, { attributes: true, attributeFilter: ['style', 'class'] }); } catch (e) { /* ignore */ }
+      });
+    } catch (e) { /* ignore */ }
   }
 
   function apply() {
@@ -392,7 +553,8 @@
     st.setProperty('--xui-ui-gs', String(Math.max(0.85, Math.min(1.5, gs))));
     // 弹窗/灯箱反向缩放系数（CSS calc 不支持除以变量，这里先算好）
     st.setProperty('--xui-inv', String(1 / (gs || 1)));
-    st.setProperty('--xui-col', String(computeColWidth(availableColWidth(settings.colWidth), gs, mainLocal)));
+    var colPx = currentColPx();
+    st.setProperty('--xui-col', String(colPx));
 
     var cls = {
       'xui-bold': settings.bold,
@@ -411,6 +573,9 @@
     for (var k in cls) { if (Object.prototype.hasOwnProperty.call(cls, k)) root.classList.toggle(k, !!cls[k]); }
 
     try { markWideAncestors(); } catch (e) { /* ignore */ }
+    try { applyColumnWidth(colPx); } catch (e) { /* ignore */ }
+    try { setupColObserver(); } catch (e) { /* ignore */ }
+    try { updateColDiag(); } catch (e) { /* ignore */ }
   }
 
   // ---------------------------------------------------------------------------
@@ -837,16 +1002,27 @@
     return cells;
   }
 
+  // 清除单个容器上的宫格标记（1–2 张降级回 X 原生布局时用）。
+  function clearGridOn(container) {
+    try {
+      if (!container) return;
+      container.classList.remove('xui-mg');
+      container.removeAttribute('data-n');
+      container.removeAttribute('data-cols');
+      container.removeAttribute('data-rows');
+      container.removeAttribute('data-scheme');
+      container.removeAttribute('data-expanded');
+      Array.prototype.forEach.call(container.querySelectorAll('.xui-mg-extra, .xui-mg-other'), function (c) {
+        c.classList.remove('xui-mg-extra');
+        c.classList.remove('xui-mg-other');
+      });
+      Array.prototype.forEach.call(container.querySelectorAll('.xui-mg-more'), function (b) { b.remove(); });
+    } catch (e) { /* ignore */ }
+  }
+
   function clearMediaGrid() {
     try {
-      Array.prototype.forEach.call(document.querySelectorAll('.xui-mg'), function (c) {
-        c.classList.remove('xui-mg');
-        c.removeAttribute('data-n');
-        c.removeAttribute('data-cols');
-        c.removeAttribute('data-rows');
-        c.removeAttribute('data-scheme');
-        c.removeAttribute('data-expanded');
-      });
+      Array.prototype.forEach.call(document.querySelectorAll('.xui-mg'), clearGridOn);
       Array.prototype.forEach.call(document.querySelectorAll('.xui-mg-extra, .xui-mg-other'), function (c) {
         c.classList.remove('xui-mg-extra');
         c.classList.remove('xui-mg-other');
@@ -877,6 +1053,9 @@
         if (!cells.length) return;
 
         var n = boxes.length;
+        // 少量图不重排：1 张、2 张一律保持 X 原生布局（2 张套宫格会因 contain/黑底
+        // 出现四周大片黑边）。3 张及以上才进入宫格。
+        if (n < 3) { clearGridOn(container); return; }
         if (container.getAttribute('data-n') !== String(n)) {
           container.removeAttribute('data-expanded');
           Array.prototype.forEach.call(container.querySelectorAll('.xui-mg-more'), function (b) { b.remove(); });
@@ -1058,6 +1237,8 @@
     '.xui-label{ flex:1 1 auto; min-width:0; }',
     '.xui-ltext{ font-size:1em; }',
     '.xui-ldesc{ margin-top:2px; color:var(--muted); font-size:.82em; }',
+    '.xui-diagval{ margin-top:6px; padding:8px 10px; border:1px solid var(--line); border-radius:8px;',
+    '  font:11px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace; color:var(--muted); word-break:break-word; }',
     '.xui-ctl{ flex:0 0 auto; display:flex; align-items:center; gap:8px; }',
 
     /* ===== 控件 ===== */
@@ -1182,7 +1363,8 @@
       id: 'width', icon: '↔', label: '宽度与布局',
       desc: '时间线宽度与页面布局精简。列宽按字号倍率补偿，窗口过窄时自动收敛。',
       items: [
-        { kind: 'range', key: 'colWidth', label: '时间线宽度', desc: '主列视觉宽度（600–1400px）', min: 600, max: 1400, step: 10, fmt: 'px', search: '宽度 列宽 width column 时间线' },
+        { kind: 'range', key: 'colWidth', label: '时间线宽度', desc: '主列视觉宽度（600–1400px），窗口窄时自动收敛', min: 600, max: 1400, step: 10, fmt: 'px', search: '宽度 列宽 width column 时间线' },
+        { kind: 'diag', key: 'colWidth', label: '列宽诊断', desc: '主列实际宽度与限制来源（拖动滑块时实时刷新）', search: '诊断 diag 列宽 宽度 限制 祖先 排查' },
         { kind: 'switch', key: 'hideTopBar', label: '隐藏吸顶顶栏', search: '顶栏 topbar 吸顶 header 头部' },
         { kind: 'switch', key: 'noTimelineBorder', label: '去时间线边框', search: '边框 border 分隔线 线条' },
         { kind: 'switch', key: 'inlineVideo', label: '视频内嵌播放', desc: '实验项，失败自动降级', search: '视频 video 内嵌 inline 实验' },
@@ -1212,8 +1394,8 @@
       items: [
         { kind: 'switch', key: 'downloadButtons', label: '显示媒体下载按钮', desc: '悬停图片 / 视频时出现，不干扰原点击与全屏', search: '下载 download 按钮 媒体' },
         { kind: 'switch', key: 'videoDownload', label: '流式视频直链下载', desc: '拦截 GraphQL 响应取 mp4 直链；仅 m3u8 时给直链+复制', search: '视频 video 流式 blob mse 直链 mp4 m3u8 下载' },
-        { kind: 'switch', key: 'mediaGrid', label: '多图九宫格', desc: '按张数重排：1 大图 / 2 并排 / 3 左大右两小 / 4 四宫格 / 5–9 九宫格', search: '九宫格 网格 grid 多图 布局 相册 media' },
-        { kind: 'seg', key: 'mediaScheme', label: '多图方案', desc: '方案 1 contain 不裁切；方案 3 cover 铺满', search: '方案 布局 scheme contain cover 裁切 大图 缩略图', options: [{ v: 'grid', label: '九宫格' }, { v: 'feature', label: '大图优先' }, { v: 'compact', label: '紧凑封面' }] },
+        { kind: 'switch', key: 'mediaGrid', label: '多图九宫格', desc: '仅 3 张及以上重排；1–2 张保持 X 原生。3 左大右两小 / 4 四宫格 / 5–9 九宫格', search: '九宫格 网格 grid 多图 布局 相册 media' },
+        { kind: 'seg', key: 'mediaScheme', label: '多图方案', desc: '方案 1 九宫格铺满；方案 2 首图大图；方案 3 紧凑封面（均 cover，无黑边）', search: '方案 布局 scheme contain cover 裁切 大图 缩略图', options: [{ v: 'grid', label: '九宫格' }, { v: 'feature', label: '大图优先' }, { v: 'compact', label: '紧凑封面' }] },
         { kind: 'text', key: 'filenamePrefix', label: '文件名前缀', placeholder: '可留空（默认无前缀）', desc: '命名：前缀_用户名_推文ID_序号.扩展名', search: '前缀 prefix 文件名 filename 命名' },
         { kind: 'note', label: '说明', text: '超过 9 张先铺满 9 格，点第 9 格「+N」展开；点图仍走 X 原生大图。流式视频（blob:/MSE）改从 GraphQL 直链下载，仅有 m3u8 时给直链+复制。无法识别的结构保持原样（自动降级）。', search: '媒体 布局 media layout 图片 视频 说明' }
       ]
@@ -1244,6 +1426,7 @@
     var hay = it.label + ' ' + (it.search || '') + (it.desc ? ' ' + it.desc : '');
     var attrs = ' data-search="' + esc(hay) + '"';
     if (it.kind === 'region') attrs += ' data-region="' + it.key + '"';
+    else if (it.kind === 'diag') attrs += ' data-diag="' + it.key + '"';
     else if (it.key) attrs += ' data-key="' + it.key + '"';
     return attrs;
   }
@@ -1308,6 +1491,12 @@
       '" type="button" data-action="' + it.action + '">' + esc(it.label) + '</button></div></div>';
   }
 
+  function rowDiag(it) {
+    return '<div class="xui-row xui-row-block" data-kind="diag"' + rowAttrs(it) + '>' +
+      '<div class="xui-blockhead">' + labelHtml(it) + '</div>' +
+      '<div class="xui-diagval">正在读取…</div></div>';
+  }
+
   function rowNote(it) {
     return '<div class="xui-note" data-kind="note"' + rowAttrs(it) + '><strong>' + esc(it.label) + '</strong>　' +
       esc(it.text) + '</div>';
@@ -1323,6 +1512,7 @@
       if (it.kind === 'css') return rowCss(it);
       if (it.kind === 'seg') return rowSeg(it);
       if (it.kind === 'button') return rowButton(it);
+      if (it.kind === 'diag') return rowDiag(it);
       if (it.kind === 'note') return rowNote(it);
       return '';
     }).join('');
@@ -1830,6 +2020,7 @@
       syncUi();
       setActiveCat(el.activeCat);
       filterSettings();
+      try { updateColDiag(); } catch (e) { /* ignore */ }
       positionPanel();
       if (settings.panelOpen !== true) { settings.panelOpen = true; save(); }
       try { requestAnimationFrame(positionPanel); } catch (e) { /* ignore */ }
@@ -2028,6 +2219,8 @@
     document.addEventListener('click', onDocumentClickCapture, true);
     window.addEventListener('resize', function () {
       try { applyFloatingPosition(); positionPanel(); } catch (e) { /* ignore */ }
+      // 列宽按窗口可用宽度收敛：窗口变了要重算，否则内联宽度可能顶出视口。
+      try { scheduleColSync(); } catch (e) { /* ignore */ }
     });
 
     try {
@@ -2085,7 +2278,10 @@
       getVideoCache: function () { return videoCache; },
       scanDynamic: scanDynamic,
       resetInjected: resetInjected,
-      markWideAncestors: markWideAncestors
+      markWideAncestors: markWideAncestors,
+      // v0.2.6 列宽双保险 + 诊断读数（供离线/无头测试）
+      applyColumnWidth: applyColumnWidth,
+      collectColDiag: collectColDiag
     });
   } catch (e) { /* ignore */ }
 

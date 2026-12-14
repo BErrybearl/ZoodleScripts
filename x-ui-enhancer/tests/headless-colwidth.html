@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>XUI colwidth headless</title>
+<style>
+  html, body { margin: 0; padding: 0; overflow: hidden; background: #fff; }
+  body { font: 14px/1.4 system-ui, sans-serif; }
+  header[role="banner"] { position: fixed; left: 0; top: 0; width: 275px; height: 100vh; background: #eee; }
+  main[role="main"] { display: flex; justify-content: center; width: 100%; max-width: 990px; margin: 0 auto; }
+  .xui-outer { display: flex; width: 100%; max-width: 600px; }
+  .xui-inner { width: 100%; max-width: 600px; }
+  [data-testid="primaryColumn"] { width: 600px; max-width: 600px; flex-shrink: 0; background: #fafafa; }
+  [data-testid="sidebarColumn"] { width: 350px; flex-shrink: 0; background: #f0f0f0; }
+</style>
+</head>
+<body>
+<div id="react-root">
+  <main role="main">
+    <div class="xui-outer">
+      <div class="xui-inner">
+        <section><div><div>
+          <div data-testid="primaryColumn">
+            <article data-testid="tweet"><div>tweet</div></article>
+          </div>
+        </div></div></section>
+      </div>
+    </div>
+    <div data-testid="sidebarColumn">side</div>
+  </main>
+</div>
+<header role="banner">nav</header>
+<pre id="result">PENDING</pre>
+<script src="../x-ui-enhancer.user.js"></script>
+<script>
+(function () {
+  var out = { ok: false, errors: [] };
+  window.onerror = function (m) { out.errors.push(String(m)); };
+  function pc() { return document.querySelector('[data-testid="primaryColumn"]'); }
+  function width() {
+    var el = pc();
+    return el ? Math.round(el.getBoundingClientRect().width * 10) / 10 : null;
+  }
+  function slider() {
+    var host = document.getElementById('xui-host');
+    return host && host.shadowRoot && host.shadowRoot.querySelector('.xui-row[data-key="colWidth"] input[type="range"]');
+  }
+  function setW(v) {
+    var s = slider();
+    if (!s) { out.errors.push('no slider'); return false; }
+    s.value = String(v);
+    s.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  var PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=';
+  function mkTweet(n) {
+    var art = document.createElement('article');
+    art.setAttribute('data-testid', 'tweet');
+    var box = document.createElement('div');
+    for (var i = 0; i < n; i++) {
+      var cell = document.createElement('div');
+      var photo = document.createElement('div');
+      photo.setAttribute('data-testid', 'tweetPhoto');
+      var img = document.createElement('img');
+      img.src = PIXEL;
+      photo.appendChild(img);
+      cell.appendChild(photo);
+      box.appendChild(cell);
+    }
+    art.appendChild(box);
+    pc().appendChild(art);
+    return { art: art, box: box };
+  }
+  (async function () {
+    try {
+      await wait(150);
+      if (!window.__xuiEnhancer) throw new Error('no __xuiEnhancer');
+      var outer = document.querySelector('.xui-outer');
+      var inner = document.querySelector('.xui-inner');
+      if (setW(700)) { await wait(80); out.w700 = width(); }
+      if (setW(1200)) { await wait(80); out.w1200 = width(); }
+      out.diagAfterDrag = window.__xuiEnhancer.collectColDiag();
+      // 模拟 React 重写 primaryColumn 与祖先的 style
+      var el = pc();
+      el.style.setProperty('width', '600px', 'important');
+      el.style.setProperty('max-width', '600px', 'important');
+      outer.style.setProperty('max-width', '600px', 'important');
+      inner.style.setProperty('max-width', '600px', 'important');
+      await wait(260); // 等 MutationObserver + 60ms 防抖
+      out.wAfterRewrite = width();
+      out.inlineAfter = el.style.width;
+      out.diagAfterRewrite = window.__xuiEnhancer.collectColDiag();
+
+      // 多图：2 张保持原生、3 张宫格（cover + 透明底）
+      var t2 = mkTweet(2), t3 = mkTweet(3);
+      window.__xuiEnhancer.applyMediaGrid();
+      out.grid2 = t2.box.classList.contains('xui-mg');
+      out.grid3 = t3.box.classList.contains('xui-mg');
+      out.grid3n = t3.box.getAttribute('data-n');
+      var gimg = t3.box.querySelector('[data-testid="tweetPhoto"] img');
+      out.grid3ObjectFit = gimg ? getComputedStyle(gimg).objectFit : null;
+      out.grid3Bg = getComputedStyle(t3.box).backgroundColor;
+
+      // 在 main 之上再套一层真实限制，验证诊断能报出限制来源
+      var wrap = document.createElement('div');
+      wrap.style.maxWidth = '800px';
+      wrap.style.width = '100%';
+      var mainEl = document.querySelector('main[role="main"]');
+      mainEl.parentNode.insertBefore(wrap, mainEl);
+      wrap.appendChild(mainEl);
+      await wait(120);
+      out.diagWithLimiter = window.__xuiEnhancer.collectColDiag();
+      out.ok = true;
+    } catch (e) {
+      out.errors.push(String(e && e.message || e));
+    }
+    out.done = true;
+    document.getElementById('result').textContent = 'XUI_JSON:' + JSON.stringify(out);
+  })();
+})();
+</script>
+</body>
+</html>

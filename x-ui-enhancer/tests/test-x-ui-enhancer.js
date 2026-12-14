@@ -1,6 +1,6 @@
 'use strict';
 /**
- * x-ui-enhancer 0.2.5 离线测试（jsdom，零外部依赖，不联网）。
+ * x-ui-enhancer 0.2.6 离线测试（jsdom，零外部依赖，不联网）。
  *
  * 覆盖（不模拟完整 X 页面 DOM，只验证可纯逻辑判定的部分）：
  *   1) 元数据完整：@name/@namespace/@version/@author/@match/@run-at/@grant/@updateURL/@downloadURL/@noframes
@@ -70,7 +70,7 @@ function staticChecks() {
   const name = readMetaLine(CODE, 'name') || '';
   eq(/X UI Enhancer/.test(name), true, '@name 含 X UI Enhancer');
   eq(readMeta(CODE, 'namespace'), 'zoodle-scripts/x-ui-enhancer', '@namespace 为中性值 zoodle-scripts/x-ui-enhancer');
-  eq(readMeta(CODE, 'version'), '0.2.5', '@version 为 0.2.5');
+  eq(readMeta(CODE, 'version'), '0.2.6', '@version 为 0.2.6');
   const author = readMetaLine(CODE, 'author') || '';
   ok(author.length > 0, '@author 已声明');
   ok(!/workhub/i.test(author) && author.indexOf('开发') < 0, '@author 不含 WorkHub/个人署名', author);
@@ -91,7 +91,7 @@ function staticChecks() {
 
   // 脚本内版本号与 @version 一致
   const codeVer = (CODE.match(/const\s+VERSION\s*=\s*['"]([^'"]+)['"]/) || [])[1];
-  eq(codeVer, '0.2.5', '脚本内 const VERSION 为 0.2.5');
+  eq(codeVer, '0.2.6', '脚本内 const VERSION 为 0.2.6');
   eq(codeVer, readMeta(CODE, 'version'), '脚本内版本号与 @version 一致');
 
   // 隐私：源码不含个人绝对路径 / WorkHub 字样
@@ -127,6 +127,11 @@ function staticChecks() {
   ok(CODE.indexOf('#react-root [role="dialog"]{ zoom: var(--xui-inv, 1)') >= 0, '弹窗/灯箱反向缩放');
   ok(CODE.indexOf('.xui-mg') >= 0 && CODE.indexOf('data-scheme') >= 0, '含多图九宫格样式');
   ok(CODE.indexOf('xui-mg-more') >= 0, '含超 9 张「+N」展开');
+  ok(CODE.indexOf('background:#000 !important') < 0, 'v0.2.6：九宫格容器不再使用黑底');
+  ok(/data-scheme="grid"[^\n]*object-fit:cover/.test(CODE), 'v0.2.6：默认宫格方案 cover 铺满（无 letterbox）');
+  ok(CODE.indexOf('applyColumnWidth') >= 0 && CODE.indexOf("setProperty('width', value, 'important')") >= 0,
+    'v0.2.6：主列内联 !important 宽度双保险');
+  ok(CODE.indexOf('data-diag="colWidth"') >= 0 || CODE.indexOf("kind: 'diag'") >= 0, 'v0.2.6：设置面板含列宽诊断读数');
   ok(CODE.indexOf('已自动保存 · 即时生效') >= 0, '底栏含「已自动保存 · 即时生效」提示');
 
   // v0.2.4 结构特征（视频直链 hook / 路由往返修复）
@@ -169,7 +174,7 @@ function main() {
   const api = win.__xuiEnhancer;
   ok(!!api && typeof api === 'object', 'window.__xuiEnhancer 已公开');
   ok(api && Object.isFrozen(api), '公开接口为冻结对象');
-  eq(api && api.version, '0.2.5', '__xuiEnhancer.version 为 0.2.5');
+  eq(api && api.version, '0.2.6', '__xuiEnhancer.version 为 0.2.6');
   for (const fn of ['sanitize', 'clampNum', 'computeColWidth', 'availableColWidth', 'applyMediaGrid', 'safeName', 'buildName', 'origImage', 'extFromUrl']) {
     eq(typeof (api && api[fn]), 'function', '接口函数 ' + fn);
   }
@@ -452,6 +457,15 @@ function main() {
   more.click();
   eq(t12.box.getAttribute('data-expanded'), '1', '点击「+N」标记展开');
 
+  // v0.2.6：1–2 张保持 X 原生，3 张及以上才进宫格
+  const t2 = makeTweet(2);
+  const t3 = makeTweet(3);
+  api.applyMediaGrid();
+  eq(t2.box.classList.contains('xui-mg'), false, 'v0.2.6：2 图保持原生（不进九宫格）');
+  eq(t2.box.getAttribute('data-n'), null, 'v0.2.6：2 图无 data-n');
+  ok(t3.box.classList.contains('xui-mg'), 'v0.2.6：3 图进入九宫格');
+  eq(t3.box.getAttribute('data-n'), '3', 'v0.2.6：3 图 data-n=3');
+
   // 关闭九宫格后清除标记
   const mgRow = mediaSec.querySelector('.xui-row[data-key="mediaGrid"]');
   const mgCb = mgRow.querySelector('input[type="checkbox"]');
@@ -608,6 +622,20 @@ function main() {
   const cAfter = parseFloat(win.document.documentElement.style.getPropertyValue('--xui-col'));
   ok(Math.abs(cAfter - cNarrow) < 1e-6, '路由往返重应用后 --xui-col 仍为当前值（宽度保持）');
   ok(rmid.classList.contains('xui-wide-host'), '路由往返后祖先仍带 .xui-wide-host');
+
+  // v0.2.6：内联 !important 双保险 + 面板诊断读数
+  const diagRow = srW.querySelector('[data-diag="colWidth"]');
+  ok(!!diagRow, 'v0.2.6：设置面板含列宽诊断读数');
+  colRng.value = '1200'; colRng.dispatchEvent(new win.Event('input', { bubbles: true }));
+  const diagWide = api.collectColDiag();
+  ok(!!diagWide.inlineWidth && /px$/.test(diagWide.inlineWidth), 'v0.2.6：列宽写入 primaryColumn 内联 width');
+  ok(isFinite(diagWide.cssVar) && diagWide.cssVar > 0, 'v0.2.6：诊断读到 --xui-col');
+  ok(!!diagRow && diagRow.querySelector('.xui-diagval').textContent.indexOf('实际') >= 0,
+    'v0.2.6：诊断行显示实际宽度');
+  // 模拟 React 重写 style，applyColumnWidth 能立即压回
+  rpc.style.setProperty('width', '600px', 'important');
+  api.applyColumnWidth(diagWide.cssVar);
+  approx(parseFloat(rpc.style.width), diagWide.cssVar, 'v0.2.6：applyColumnWidth 压回 React 重写的宽度', 0.5);
 
   // 两个 primaryColumn 并存（路由过渡的真实情形）：markWideAncestors 不得删掉已有主列的 wide-host
   const rdetail = win.document.createElement('main');
