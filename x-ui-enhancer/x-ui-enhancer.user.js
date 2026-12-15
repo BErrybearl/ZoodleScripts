@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X UI Enhancer · 放大字号 + 时间线 + 去噪 + 媒体下载
 // @namespace    zoodle-scripts/x-ui-enhancer
-// @version      0.2.8
+// @version      0.2.9
 // @description  放大 X/Twitter 字号、加宽时间线、行高与加粗、媒体自适应；三大去噪（推广/页面杂物/布局精简）；多图九宫格与媒体下载（流式视频拦截 GraphQL 取 mp4 直链）。右下角胶囊按钮就地展开分类式设置浮层（可拖动/可隐藏/记忆位置），实时生效并持久化，支持导出/导入。
 // @author       zoodle-scripts
 // @match        https://x.com/*
@@ -22,7 +22,7 @@
 // ==/UserScript==
 
 /*
- * X UI Enhancer v0.2.8
+ * X UI Enhancer v0.2.9
  * 纯前端用户脚本：
  *  - 无外部依赖 / CDN；设置与逻辑均本地。
  *  - 不采集、不上报。仅当用户点击「下载」时经 GM_download 向 X 的 CDN 请求该媒体文件本身；
@@ -36,7 +36,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.2.8';
+  const VERSION = '0.2.9';
   var STORE_KEY = 'xui-settings-v2';
 
   // 面板分类 id 白名单（与下面 CATS 的 id 保持一致）。
@@ -122,12 +122,12 @@
     return n;
   }
 
-  // 列宽换算：把「视觉宽度」反算成 CSS px（抵消全局 zoom 与主列局部 zoom）。
-  // 供 apply() 与离线测试共用。
+  // 列宽换算（v0.2.9）：不再缩放整页/容器，视觉 px 即 CSS px，直接把目标宽度
+  // 经 availableColWidth 收敛后的有效值返回即可。保留三参数签名兼容旧调用。
   function computeColWidth(colWidth, gs, mainLocal) {
-    var total = (gs || 1) * (mainLocal || 1);
-    if (!total) return colWidth;
-    return colWidth / total;
+    var n = typeof colWidth === 'number' ? colWidth : parseFloat(colWidth);
+    if (!isFinite(n) || n <= 0) return colWidth;
+    return n;
   }
 
   function boolOf(v, def) {
@@ -207,17 +207,10 @@
   // 注入样式：所有改动通过单个 <style> + CSS 自定义属性驱动
   // ---------------------------------------------------------------------------
   var CSS_BASE = [
-    /* ===== 全局字体缩放（保留整页 zoom：用户确认字号放大有效，是唯一可靠的整页文字缩放方式） ===== */
-    '#react-root{',
-    '  zoom: var(--xui-gs, 1) !important;',
-    '  width: calc(100% / var(--xui-gs, 1)) !important;',
-    '  min-height: calc(100vh / var(--xui-gs, 1)) !important;',
-    '}',
-
-    /* ===== 时间线主列宽度（真正撑开；--xui-col 已是按 zoom 反算后的 CSS px） ===== */
+    /* ===== 时间线主列宽度（v0.2.9：删除整页/容器 zoom，视觉 px 即 CSS px） ===== */
     '[data-testid="primaryColumn"]{',
-    '  width: calc(var(--xui-col, 900) * 1px) !important;',
-    '  max-width: calc(var(--xui-col, 900) * 1px) !important;',
+    '  width: min(calc(var(--xui-col, 900) * 1px), 100%) !important;',
+    '  max-width: min(calc(var(--xui-col, 900) * 1px), 100%) !important;',
     '  min-width: 0 !important;',
     '  flex: 0 0 auto !important;',
     '}',
@@ -229,16 +222,6 @@
     '.xui-wide-host{ max-width: none !important; min-width: 0 !important; width: auto !important; }',
     'main[role="main"]{ max-width: 100% !important; min-width: 0 !important; }',
 
-    /* ===== 弹层反向缩放上移到 #layers：X 的分享菜单 / ... 菜单 / 悬停卡都渲染在 #layers 里，
-       X 用 getBoundingClientRect() 拿到的已是 #react-root zoom 后的视口坐标，写进 #layers 后若再被
-       zoom 二次放大就会整体偏移。让 #layers 自身反向缩放，坐标即回到 1:1。 ===== */
-    '#layers{ zoom: var(--xui-inv, 1) !important; width: 100vw !important; }',
-    /* 弹窗倍率：灯箱/详情在 #layers 内只吃 --xui-dlg-zoom；#react-root 内其余弹窗再乘反向缩放。
-       旧写法 html.xui-ov-modal [role="dialog"] 与这里互相压死，已删除。 */
-    '#layers [role="dialog"]{ zoom: var(--xui-dlg-zoom, 1) !important; }',
-    '#react-root [role="dialog"]:not(#layers [role="dialog"]){',
-    '  zoom: calc(var(--xui-inv, 1) * var(--xui-dlg-zoom, 1)) !important; }',
-
     /* ===== 推文操作栏随列宽等比拉开（解除 X 原生 425px 限制） ===== */
     'article[data-testid="tweet"] [role="group"]{ max-width: none !important; width: 100% !important; }',
     '[data-testid="primaryColumn"] [data-testid="TopBarContainer"]{ max-width: none !important; width: 100% !important; }',
@@ -248,11 +231,25 @@
     '[data-testid="tweetText"]{ line-height: var(--xui-lh, 1.5) !important; }',
     'html.xui-bold [data-testid="tweetText"]{ font-weight: 500 !important; }',
 
+    /* ===== v0.2.9：字号缩放只施加到内容叶级，绝不缩放 html/body/#react-root/#layers/main/
+       primaryColumn/sidebarColumn/cellInnerDiv/article 等容器（虚拟列表坐标恒为 1:1，弹层零偏移）。 ===== */
+    '[data-testid="primaryColumn"] [data-testid="tweetText"],',
+    '[data-testid="primaryColumn"] [data-testid="User-Name"],',
+    '[data-testid="primaryColumn"] [data-testid="card.wrapper"] [dir="auto"],',
+    '[data-testid="primaryColumn"] [data-testid="notification"] [dir="auto"],',
+    '[data-testid="primaryColumn"] article [data-testid="socialContext"]{',
+    '  zoom: var(--xui-fs-main, 1) !important; }',
+    'header[role="banner"] nav [dir="auto"]{ zoom: var(--xui-gs, 1) !important; }',
+    '[data-testid="sidebarColumn"] [dir="auto"]{ zoom: var(--xui-fs-sidebar, 1) !important; }',
+    '[role="dialog"] [data-testid="tweetText"],',
+    '[role="dialog"] [data-testid="User-Name"]{ zoom: var(--xui-fs-modal, 1) !important; }',
+
     /* ===== 媒体自适应 =====
-       v0.2.8：不再全局强制 height:auto / object-fit:contain（会把 1–2 张原生图改形），
-       只限宽与最大高度，避免竖长图在宽列下飙到 1800px。 ===== */
-    '[data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"]{ max-width: 100% !important; }',
-    '[data-testid="tweetPhoto"] img{ max-width: 100% !important; max-height: 75vh !important; }',
+       v0.2.9：删除 tweetPhoto img 的 max-height:75vh（固定比例容器内截断会露出大片空白块）；
+       下载按钮定位改由 CSS position:relative 承担，JS 不再读写计算样式/写内联 position。 ===== */
+    '[data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"]{',
+    '  position: relative !important; max-width: 100% !important; }',
+    '[data-testid="tweetPhoto"] img{ max-width: 100% !important; }',
     '[data-testid="tweetPhoto"] video,',
     '[data-testid="videoPlayer"] video, [data-testid="videoComponent"] video{',
     '  max-width: 100% !important; max-height: 75vh !important;',
@@ -262,7 +259,7 @@
     '.xui-mg{ display:grid !important; gap:2px !important; width:100% !important; border-radius:16px !important;',
     '  overflow:hidden !important; background:transparent !important; grid-template-areas:none !important; grid-auto-flow:row !important; }',
     '.xui-mg > *{ position:relative !important; min-width:0 !important; min-height:0 !important; margin:0 !important;',
-    '  height:100% !important; grid-area:auto !important; }',
+    '  height:100% !important; align-self:stretch !important; grid-area:auto !important; }',
     '.xui-mg > .xui-mg-other{ display:none !important; }',
     '.xui-mg [data-testid="tweetPhoto"]{ width:100% !important; height:100% !important; margin:0 !important; }',
     '.xui-mg [data-testid="tweetPhoto"] img, .xui-mg [data-testid="tweetPhoto"] video{ width:100% !important; height:100% !important;',
@@ -296,10 +293,6 @@
     '.xui-mg .xui-mg-more{ position:absolute !important; inset:0 !important; display:flex !important; align-items:center;',
     '  justify-content:center !important; border:none !important; background:rgba(0,0,0,.55) !important; color:#fff !important;',
     '  font-size:26px !important; font-weight:700 !important; cursor:pointer !important; z-index:3 !important; }',
-
-    /* ===== 分区块单独倍率（相对全局的局部 zoom，默认不启用） ===== */
-    'html.xui-ov-main [data-testid="primaryColumn"]{ zoom: var(--xui-reg-main, 1) !important; }',
-    'html.xui-ov-sidebar [data-testid="sidebarColumn"]{ zoom: var(--xui-reg-sidebar, 1) !important; }',
 
     /* ===== 去噪：组2 页面杂物 ===== */
     'html.xui-hide-trends [data-testid="sidebarColumn"]{ display: none !important; }',
@@ -402,16 +395,42 @@
     return /^\/notifications/.test(location.pathname || '');
   }
 
+  var wideMarked = (typeof WeakSet === 'function') ? new WeakSet() : null;
+  var lastVars = {};
+  var lastClass = {};
+
+  function setVarCached(st, name, value) {
+    if (!st) return false;
+    var v = String(value);
+    if (lastVars[name] === v) return false;
+    lastVars[name] = v;
+    st.setProperty(name, v);
+    return true;
+  }
+
+  function toggleClassCached(root, name, on) {
+    if (!root) return false;
+    on = !!on;
+    if (lastClass[name] === on) return false;
+    lastClass[name] = on;
+    root.classList.toggle(name, on);
+    return true;
+  }
+
   // 给主列（可能多个：路由过渡时详情与时间线并存）的祖先链打 .xui-wide-host，
   // 解除父级/外层包裹的 max-width 与固定 width 钳制，让主列宽度真正生效。
   // 只放开 primaryColumn 到 main 之间的层级（不含 main）；main 自身保留 max-width:100%
   // 作为横向上限。向上最多 8 层。
-  // 注意：这里只“加”不“删”（与 v0.2.3 一致）。绝不按计算样式 break、也不清理所谓残留——
-  // 那些做法会在 X 复杂/重建中的 DOM 里丢掉当前需要的祖先类，导致列宽被 clamp、滑块失效。
+  // v0.2.9：用 WeakSet 记录已标记过的 primaryColumn，同一个节点绝不重复遍历；
+  // 只加类、不写内联 style、不调用 getComputedStyle（滚动期间零布局读取）。
   function markWideAncestors() {
     try {
       var pcs = document.querySelectorAll('[data-testid="primaryColumn"]');
       Array.prototype.forEach.call(pcs, function (pc) {
+        if (wideMarked) {
+          if (wideMarked.has(pc)) return;
+          wideMarked.add(pc);
+        }
         var node = pc.parentElement, depth = 0;
         while (node && node !== document.body && node !== document.documentElement && depth < 8) {
           if (node.matches && node.matches('main[role="main"]')) break;
@@ -423,12 +442,11 @@
   }
 
   // 可用宽度：只保留左侧导航，不再扣右侧栏（右侧栏可以被推挤/收缩）。
-  // 旧算法把 nav+sidebar+56 全扣掉，真机上 600–1400 很容易全被夹到同一个
-  // 上限，滑块看起来完全没反应——这正是 v0.2.5 在真机失效的原因之一。
-  // v0.2.7：真实 X 的 header[role="banner"] 用 flex-grow:1 居中内容，大屏上它自身宽度
-  // 包含大量居中留白，直接拿 header 宽度当导航宽会误扣。改为优先量 nav（或 header > div > div）
-  // 的实际视觉宽，并对 navW 封顶（不超过 300 * 字号倍率）。
-  function availableColWidth(want) {
+  // v0.2.9：导航宽度由 measureNavWidth() 测量并缓存，仅在初始化、窗口 resize（150ms 去抖）
+  // 与路由变化时更新；availableColWidth() 滚动期间只读缓存，绝不触发 getBoundingClientRect()。
+  var navWidthCache = 0;
+  var navWidthMeasured = false;
+  function measureNavWidth() {
     try {
       var gs = settings.fontScale / 100;
       var navW = 0;
@@ -440,6 +458,20 @@
         var cap = Math.round(300 * gs);
         if (navW > cap) navW = cap;
       }
+      navWidthCache = navW || 0;
+      navWidthMeasured = true;
+      return navWidthCache;
+    } catch (e) {
+      navWidthCache = 0;
+      navWidthMeasured = true;
+      return 0;
+    }
+  }
+
+  function availableColWidth(want) {
+    try {
+      if (!navWidthMeasured) measureNavWidth();
+      var navW = navWidthCache;
       var vw = window.innerWidth || document.documentElement.clientWidth || 0;
       var avail = vw - (navW || 0) - 24;
       // header 若整行铺满（navW≈视口宽），退回只留 32px 边距的上限。
@@ -449,12 +481,9 @@
     } catch (e) { return want; }
   }
 
-  // 当前应写入主列的 CSS px（已按全局 zoom / 主列局部 zoom 反算）。
+  // 当前应写入主列的视觉 px（v0.2.9 不再除以字号倍率，视觉 px 即 CSS px）。
   function currentColPx() {
-    var gs = settings.fontScale / 100;
-    var mainOv = routeIsNotifications() ? settings.overrides.notifications : settings.overrides.timeline;
-    var mainLocal = mainOv == null ? 1 : (mainOv / 100) / gs;
-    return computeColWidth(availableColWidth(settings.colWidth), gs, mainLocal);
+    return computeColWidth(availableColWidth(settings.colWidth));
   }
 
   // 判断祖先是不是包含 sidebarColumn 的横向 flex 行容器（主列 + 侧栏的并排层）。
@@ -468,51 +497,18 @@
     } catch (e) { return false; }
   }
 
-  // 祖先是否存在固定宽度约束：真实 X 的包裹层常用固定 width:990px 而非 max-width，
-  // 固定宽比主列目标小、或是包着 sidebarColumn 的横向 flex 行时，需要解除为 width:auto。
-  function fixedWidthAncestor(node, wantPx) {
-    try {
-      var cs = window.getComputedStyle(node);
-      var w = lengthPx(cs && cs.width ? cs.width : '', node);
-      if (isFinite(w) && w > 0 && isFinite(wantPx) && w < wantPx - 1) return true;
-      if (node.style && /px$/i.test(node.style.width || '')) {
-        var iw = parseFloat(node.style.width);
-        if (isFinite(iw) && iw > 0 && (!isFinite(wantPx) || iw < wantPx - 1)) return true;
-      }
-      return isFlexRowWithSidebar(node);
-    } catch (e) { return false; }
-  }
-
-  // 双保险：CSS !important 之外，再在 primaryColumn 上写内联 !important，
-  // 并给祖先链写内联 max-width:none / width:auto（解除固定像素宽钳制）。
-  // v0.2.7：遍历所有 primaryColumn（多主列并存时全部生效），并禁止主列被 flex 压缩。
+  // v0.2.9：列宽完全交给纯 CSS !important（--xui-col），不再写主列/祖先内联 style，
+  // 也不再建立 MutationObserver 写回循环（与 React 打架、制造高频回流/自激循环）。
+  // 保留导出符号供设置与测试调用：只同步 --xui-col 并标记主列祖先。
   function applyColumnWidth(px) {
     try {
-      var pcs = document.querySelectorAll('[data-testid="primaryColumn"]');
-      if (!pcs || !pcs.length) return null;
+      var root = document.documentElement;
+      if (!root) return null;
       if (!isFinite(px)) px = currentColPx();
       if (!isFinite(px) || px <= 0) return null;
-      var value = Math.round(px * 100) / 100 + 'px';
-      Array.prototype.forEach.call(pcs, function (pc) {
-        if (pc.style.width !== value) pc.style.setProperty('width', value, 'important');
-        if (pc.style.maxWidth !== value) pc.style.setProperty('max-width', value, 'important');
-        if (pc.style.minWidth !== '0px') pc.style.setProperty('min-width', '0px', 'important');
-        if (pc.style.flex !== '0 0 auto') pc.style.setProperty('flex', '0 0 auto', 'important');
-        var node = pc.parentElement, depth = 0;
-        while (node && node !== document.body && node !== document.documentElement && depth < 8) {
-          if (node.matches && node.matches('main[role="main"]')) break;
-          if (node.classList) node.classList.add('xui-wide-host');
-          if (node.style) {
-            if (node.style.maxWidth !== 'none') node.style.setProperty('max-width', 'none', 'important');
-            if (node.style.minWidth !== '0px') node.style.setProperty('min-width', '0', 'important');
-            if (fixedWidthAncestor(node, px) && node.style.width !== 'auto') {
-              node.style.setProperty('width', 'auto', 'important');
-            }
-          }
-          node = node.parentElement; depth++;
-        }
-      });
-      return value;
+      setVarCached(root.style, '--xui-col', String(px));
+      markWideAncestors();
+      return Math.round(px * 100) / 100 + 'px';
     } catch (e) { return null; }
   }
 
@@ -543,15 +539,19 @@
         var cls = (node.className && typeof node.className === 'string')
           ? '.' + node.className.trim().split(/\s+/).filter(Boolean).slice(0, 2).join('.') : '';
         var label = node.tagName.toLowerCase() + cls;
-        if (isFinite(mw) && mw > 0 && (!isFinite(actual) || mw <= actual + 1)) {
+        // main[role="main"] 自身只保留 max-width:100% 视口上限，不作为固定限制来源。
+        var isMain = !!(node.matches && node.matches('main[role="main"]'));
+        if (!isMain && isFinite(mw) && mw > 0 && (!isFinite(actual) || mw <= actual + 1)) {
           if (!best || mw < best.limitPx) {
             best = { label: label, prop: 'max-width', limitPx: mw, raw: cs.maxWidth,
                      width: isFinite(w) ? w : null };
           }
         }
-        // 固定 width 限制：main[role="main"] 自身只保留 max-width:100% 上限，不按 width 判为限制。
-        var isMain = !!(node.matches && node.matches('main[role="main"]'));
-        if (!isMain && isFinite(w) && w > 0) {
+        // 固定 width 限制：main[role="main"] 自身只保留 max-width:100% 上限，不按 width 判为限制；
+        // v0.2.9：.xui-wide-host 的 width 已被 CSS 改成 auto，其 computed width 只是渲染结果，
+        // 不是固定宽度限制来源，跳过以免掩盖真正的限制祖先。
+        var isWideHost = !!(node.classList && node.classList.contains('xui-wide-host'));
+        if (!isMain && !isWideHost && isFinite(w) && w > 0) {
           var clampsActual = isFinite(actual) && actual > 0 && w <= actual + 1;
           var flexClamp = isFlexRowWithSidebar(node) && isFinite(want) && want > 0 && w < want - 1;
           if (clampsActual || flexClamp) {
@@ -626,55 +626,8 @@
     } catch (e) { /* ignore */ }
   }
 
-  // 监听主列及其祖先的 style/class：React 重写后把宽度再压一遍。
-  var colObserver = null;
-  var colSyncTimer = 0;
-  var colWatching = '';
-
-  function scheduleColSync() {
-    try {
-      if (colSyncTimer) return;
-      colSyncTimer = setTimeout(function () {
-        colSyncTimer = 0;
-        var want = currentColPx();
-        // 同步 CSS 变量：窗口 resize 后 --xui-col 曾与内联宽度不同步
-        var root = document.documentElement;
-        if (root) root.style.setProperty('--xui-col', String(want));
-        // React 可能只重写了祖先的 style/class 而没动 pc.style：直接幂等重压（多主列全部覆盖）
-        applyColumnWidth(want);
-        updateColDiag();
-      }, 60);
-    } catch (e) { /* ignore */ }
-  }
-
-  function setupColObserver() {
-    try {
-      if (typeof MutationObserver === 'undefined') return;
-      var pcs = document.querySelectorAll('[data-testid="primaryColumn"]');
-      if (!pcs || !pcs.length) return;
-      var chain = [], seen = [];
-      // 多个主列并存时合并各自主列的祖先链，全部监听
-      Array.prototype.forEach.call(pcs, function (pc) {
-        var node = pc, depth = 0;
-        while (node && node !== document.documentElement && depth < 10) {
-          if (seen.indexOf(node) < 0) { seen.push(node); chain.push(node); }
-          if (node.matches && node.matches('main[role="main"]')) break;
-          node = node.parentElement; depth++;
-        }
-      });
-      if (!chain.length) return;
-      var key = chain.map(function (n) {
-        return n.tagName + '#' + (n.id || '') + '.' + (typeof n.className === 'string' ? n.className : '');
-      }).join('|');
-      if (colObserver && key === colWatching) return;
-      colWatching = key;
-      if (!colObserver) colObserver = new MutationObserver(scheduleColSync);
-      else colObserver.disconnect();
-      chain.forEach(function (n) {
-        try { colObserver.observe(n, { attributes: true, attributeFilter: ['style', 'class'] }); } catch (e) { /* ignore */ }
-      });
-    } catch (e) { /* ignore */ }
-  }
+  // v0.2.9：删除 colObserver / scheduleColSync / 祖先内联写回循环。
+  // 列宽由纯 CSS !important 驱动，React 重写普通 inline style 也压不过 !important。
 
   function apply() {
     if (settings.paused) return; // 暂停时保留现有页面，不重写任何注入效果
@@ -684,33 +637,30 @@
     var st = root.style;
     var gs = settings.fontScale / 100;
 
-    st.setProperty('--xui-gs', String(gs));
-    st.setProperty('--xui-lh', String(settings.lineHeight));
-
+    // 安全内容叶级缩放倍率：
+    // - --xui-gs 全局倍率（左侧导航、UI 等）
+    // - --xui-fs-main 主列文本倍率（通知页看 notifications 覆盖，否则 timeline；未覆盖跟随全局）
+    // - --xui-fs-sidebar 右侧栏文本倍率
+    // - --xui-fs-modal 弹窗文本倍率（未开启覆盖时为 1，开启时按覆盖值）
     var mainOv = routeIsNotifications() ? settings.overrides.notifications : settings.overrides.timeline;
-    var mainLocal = mainOv == null ? 1 : (mainOv / 100) / gs;
-    if (Math.abs(mainLocal - 1) > 1e-6) {
-      root.classList.add('xui-ov-main');
-      st.setProperty('--xui-reg-main', String(mainLocal));
-    } else {
-      root.classList.remove('xui-ov-main');
-    }
+    var fsMain = mainOv == null ? gs : (mainOv / 100);
+    var fsSidebar = settings.overrides.sidebar == null ? gs : (settings.overrides.sidebar / 100);
+    var fsModal = settings.overrides.modal == null ? 1 : (settings.overrides.modal / 100);
 
-    if (settings.overrides.sidebar != null) {
-      root.classList.add('xui-ov-sidebar');
-      st.setProperty('--xui-reg-sidebar', String((settings.overrides.sidebar / 100) / gs));
-    } else { root.classList.remove('xui-ov-sidebar'); }
+    setVarCached(st, '--xui-gs', gs);
+    setVarCached(st, '--xui-fs-main', fsMain);
+    setVarCached(st, '--xui-fs-sidebar', fsSidebar);
+    setVarCached(st, '--xui-fs-modal', fsModal);
+    setVarCached(st, '--xui-lh', settings.lineHeight);
+    // 设置浮层的字号跟随全局倍率（面板在 Shadow DOM 内）
+    setVarCached(st, '--xui-ui-gs', Math.max(0.85, Math.min(1.5, gs)));
 
-    // 弹窗/灯箱倍率：未启用覆盖时为 1（即只做反向缩放回 1:1），启用时为设置值 / 100。
-    // #layers 内的 dialog 只吃这个值；#react-root 内其余 dialog 再乘 --xui-inv。
-    st.setProperty('--xui-dlg-zoom', String(settings.overrides.modal != null ? settings.overrides.modal / 100 : 1));
-
-    // 设置浮层的字号跟随全局倍率（面板在 Shadow DOM 内，不受 #react-root zoom 影响）
-    st.setProperty('--xui-ui-gs', String(Math.max(0.85, Math.min(1.5, gs))));
-    // 弹窗/灯箱反向缩放系数（CSS calc 不支持除以变量，这里先算好）
-    st.setProperty('--xui-inv', String(1 / (gs || 1)));
     var colPx = currentColPx();
-    st.setProperty('--xui-col', String(colPx));
+    setVarCached(st, '--xui-col', String(colPx));
+
+    // 清理旧版分区块 zoom 状态类（v0.2.9 已不再使用）
+    toggleClassCached(root, 'xui-ov-main', false);
+    toggleClassCached(root, 'xui-ov-sidebar', false);
 
     var cls = {
       'xui-bold': settings.bold,
@@ -726,11 +676,10 @@
       'xui-restore-titles': settings.restoreExternalTitles,
       'xui-inline-video': settings.inlineVideo
     };
-    for (var k in cls) { if (Object.prototype.hasOwnProperty.call(cls, k)) root.classList.toggle(k, !!cls[k]); }
+    for (var k in cls) { if (Object.prototype.hasOwnProperty.call(cls, k)) toggleClassCached(root, k, !!cls[k]); }
 
     try { markWideAncestors(); } catch (e) { /* ignore */ }
     try { applyColumnWidth(colPx); } catch (e) { /* ignore */ }
-    try { setupColObserver(); } catch (e) { /* ignore */ }
     try { updateColDiag(); } catch (e) { /* ignore */ }
   }
 
@@ -797,25 +746,20 @@
     ensureStyle();
     var st = root.style;
     var gs = settings.fontScale / 100;
-    st.setProperty('--xui-gs', String(gs));
-    st.setProperty('--xui-lh', String(settings.lineHeight));
-    var uiGs = Math.max(0.85, Math.min(1.5, gs));
-    st.setProperty('--xui-ui-gs', String(uiGs));
-    st.setProperty('--xui-inv', String(1 / (gs || 1)));
-    st.setProperty('--xui-dlg-zoom', String(settings.overrides.modal != null ? settings.overrides.modal / 100 : 1));
-    // 分区块倍率也要在拖动时即时生效（否则拖主列/侧栏滑块看不到变化）
     var mainOv = routeIsNotifications() ? settings.overrides.notifications : settings.overrides.timeline;
-    var mainLocal = mainOv == null ? 1 : (mainOv / 100) / gs;
-    if (Math.abs(mainLocal - 1) > 1e-6) {
-      root.classList.add('xui-ov-main');
-      st.setProperty('--xui-reg-main', String(mainLocal));
-    } else { root.classList.remove('xui-ov-main'); }
-    if (settings.overrides.sidebar != null) {
-      root.classList.add('xui-ov-sidebar');
-      st.setProperty('--xui-reg-sidebar', String((settings.overrides.sidebar / 100) / gs));
-    } else { root.classList.remove('xui-ov-sidebar'); }
+    var fsMain = mainOv == null ? gs : (mainOv / 100);
+    var fsSidebar = settings.overrides.sidebar == null ? gs : (settings.overrides.sidebar / 100);
+    var fsModal = settings.overrides.modal == null ? 1 : (settings.overrides.modal / 100);
+    var uiGs = Math.max(0.85, Math.min(1.5, gs));
+
+    setVarCached(st, '--xui-gs', gs);
+    setVarCached(st, '--xui-fs-main', fsMain);
+    setVarCached(st, '--xui-fs-sidebar', fsSidebar);
+    setVarCached(st, '--xui-fs-modal', fsModal);
+    setVarCached(st, '--xui-lh', settings.lineHeight);
+    setVarCached(st, '--xui-ui-gs', uiGs);
     var colPx = currentColPx();
-    st.setProperty('--xui-col', String(colPx));
+    setVarCached(st, '--xui-col', String(colPx));
     try { applyColumnWidth(colPx); } catch (e) { /* ignore */ }
     try { if (wrap) wrap.style.setProperty('--xui-ui-gs', String(uiGs)); } catch (e) { /* ignore */ }
   }
@@ -875,10 +819,9 @@
         pc.style.removeProperty('flex');
       });
     } catch (e) { /* ignore */ }
-    try { removeDownloadButtons(); } catch (e) { /* ignore */ }
-    try { clearMediaGrid(); } catch (e) { /* ignore */ }
-    try { if (colObserver) { colObserver.disconnect(); colWatching = ''; } } catch (e) { /* ignore */ }
-    try { if (hlsBox) { hlsBox.remove(); hlsBox = null; } } catch (e) { /* ignore */ }
+    try { resetInjected(); } catch (e) { /* ignore */ }
+    try { lastVars = {}; lastClass = {}; } catch (e) { /* ignore */ }
+    try { wideMarked = (typeof WeakSet === 'function') ? new WeakSet() : null; } catch (e) { /* ignore */ }
     try { if (styleEl) styleEl.textContent = ''; lastCss = null; } catch (e) { /* ignore */ }
   }
 
@@ -2455,9 +2398,9 @@
   }
 
   // 操作栏按钮（复制链接 / 推文截图 / 全部下载）同步；不依赖 downloadButtons 开关
-  function syncActionButtons() {
-    var arts = document.querySelectorAll('article[data-testid="tweet"]');
-    Array.prototype.forEach.call(arts, function (art) {
+  function syncActionButtonForArticle(art) {
+    try {
+      if (!art || !art.isConnected) return;
       var group = actionGroup(art);
       if (!group) return;
       if (settings.copyButtons) addCopyButton(art, group);
@@ -2475,22 +2418,42 @@
       var btn = makeDlButton(function () { downloadAll(art); }, DL_ICON + '<span>全部下载</span>',
         '下载本条推文全部媒体', 'xui-dl-all');
       group.appendChild(btn);
-    });
+    } catch (e) { /* ignore */ }
   }
 
-  function addDownloadButtons() {
+  function syncActionButtons() {
     try {
-      var media = document.querySelectorAll(MEDIA_SEL);
-      Array.prototype.forEach.call(media, function (box) {
-        // 引用推文与外链卡片内的媒体不注入
-        try { if (box.closest('[data-testid="card.wrapper"], div[role="link"]')) return; } catch (e) { /* ignore */ }
-        var art = box.closest && box.closest('article');
-        if (!art || !box.isConnected) return;
-        if (box.querySelector(':scope > .xui-dl-btn')) return;
-        try { if (getComputedStyle(box).position === 'static') box.style.position = 'relative'; } catch (e) { box.style.position = 'relative'; }
-        var btn = makeDlButton(function (ev, b) { downloadOne(box, art, b); }, DL_ICON, '下载此媒体', 'xui-dl-btn');
-        box.appendChild(btn);
-      });
+      var arts = document.querySelectorAll('article[data-testid="tweet"]');
+      Array.prototype.forEach.call(arts, syncActionButtonForArticle);
+    } catch (e) { /* ignore */ }
+  }
+
+  // 单媒体下载按钮：定位完全交给纯 CSS `position:relative !important`，这里零 getComputedStyle、
+  // 绝不写 box.style.position 内联样式（避免滚动期间强制重排与 React 重写冲突）。
+  function addDownloadButtonToBox(box) {
+    try {
+      if (!box || !box.isConnected) return;
+      // 引用推文与外链卡片内的媒体不注入
+      try { if (box.closest('[data-testid="card.wrapper"], div[role="link"]')) return; } catch (e) { /* ignore */ }
+      var art = box.closest && box.closest('article');
+      if (!art || !box.isConnected) return;
+      if (box.querySelector(':scope > .xui-dl-btn')) return;
+      var btn = makeDlButton(function (ev, b) { downloadOne(box, art, b); }, DL_ICON, '下载此媒体', 'xui-dl-btn');
+      box.appendChild(btn);
+    } catch (e) { /* ignore */ }
+  }
+
+  function addDownloadButtons(root) {
+    try {
+      var media;
+      if (root && root.querySelectorAll) {
+        media = [];
+        if (root.matches && root.matches(MEDIA_SEL)) media.push(root);
+        Array.prototype.forEach.call(root.querySelectorAll(MEDIA_SEL), function (b) { media.push(b); });
+      } else {
+        media = document.querySelectorAll(MEDIA_SEL);
+      }
+      Array.prototype.forEach.call(media, addDownloadButtonToBox);
     } catch (e) { /* ignore */ }
     try { syncActionButtons(); } catch (e) { /* ignore */ }
   }
@@ -2544,6 +2507,7 @@
       container.removeAttribute('data-rows');
       container.removeAttribute('data-scheme');
       container.removeAttribute('data-expanded');
+      container.removeAttribute('data-xui-mg-sig');
       Array.prototype.forEach.call(container.querySelectorAll('.xui-mg-extra, .xui-mg-other'), function (c) {
         c.classList.remove('xui-mg-extra');
         c.classList.remove('xui-mg-other');
@@ -2563,84 +2527,96 @@
     } catch (e) { /* ignore */ }
   }
 
+  // 单个推文的九宫格重排（v0.2.9：容器打 data-xui-mg-sig = "n:scheme"，
+  // 签名未变直接跳过，不重复写属性/类，避免每次扫描都触发样式重算与自激循环）。
+  function applyMediaGridForArticle(art, scheme) {
+    try {
+      if (!art || !art.isConnected) return;
+      var group = mediaGroupFor(art);
+      if (!group) return;
+      var container = group.container;
+      var boxes = group.boxes;
+      // 早退路径一律先清掉旧宫格标记，避免上一轮残留
+      if (!container || container === art || container.tagName === 'ARTICLE') { clearGridOn(container); return; }
+      if (!container.isConnected || !container.childElementCount) { clearGridOn(container); return; }
+      if (container.querySelector('[data-testid="videoPlayer"]')) { clearGridOn(container); return; }
+      var cells = gridCells(container, boxes).filter(Boolean);
+      var uniqCells = [];
+      cells.forEach(function (c) { if (uniqCells.indexOf(c) < 0) uniqCells.push(c); });
+      // 结构不符合「每张图各占一个格子」时降级，保持 X 原生布局
+      if (uniqCells.length !== boxes.length) { clearGridOn(container); return; }
+      cells = uniqCells;
+      if (!cells.length) { clearGridOn(container); return; }
+
+      var n = boxes.length;
+      // 少量图不重排：1 张、2 张一律保持 X 原生布局（2 张套宫格会因 contain/黑底
+      // 出现四周大片黑边）。3 张及以上才进入宫格。
+      if (n < 3) { clearGridOn(container); return; }
+
+      var sig = n + ':' + scheme;
+      if (container.classList.contains('xui-mg') && container.getAttribute('data-xui-mg-sig') === sig) return;
+
+      if (container.getAttribute('data-n') !== String(n)) {
+        container.removeAttribute('data-expanded');
+        Array.prototype.forEach.call(container.querySelectorAll('.xui-mg-more'), function (b) { b.remove(); });
+      }
+      container.classList.add('xui-mg');
+      container.setAttribute('data-n', String(n));
+      container.setAttribute('data-cols', n >= 5 ? '3' : '2');
+      if (n === 3 || n === 4) container.setAttribute('data-rows', '2');
+      else container.removeAttribute('data-rows');
+      container.setAttribute('data-scheme', scheme);
+      container.setAttribute('data-xui-mg-sig', sig);
+
+      // 容器里除图片以外的直接子元素（分隔线、多余角标等）不参与网格；
+      // 但有文本 / 可交互 / 有语义标签的直接子元素（ALT 角标、敏感内容提示等）要保留，不能误藏
+      Array.prototype.forEach.call(container.children, function (ch) {
+        var hasPhoto = !!ch.querySelector && (ch.matches('[data-testid="tweetPhoto"]') || !!ch.querySelector('[data-testid="tweetPhoto"]'));
+        if (hasPhoto) { ch.classList.remove('xui-mg-other'); return; }
+        var protect = false;
+        try {
+          if ((ch.textContent || '').trim()) protect = true;
+          else if (ch.matches && ch.matches('[aria-label], [title], [role], button, a')) protect = true;
+          else if (ch.querySelector && ch.querySelector('[aria-label], [title], [role], button, a')) protect = true;
+        } catch (e) { /* ignore */ }
+        if (protect) ch.classList.remove('xui-mg-other');
+        else ch.classList.add('xui-mg-other');
+      });
+
+      var ninth = cells[8];
+      cells.forEach(function (cell, i) {
+        if (n > 9 && i >= 9) cell.classList.add('xui-mg-extra');
+        else cell.classList.remove('xui-mg-extra');
+      });
+      if (n > 9) {
+        if (container.getAttribute('data-expanded') === '1') {
+          Array.prototype.forEach.call(container.querySelectorAll('.xui-mg-more'), function (b) { b.remove(); });
+        } else if (ninth && !ninth.querySelector('.xui-mg-more')) {
+          var more = document.createElement('button');
+          more.type = 'button';
+          more.className = 'xui-mg-more';
+          more.textContent = '+' + (n - 9);
+          more.title = '展开全部 ' + n + ' 张';
+          more.addEventListener('click', function (ev) {
+            ev.preventDefault(); ev.stopPropagation();
+            container.setAttribute('data-expanded', '1');
+            more.remove();
+          }, true);
+          ninth.appendChild(more);
+        }
+      } else {
+        Array.prototype.forEach.call(container.querySelectorAll('.xui-mg-more'), function (b) { b.remove(); });
+        container.removeAttribute('data-expanded');
+      }
+    } catch (e) { /* ignore */ }
+  }
+
   function applyMediaGrid() {
     try {
       if (!settings.mediaGrid) { clearMediaGrid(); return; }
       var scheme = settings.mediaScheme || 'grid';
       var arts = document.querySelectorAll('article[data-testid="tweet"]');
-      Array.prototype.forEach.call(arts, function (art) {
-        var group = mediaGroupFor(art);
-        if (!group) return;
-        var container = group.container;
-        var boxes = group.boxes;
-        // 早退路径一律先清掉旧宫格标记，避免上一轮残留
-        if (!container || container === art || container.tagName === 'ARTICLE') { clearGridOn(container); return; }
-        if (!container.isConnected || !container.childElementCount) { clearGridOn(container); return; }
-        if (container.querySelector('[data-testid="videoPlayer"]')) { clearGridOn(container); return; }
-        var cells = gridCells(container, boxes).filter(Boolean);
-        var uniqCells = [];
-        cells.forEach(function (c) { if (uniqCells.indexOf(c) < 0) uniqCells.push(c); });
-        // 结构不符合「每张图各占一个格子」时降级，保持 X 原生布局
-        if (uniqCells.length !== boxes.length) { clearGridOn(container); return; }
-        cells = uniqCells;
-        if (!cells.length) { clearGridOn(container); return; }
-
-        var n = boxes.length;
-        // 少量图不重排：1 张、2 张一律保持 X 原生布局（2 张套宫格会因 contain/黑底
-        // 出现四周大片黑边）。3 张及以上才进入宫格。
-        if (n < 3) { clearGridOn(container); return; }
-        if (container.getAttribute('data-n') !== String(n)) {
-          container.removeAttribute('data-expanded');
-          Array.prototype.forEach.call(container.querySelectorAll('.xui-mg-more'), function (b) { b.remove(); });
-        }
-        container.classList.add('xui-mg');
-        container.setAttribute('data-n', String(n));
-        container.setAttribute('data-cols', n >= 5 ? '3' : '2');
-        if (n === 3 || n === 4) container.setAttribute('data-rows', '2');
-        else container.removeAttribute('data-rows');
-        container.setAttribute('data-scheme', scheme);
-
-        // 容器里除图片以外的直接子元素（分隔线、多余角标等）不参与网格；
-        // 但有文本 / 可交互 / 有语义标签的直接子元素（ALT 角标、敏感内容提示等）要保留，不能误藏
-        Array.prototype.forEach.call(container.children, function (ch) {
-          var hasPhoto = !!ch.querySelector && (ch.matches('[data-testid="tweetPhoto"]') || !!ch.querySelector('[data-testid="tweetPhoto"]'));
-          if (hasPhoto) { ch.classList.remove('xui-mg-other'); return; }
-          var protect = false;
-          try {
-            if ((ch.textContent || '').trim()) protect = true;
-            else if (ch.matches && ch.matches('[aria-label], [title], [role], button, a')) protect = true;
-            else if (ch.querySelector && ch.querySelector('[aria-label], [title], [role], button, a')) protect = true;
-          } catch (e) { /* ignore */ }
-          if (protect) ch.classList.remove('xui-mg-other');
-          else ch.classList.add('xui-mg-other');
-        });
-
-        var ninth = cells[8];
-        cells.forEach(function (cell, i) {
-          if (n > 9 && i >= 9) cell.classList.add('xui-mg-extra');
-          else cell.classList.remove('xui-mg-extra');
-        });
-        if (n > 9) {
-          if (container.getAttribute('data-expanded') === '1') {
-            Array.prototype.forEach.call(container.querySelectorAll('.xui-mg-more'), function (b) { b.remove(); });
-          } else if (ninth && !ninth.querySelector('.xui-mg-more')) {
-            var more = document.createElement('button');
-            more.type = 'button';
-            more.className = 'xui-mg-more';
-            more.textContent = '+' + (n - 9);
-            more.title = '展开全部 ' + n + ' 张';
-            more.addEventListener('click', function (ev) {
-              ev.preventDefault(); ev.stopPropagation();
-              container.setAttribute('data-expanded', '1');
-              more.remove();
-            }, true);
-            ninth.appendChild(more);
-          }
-        } else {
-          Array.prototype.forEach.call(container.querySelectorAll('.xui-mg-more'), function (b) { b.remove(); });
-          container.removeAttribute('data-expanded');
-        }
-      });
+      Array.prototype.forEach.call(arts, function (art) { applyMediaGridForArticle(art, scheme); });
     } catch (e) { /* ignore */ }
   }
 
@@ -2704,7 +2680,6 @@
   // 统一动态扫描（打标推广 + 注入/移除下载按钮 + 实验项）
   function scanDynamic() {
     if (settings.paused) return; // 暂停时不再注入任何东西
-    if (isSettling()) return; // 路由切换后先让 React 渲染稳定，避免注入物与重渲染打架
     try {
       if (settings.hidePromoted || settings.hideAdVideoPosts || settings.blockAdVideoLinks) {
         var arts = document.querySelectorAll('article[data-testid="tweet"]');
@@ -3220,7 +3195,18 @@
     return 'light';
   }
 
-  function refreshTheme() { if (wrap) wrap.setAttribute('data-theme', detectTheme()); }
+  // v0.2.9：主题缓存去重（仅在初始化、路由切换、matchMedia 变化、面板打开时运行；
+  // data-theme 值相同时不重复 setAttribute，避免无谓的样式重算）。
+  var lastTheme = null;
+  function refreshTheme() {
+    try {
+      if (!wrap) return;
+      var t = detectTheme();
+      if (lastTheme === t && wrap.getAttribute('data-theme') === t) return;
+      lastTheme = t;
+      if (wrap.getAttribute('data-theme') !== t) wrap.setAttribute('data-theme', t);
+    } catch (e) { /* ignore */ }
+  }
 
   function toast(msg) {
     try {
@@ -3375,6 +3361,7 @@
       wrap = buildUi();
       shadow.appendChild(wrap);
       document.body.appendChild(hostEl);
+      lastTheme = null;
       mountUi();
     } else if (!el.panel) {
       // 已存在宿主但面板未挂载（例如热重载/其它副本先前注入的 #xui-host）：补挂 UI
@@ -3899,18 +3886,14 @@
   }
 
   // ---------------------------------------------------------------------------
-  // SPA 兼容 + DOM 监听
+  // SPA 兼容 + 增量 DOM 监听（v0.2.9：删除 250ms 全页重扫、定时器与路由期 DOM 清理）
   // ---------------------------------------------------------------------------
-  var debounceTimer = null;
   var scanning = false;
   var domObserver = null;
   var domObservedNode = null;
-
-  function scheduleTick() {
-    if (scanning) return; // 自触发守卫：扫描期间自己的 DOM 改动不再触发扫描
-    if (debounceTimer) return;
-    debounceTimer = setTimeout(function () { debounceTimer = null; tick(); }, 250);
-  }
+  var pendingAdded = [];
+  var pendingAddedRaf = 0;
+  var processingIncremental = false;
 
   function tick() {
     if (document.hidden) return; // 后台标签页不做任何工作
@@ -3920,13 +3903,98 @@
       ensureStyle();
       ensureHost();
       apply();
-      refreshTheme();
       scanDynamic();
       setupDomObserver();
     } finally { scanning = false; }
   }
 
-  // 高效 DOM 观察：只挂在 main[role="main"] 或 #react-root 上（childList + subtree），250ms 防抖
+  // 判断是否脚本自身注入的节点（MutationObserver 增量队列直接跳过，避免自激循环）。
+  function isOwnInjectedNode(node) {
+    try {
+      if (!node || node.nodeType !== 1) return false;
+      if (node.id === 'xui-host' || node.id === 'xui-style') return true;
+      if (node.matches && node.matches('.xui-dl-btn, .xui-copy-btn, .xui-shot-btn, .xui-dl-all, .xui-mg-more, .xui-mg-extra, .xui-mg-other')) return true;
+      if (node.closest && node.closest('#xui-host')) return true;
+    } catch (e) { /* ignore */ }
+    return false;
+  }
+
+  function scheduleIncrementalFlush() {
+    if (pendingAddedRaf) return;
+    var raf = (typeof window.requestAnimationFrame === 'function')
+      ? function (fn) { return window.requestAnimationFrame(fn); }
+      : function (fn) { return setTimeout(fn, 16); };
+    pendingAddedRaf = raf(flushAddedNodes);
+  }
+
+  // 增量处理新增节点：只合并批量处理新增的 article 与媒体节点，不再全页 querySelectorAll。
+  function flushAddedNodes() {
+    pendingAddedRaf = 0;
+    if (processingIncremental) return;
+    if (settings.paused) { pendingAdded = []; return; }
+    var nodes = pendingAdded;
+    pendingAdded = [];
+    if (!nodes.length) return;
+    processingIncremental = true;
+    try {
+      var arts = [], boxes = [], sawPrimary = false;
+      function addUnique(arr, item) { if (item && arr.indexOf(item) < 0) arr.push(item); }
+      nodes.forEach(function (n) {
+        try {
+          if (!n || n.nodeType !== 1 || !n.isConnected) return;
+          if (isOwnInjectedNode(n)) return;
+          if (!sawPrimary && ((n.matches && n.matches('[data-testid="primaryColumn"]')) ||
+              (n.querySelector && n.querySelector('[data-testid="primaryColumn"]')))) {
+            sawPrimary = true;
+          }
+          if (n.matches && n.matches('article[data-testid="tweet"]')) addUnique(arts, n);
+          if (n.matches && n.matches(MEDIA_SEL)) addUnique(boxes, n);
+          if (n.querySelectorAll) {
+            Array.prototype.forEach.call(n.querySelectorAll('article[data-testid="tweet"]'), function (a) { addUnique(arts, a); });
+            Array.prototype.forEach.call(n.querySelectorAll(MEDIA_SEL), function (b) { addUnique(boxes, b); });
+          }
+        } catch (e) { /* ignore */ }
+      });
+      if (sawPrimary) { try { markWideAncestors(); } catch (e) { /* ignore */ } }
+      boxes.forEach(function (b) {
+        try {
+          var a = b.closest && b.closest('article');
+          if (a) addUnique(arts, a);
+        } catch (e) { /* ignore */ }
+      });
+      if (!arts.length && !boxes.length) return;
+
+      // 推广打标（仅新增推文）
+      if (settings.hidePromoted || settings.hideAdVideoPosts || settings.blockAdVideoLinks) {
+        arts.forEach(function (art) {
+          try {
+            var promo = isPromoted(art);
+            if (promo) art.classList.add('xui-promoted'); else art.classList.remove('xui-promoted');
+            if (promo && hasVideo(art)) art.classList.add('xui-has-video'); else art.classList.remove('xui-has-video');
+          } catch (e) { /* ignore */ }
+        });
+      }
+      // 媒体下载按钮：只处理新增媒体 / 新增推文内的媒体
+      if (settings.downloadButtons) {
+        boxes.forEach(addDownloadButtonToBox);
+        arts.forEach(function (art) {
+          try {
+            Array.prototype.forEach.call(art.querySelectorAll(MEDIA_SEL), addDownloadButtonToBox);
+          } catch (e) { /* ignore */ }
+        });
+      }
+      // 操作栏按钮（复制 / 截图 / 全部下载）
+      arts.forEach(syncActionButtonForArticle);
+      // 多图九宫格（幂等签名缓存）
+      if (settings.mediaGrid) {
+        var scheme = settings.mediaScheme || 'grid';
+        arts.forEach(function (art) { applyMediaGridForArticle(art, scheme); });
+      }
+    } finally { processingIncremental = false; }
+  }
+
+  // 增量 DOM 观察：挂在 main[role="main"] 或 #react-root（childList + subtree），
+  // MutationObserver 回调只把新增节点入队，rAF 批量处理。
   function setupDomObserver() {
     try {
       if (typeof MutationObserver === 'undefined') return;
@@ -3934,7 +4002,23 @@
       if (!target) return;
       if (domObserver && domObservedNode === target) return;
       if (!domObserver) {
-        domObserver = new MutationObserver(function () { if (scanning) return; scheduleTick(); });
+        domObserver = new MutationObserver(function (mutations) {
+          if (scanning || processingIncremental || settings.paused) return;
+          var addedAny = false;
+          for (var i = 0; i < mutations.length; i++) {
+            var m = mutations[i];
+            if (!m.addedNodes || !m.addedNodes.length) continue;
+            for (var j = 0; j < m.addedNodes.length; j++) {
+              var nd = m.addedNodes[j];
+              if (!nd || nd.nodeType !== 1) continue;
+              if (isOwnInjectedNode(nd)) continue;
+              pendingAdded.push(nd);
+              addedAny = true;
+            }
+          }
+          if (pendingAdded.length > 200) pendingAdded = pendingAdded.slice(-200);
+          if (addedAny) scheduleIncrementalFlush();
+        });
       } else {
         domObserver.disconnect();
       }
@@ -3943,12 +4027,14 @@
     } catch (e) { /* ignore */ }
   }
 
-  // 记录上次 pathname：同一路径的 replaceState（X 频繁做）不再走完整 onRoute，避免闪断按钮/九宫格
+  // 记录上次 pathname：同一路径的 replaceState（X 频繁做）不再触发路由处理
   var lastPathname = '';
   function currentPathname() {
     try { return String((typeof location !== 'undefined' && location.pathname) || ''); } catch (e) { return ''; }
   }
 
+  // v0.2.9：history 包装异步化——pushState/replaceState 内用 queueMicrotask
+  // （回退 setTimeout 0）检查 pathname 变化后再派发，绝不在 X 自己的调用栈里同步碰 DOM。
   function patchHistory() {
     var target = null;
     try { target = (typeof unsafeWindow !== 'undefined' && unsafeWindow && unsafeWindow.history) || null; } catch (e) { target = null; }
@@ -3961,11 +4047,18 @@
       var patched = function () {
         var r = orig.apply(this, arguments);
         try {
-          var p = currentPathname();
-          var changed = p !== lastPathname;
-          lastPathname = p;
-          // 只有路径真变了才做完整路由处理（同路径 replaceState 不动注入物）
-          if (changed) window.dispatchEvent(new Event('xui:locationchange'));
+          var schedule = (typeof queueMicrotask === 'function')
+            ? function (cb) { queueMicrotask(cb); }
+            : function (cb) { setTimeout(cb, 0); };
+          schedule(function () {
+            try {
+              var p = currentPathname();
+              if (p !== lastPathname) {
+                lastPathname = p;
+                window.dispatchEvent(new Event('xui:locationchange'));
+              }
+            } catch (e) { /* ignore */ }
+          });
         } catch (e) { /* ignore */ }
         return r;
       };
@@ -3974,56 +4067,61 @@
     });
   }
 
-  // 路由「安静期」：路由变化后短暂停掉 DOM 注入，等 React 渲染完再幂等重应用。
-  // 注意：resetInjected 只清理会与 React 冲突的媒体注入（九宫格类、下载按钮），
-  // 绝不碰 .xui-wide-host 与 #react-root 的变量/样式——否则路由后列宽/字号会被清回默认。
-  var settleUntil = 0;
-  var routeTimers = [];
-  function isSettling() { return Date.now() < settleUntil; }
+  // 显式清理注入物（仅 teardownPaused 或离线测试调用；路由切换不再调用，避免返回时间流拆 DOM 白屏）。
   function resetInjected() {
     try { clearMediaGrid(); } catch (e) { /* ignore */ }
     try { removeDownloadButtons(); } catch (e) { /* ignore */ }
     // 顺带关掉上一页残留的 HLS 直链框
     try { if (hlsBox) { hlsBox.remove(); hlsBox = null; } } catch (e) { /* ignore */ }
   }
-  function nudgeResize() {
-    try { window.dispatchEvent(new Event('resize')); } catch (e) { /* ignore */ }
-    try { requestAnimationFrame(function () { try { window.dispatchEvent(new Event('resize')); } catch (e) { /* ignore */ } }); } catch (e) { /* ignore */ }
-  }
 
+  // v0.2.9：路由更新轻量异步——rAF（回退 setTimeout 0）执行一次，80ms 去重，
+  // 零合成 resize、不拆注入物、不重置 didDefaultFollowing、不排四次定时 apply 链。
+  var lastRouteAt = 0;
+  var routePending = 0;
   function onRoute() {
-    // 路由往返（列表→详情→返回）：先清掉上一页注入物，给 React 一段「安静期」渲染稳定，
-    // 之后再幂等重新应用，避免下载按钮 / 九宫格 / wide-host 类在 React 重挂载时打架导致时间线空白。
-    didDefaultFollowing = false;
-    settleUntil = Date.now() + 600;
-    // 快速连点路由：先清掉上一次路由排的定时器，避免旧回调提前把新一次路由的 settleUntil 清零
-    routeTimers.forEach(function (id) { clearTimeout(id); });
-    routeTimers = [];
-    try { resetInjected(); } catch (e) { /* ignore */ }
-    try { apply(); refreshTheme(); } catch (e) { /* ignore */ }
-    [120, 350, 700, 1200].forEach(function (ms) {
-      var id = setTimeout(function () {
-        if (ms >= 700) settleUntil = 0;
-        try { apply(); } catch (e) { /* ignore */ }
-        if (ms >= 700) {
-          try { refreshTheme(); scanDynamic(); nudgeResize(); } catch (e) { /* ignore */ }
-        }
-      }, ms);
-      routeTimers.push(id);
-    });
+    try {
+      var now = Date.now();
+      if (routePending) return;
+      if (now - lastRouteAt < 80) return;
+      lastRouteAt = now;
+      var raf = (typeof window.requestAnimationFrame === 'function')
+        ? function (fn) { return window.requestAnimationFrame(fn); }
+        : function (fn) { return setTimeout(fn, 0); };
+      routePending = raf(function () {
+        routePending = 0;
+        try {
+          if (hlsBox) { hlsBox.remove(); hlsBox = null; }
+          lastPathname = currentPathname();
+          measureNavWidth();
+          apply();
+          refreshTheme();
+          setupDomObserver();
+          if (el.panel && !el.panel.hidden) updateColDiag();
+        } catch (e) { /* ignore */ }
+      });
+    } catch (e) { /* ignore */ }
   }
 
   function start() {
+    measureNavWidth();
     ensureStyle();
     apply();
     try { installNetHooks(); } catch (e) { /* ignore */ }
 
     document.addEventListener('keydown', onKeyDown, true);
     document.addEventListener('click', onDocumentClickCapture, true);
+    var resizeTimer = 0;
     window.addEventListener('resize', function () {
       try { applyFloatingPosition(); positionPanel(); } catch (e) { /* ignore */ }
-      // 列宽按窗口可用宽度收敛：窗口变了要重算，否则内联宽度可能顶出视口。
-      try { scheduleColSync(); } catch (e) { /* ignore */ }
+      // 窗口 resize 150ms 去抖后重测导航宽度并收敛列宽（滚动期间不测量）
+      try {
+        if (resizeTimer) clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(function () {
+          resizeTimer = 0;
+          try { measureNavWidth(); apply(); } catch (e) { /* ignore */ }
+        }, 150);
+      } catch (e) { /* ignore */ }
     });
 
     try {
@@ -4049,20 +4147,30 @@
     // 保存兜底：拖动滑块后直接关页面也能落库
     try { window.addEventListener('beforeunload', flushSave); } catch (e) { /* ignore */ }
 
-    // 只在稀疏定时器上做兼容兜底（4s），主驱动力是 main/#react-root 上的 MutationObserver
+    // 系统配色变化时刷新面板三态主题
+    try {
+      if (window.matchMedia) {
+        var mql = window.matchMedia('(prefers-color-scheme: dark)');
+        var onSchemeChange = function () { refreshTheme(); };
+        if (mql && typeof mql.addEventListener === 'function') mql.addEventListener('change', onSchemeChange);
+        else if (mql && typeof mql.addListener === 'function') mql.addListener(onSchemeChange);
+      }
+    } catch (e) { /* ignore */ }
+
     try { setupDomObserver(); } catch (e) { /* ignore */ }
     if (!document.body) {
       document.addEventListener('DOMContentLoaded', function () { tick(); }, { once: true });
     }
 
-    // 后台标签页不做工作；回到前台补一次
+    // 后台标签页不做工作；回到前台不跑全量 scanDynamic（增量观察器已负责新节点）
     try {
       document.addEventListener('visibilitychange', function () {
-        if (!document.hidden) tick();
+        if (!document.hidden) {
+          try { if (hlsBox && !hlsBox.isConnected) hlsBox = null; } catch (e) { /* ignore */ }
+        }
       });
     } catch (e) { /* ignore */ }
 
-    setInterval(tick, 4000);
     tick();
   }
 
@@ -4075,6 +4183,9 @@
       clampNum: clampNum,
       computeColWidth: computeColWidth,
       availableColWidth: availableColWidth,
+      measureNavWidth: measureNavWidth,
+      apply: apply,
+      refreshTheme: refreshTheme,
       applyMediaGrid: applyMediaGrid,
       safeName: safeName,
       buildName: buildName,
@@ -4094,7 +4205,7 @@
       collectColDiag: collectColDiag,
       // v0.2.7 路由定时器与列宽诊断（供离线测试验证）
       onRoute: onRoute,
-      getRouteTimerCount: function () { return routeTimers.length; },
+      getRouteTimerCount: function () { return routePending ? 1 : 0; },
       // v0.2.8 暂停/预览/媒体过滤/复制/主题（供离线测试验证）
       previewApply: previewApply,
       persistApply: persistApply,

@@ -1,11 +1,14 @@
 'use strict';
 /**
- * v0.2.8 无头 Edge 实测（还原真实 X.com 布局，不是 jsdom）。
+ * v0.2.9 无头 Edge 实测（还原真实 X.com 布局，不是 jsdom）。
  * 布局：header[role=banner] flex-grow:1 居中留白 + 实际 275px nav；
- *       main > div（固定 width:990px，无 max-width）> flex 行（primaryColumn + sidebarColumn 350px）；
+ *       main（可伸展）> .xui-fixed（宽 990px，无 max-width）> flex 行（primaryColumn + sidebarColumn 350px）；
  *       #react-root 内另有 #layers（X 的弹层容器）与两种 [role=dialog]。
- * 实测：① 列宽 700/1200 + React 重写压回；② #layers 分享菜单定位对齐（zoom 1.15 下误差 ≤ 2px）；
- *       ③ 操作栏 [role=group] 解除 425px 随列宽拉宽；④ 弹窗倍率覆盖生效；⑤ 胶囊随字号等比缩放。
+ * 实测：① #react-root/#layers/primaryColumn 等容器 computed zoom 均为 1；
+ *       ② 推文正文 [data-testid=tweetText] 随 fontScale 正确放大；
+ *       ③ 列宽 700/1200 与 React 重写普通 inline style 后仍保持预期宽度；
+ *       ④ #layers 分享菜单精准对齐（误差 ≤ 2px）；⑤ 操作栏、胶囊缩放、推文截图 Canvas；
+ *       ⑥ onRoute() 时 window resize 事件为 0 且不销毁已注入按钮/九宫格。
  * 运行：node x-ui-enhancer/tests/headless-colwidth.js
  * 需要本机 Edge；找不到时退出码 0 并打印 SKIP（不阻塞离线套件）。
  */
@@ -64,6 +67,12 @@ if (!data.ok) problems.push('页面脚本报错：' + (data.errors || []).join('
 if (!num(data.w700)) problems.push('w700 无值');
 if (!num(data.w1200)) problems.push('w1200 无值');
 if (!num(data.wAfterRewrite)) problems.push('wAfterRewrite 无值');
+if (num(data.w700) && Math.abs(data.w700 - 700) > 2) {
+  problems.push('列宽 700 实测应约 700px：' + data.w700);
+}
+if (num(data.w1200) && Math.abs(data.w1200 - 1200) > 2) {
+  problems.push('列宽 1200 实测应约 1200px：' + data.w1200);
+}
 if (num(data.w700) && num(data.w1200) && !(data.w1200 > data.w700 + 200)) {
   problems.push('拖到 1200 后可视宽度没有明显变大：' + data.w700 + ' → ' + data.w1200);
 }
@@ -71,14 +80,15 @@ if (num(data.w700) && num(data.w1200) && !(data.w1200 > data.w700 + 200)) {
 if (num(data.w1200) && data.w1200 < 1100) {
   problems.push('列宽 1200 被夹住（未突破 990px 固定宽包裹层 / header 留白误扣）：' + data.w1200);
 }
-if (num(data.wAfterRewrite) && num(data.w700) && !(data.wAfterRewrite > data.w700 + 200)) {
-  problems.push('React 重写 style 后宽度没有压回来：' + data.wAfterRewrite);
-}
-if (data.fixedInlineAfterRewrite !== 'auto') {
-  problems.push('祖先固定 width 未被解除为 auto：' + data.fixedInlineAfterRewrite);
+if (num(data.wAfterRewrite) && num(data.w1200) && Math.abs(data.wAfterRewrite - data.w1200) > 2) {
+  problems.push('React 重写普通 inline style 后宽度未保持预期：' + data.wAfterRewrite + '（期望 ' + data.w1200 + '）');
 }
 if (data.fixedMaxWidthAfterRewrite !== 'none') {
-  problems.push('祖先 max-width 未被解除为 none：' + data.fixedMaxWidthAfterRewrite);
+  problems.push('祖先 max-width 未被 CSS 覆盖为 none：' + data.fixedMaxWidthAfterRewrite);
+}
+const fixedCompW = parseFloat(String(data.fixedComputedWidthAfterRewrite || ''));
+if (!isFinite(fixedCompW) || fixedCompW <= 1000) {
+  problems.push('祖先固定 990px 未被 CSS 解除（computed width=' + data.fixedComputedWidthAfterRewrite + '）');
 }
 const d = data.diagAfterRewrite || {};
 if (!num(d.actual)) problems.push('诊断读数 actual 无值');
@@ -110,18 +120,43 @@ else if (dw.prop !== 'width' || !num(dw.limitPx) || Math.abs(dw.limitPx - 800) >
   problems.push('固定 width 限制诊断不对：' + JSON.stringify(dw));
 }
 
-// ---------- v0.2.8 新增实测判定 ----------
-// ① #layers 反向缩放：zoom 应约等于 1/1.15；分享菜单应与按钮对齐（误差 ≤ 2px）
-if (!isFinite(toNum(data.layersZoom)) || Math.abs(toNum(data.layersZoom) - 1 / 1.15) > 0.02) {
-  problems.push('#layers 反向缩放系数不对：' + data.layersZoom + '（期望约 ' + (1 / 1.15).toFixed(4) + '）');
+// ---------- v0.2.9 新增实测判定 ----------
+// ① 虚拟列表/弹层容器坐标系恒为 1:1：所有容器 computed zoom 必须为 1
+for (const [label, v] of [
+  ['#react-root', data.reactRootZoom],
+  ['#layers', data.layersZoom],
+  ['primaryColumn', data.primaryColumnZoom],
+  ['sidebarColumn', data.sidebarZoom],
+  ['main', data.mainZoom],
+]) {
+  if (!isFinite(toNum(v)) || Math.abs(toNum(v) - 1) > 0.001) {
+    problems.push(label + ' computed zoom 应为 1（不得缩放容器）：' + v);
+  }
 }
+// ② 推文正文内容叶级随 fontScale 正确放大
+if (!isFinite(toNum(data.tweetZoom115)) || Math.abs(toNum(data.tweetZoom115) - 1.15) > 0.01) {
+  problems.push('115% 时 tweetText zoom 应为 1.15：' + data.tweetZoom115);
+}
+if (!isFinite(toNum(data.tweetZoom140)) || Math.abs(toNum(data.tweetZoom140) - 1.4) > 0.01) {
+  problems.push('140% 时 tweetText zoom 应为 1.4：' + data.tweetZoom140);
+}
+if (String(data.tweetFsMain140) !== '1.4') {
+  problems.push('140% 时 --xui-fs-main 应为 1.4：' + data.tweetFsMain140);
+}
+if (num(data.tweetH115) && num(data.tweetH140) && !(data.tweetH140 > data.tweetH115)) {
+  problems.push('字号放大后 tweetText 渲染高度未变大：' + data.tweetH115 + ' → ' + data.tweetH140);
+}
+if (!isFinite(toNum(data.tweetZoomAfter)) || Math.abs(toNum(data.tweetZoomAfter) - 1.15) > 0.01) {
+  problems.push('字号调回 115% 后 tweetText zoom 未复原：' + data.tweetZoomAfter);
+}
+// ③ 分享菜单与按钮对齐（无偏移，误差 ≤ 2px）
 if (!num(data.menuDx) || Math.abs(data.menuDx) > 2) {
   problems.push('#layers 分享菜单横向偏移过大：dx=' + data.menuDx + 'px（按钮 ' + data.btnLeft + ' / 菜单 ' + data.menuLeft + '）');
 }
 if (!num(data.menuDy) || Math.abs(data.menuDy) > 2) {
   problems.push('#layers 分享菜单纵向偏移过大：dy=' + data.menuDy + 'px');
 }
-// ② 操作栏解除 425px 并随列宽拉宽
+// ④ 操作栏解除 425px 并随列宽拉宽
 if (String(data.groupMaxWidth) !== 'none') {
   problems.push('操作栏 max-width 未解除：' + data.groupMaxWidth);
 }
@@ -131,22 +166,51 @@ if (!num(data.groupW700) || data.groupW700 < 426) {
 if (num(data.groupW700) && num(data.groupW1200) && !(data.groupW1200 > data.groupW700 + 200)) {
   problems.push('操作栏宽度未随列宽等比拉宽：' + data.groupW700 + ' → ' + data.groupW1200);
 }
-// ③ 弹窗倍率覆盖生效：#layers 内 = dlg，root 内 = dlg / 全局倍率
+// ⑤ 弹窗文本叶级倍率（--xui-fs-modal）生效，弹窗容器本身 zoom 恒为 1
+if (String(data.fsModalDefault) !== '1') {
+  problems.push('未开弹窗覆盖时 --xui-fs-modal 应为 1：' + data.fsModalDefault);
+}
+if (!isFinite(toNum(data.dlgTextDefaultZoom)) || Math.abs(toNum(data.dlgTextDefaultZoom) - 1) > 0.01) {
+  problems.push('未开弹窗覆盖时弹窗正文 zoom 应为 1：' + data.dlgTextDefaultZoom);
+}
 if (!isFinite(toNum(data.dlgZoomDefaultLayers)) || Math.abs(toNum(data.dlgZoomDefaultLayers) - 1) > 0.01) {
-  problems.push('未开弹窗覆盖时 #layers 内弹窗 zoom 应为 1：' + data.dlgZoomDefaultLayers);
+  problems.push('未开弹窗覆盖时 #layers 内弹窗容器 zoom 应为 1：' + data.dlgZoomDefaultLayers);
 }
-if (!isFinite(toNum(data.dlgZoomLayers)) || Math.abs(toNum(data.dlgZoomLayers) - 1.2) > 0.02) {
-  problems.push('弹窗倍率覆盖未生效（#layers 内应为 1.2）：' + data.dlgZoomLayers);
+if (String(data.fsModal) !== '1.2') {
+  problems.push('弹窗覆盖 120% 后 --xui-fs-modal 应为 1.2：' + data.fsModal);
 }
-if (!isFinite(toNum(data.dlgZoomRoot)) || Math.abs(toNum(data.dlgZoomRoot) - 1.2 / 1.15) > 0.02) {
-  problems.push('#react-root 内弹窗 zoom 应为 1.2/1.15≈1.0435：' + data.dlgZoomRoot);
+if (!isFinite(toNum(data.dlgTextZoomLayers)) || Math.abs(toNum(data.dlgTextZoomLayers) - 1.2) > 0.02) {
+  problems.push('弹窗覆盖未作用到 #layers 内正文（应为 1.2）：' + data.dlgTextZoomLayers);
 }
-// ④ 胶囊随字号倍率等比缩放（115% → 140% 高度比约 1.217）
+if (!isFinite(toNum(data.dlgTextZoomRoot)) || Math.abs(toNum(data.dlgTextZoomRoot) - 1.2) > 0.02) {
+  problems.push('弹窗覆盖未作用到 #react-root 内正文（应为 1.2）：' + data.dlgTextZoomRoot);
+}
+if (!isFinite(toNum(data.dlgZoomLayers)) || Math.abs(toNum(data.dlgZoomLayers) - 1) > 0.01 ||
+    !isFinite(toNum(data.dlgZoomRoot)) || Math.abs(toNum(data.dlgZoomRoot) - 1) > 0.01) {
+  problems.push('弹窗容器 zoom 不应被缩放：layers=' + data.dlgZoomLayers + ', root=' + data.dlgZoomRoot);
+}
+if (!isFinite(toNum(data.dlgTextAfterRevertZoom)) || Math.abs(toNum(data.dlgTextAfterRevertZoom) - 1) > 0.01) {
+  problems.push('复原弹窗覆盖后正文 zoom 应回到 1：' + data.dlgTextAfterRevertZoom);
+}
+// ⑥ 胶囊随字号倍率等比缩放（115% → 140% 高度比约 1.217）
 if (!num(data.capH115) || Math.abs(data.capH115 - 38 * 1.15) > 1) {
   problems.push('胶囊 115% 时高度应约 ' + (38 * 1.15).toFixed(1) + 'px：' + data.capH115);
 }
 if (num(data.capH115) && num(data.capH140) && Math.abs(data.capH140 / data.capH115 - 1.4 / 1.15) > 0.03) {
   problems.push('胶囊未随字号倍率等比缩放：' + data.capH115 + ' → ' + data.capH140);
+}
+// ⑦ onRoute() 零合成 resize 且不销毁已注入按钮/九宫格
+if (data.routeResizeEvents !== 0) {
+  problems.push('onRoute() 期间派发了合成 resize 事件：' + data.routeResizeEvents + ' 次');
+}
+if (data.routeBtnsBefore !== 4 || data.routeBtnsAfter !== 4) {
+  problems.push('onRoute() 拆除了已注入下载按钮：' + data.routeBtnsBefore + ' → ' + data.routeBtnsAfter);
+}
+if (data.routeGridBefore !== true || data.routeGridAfter !== true) {
+  problems.push('onRoute() 清除了已应用九宫格：' + data.routeGridBefore + ' → ' + data.routeGridAfter);
+}
+if (!/^4:/.test(String(data.routeGridSig))) {
+  problems.push('九宫格幂等签名不对：' + data.routeGridSig);
 }
 
 // ⑤ 推文截图 Canvas 渲染 PNG 实测
@@ -180,14 +244,22 @@ console.log('  诊断（人为加 max-width:800px）：' +
   (dl ? dl.label + '(' + dl.prop + ' ' + Math.round(dl.limitPx) + 'px)' : '未报出'));
 console.log('  诊断（人为加固定 width:800px）：' +
   (dw ? dw.label + '(' + dw.prop + ' ' + Math.round(dw.limitPx) + 'px)' : '未报出'));
-console.log('  v0.2.8 #layers：zoom=' + data.layersZoom + '（期望 ' + (1 / 1.15).toFixed(4) +
-  '）；分享菜单对齐 dx=' + data.menuDx + 'px, dy=' + data.menuDy + 'px');
+console.log('  v0.2.9 容器 zoom：#react-root=' + data.reactRootZoom + ', #layers=' + data.layersZoom +
+  ', primaryColumn=' + data.primaryColumnZoom + ', sidebar=' + data.sidebarZoom + ', main=' + data.mainZoom);
+console.log('  v0.2.9 分享菜单对齐 dx=' + data.menuDx + 'px, dy=' + data.menuDy + 'px');
+console.log('  v0.2.9 推文正文 zoom：115%→' + data.tweetZoom115 + '（高 ' + data.tweetH115 +
+  'px），140%→' + data.tweetZoom140 + '（高 ' + data.tweetH140 + 'px，--xui-fs-main=' + data.tweetFsMain140 + '）');
 console.log('  v0.2.8 操作栏：max-width=' + data.groupMaxWidth + '，700→' + data.groupW700 +
   'px，1200→' + data.groupW1200 + 'px');
-console.log('  v0.2.8 弹窗倍率：默认 layers=' + data.dlgZoomDefaultLayers + '；覆盖 120% 后 layers=' +
-  data.dlgZoomLayers + '，root=' + data.dlgZoomRoot + '（--xui-dlg-zoom=' + data.dlgVar + '）');
+console.log('  v0.2.9 弹窗文本倍率：默认 --xui-fs-modal=' + data.fsModalDefault + '（正文 zoom=' +
+  data.dlgTextDefaultZoom + '）；覆盖 120% 后 --xui-fs-modal=' + data.fsModal +
+  '（layers 正文=' + data.dlgTextZoomLayers + ', root 正文=' + data.dlgTextZoomRoot +
+  '；容器 zoom layers=' + data.dlgZoomLayers + ', root=' + data.dlgZoomRoot + '）');
 console.log('  v0.2.8 胶囊高度：115% → ' + data.capH115 + 'px，140% → ' + data.capH140 +
   'px（--xui-ui-gs 140% 时 ' + data.uiGs140 + '）');
+console.log('  v0.2.9 onRoute：resize 事件=' + data.routeResizeEvents + '，下载按钮 ' +
+  data.routeBtnsBefore + '→' + data.routeBtnsAfter + '，九宫格 ' +
+  data.routeGridBefore + '→' + data.routeGridAfter + '（sig=' + data.routeGridSig + '）');
 console.log('  v0.2.8 推文截图：canvas=' + data.shotIsCanvas + '，' + data.shotWidth + '×' + data.shotHeight +
   '，PNG 前缀=' + data.shotPngPrefix);
 if (problems.length) {

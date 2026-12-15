@@ -6,18 +6,18 @@
 <style>
   html, body { margin: 0; padding: 0; overflow: hidden; background: #fff; }
   body { font: 14px/1.4 system-ui, sans-serif; }
-  /* 还原真实 X.com 布局结构：
+  /* 还原真实 X.com 布局结构（v0.2.9）：
      - header[role="banner"] 用 flex-grow:1 居中内容，大屏上 header 自身宽度包含大量居中留白，
        真正的导航区是里面的 nav（275px）；
-     - main[role="main"] 固定 990px，里面再套一层固定像素宽度（不设 max-width）的容器，
+     - main[role="main"] 可随窗口伸展，里面再套一层固定像素宽度 990px（不设 max-width）的容器，
        再里面才是横向 flex 行：primaryColumn（max-width:600px）+ sidebarColumn（350px）；
-     - #react-root 内的 #layers 是 X 的弹层容器（分享菜单 / ... 菜单 / 悬停卡都渲染在这里），
-       X 用 getBoundingClientRect() 拿到视口坐标后写进 #layers。 */
+     - #react-root 内的 #layers 是 X 的弹层容器（分享菜单 / ... 菜单 / 悬停卡都渲染在这里）；
+     - v0.2.9 不再对 #react-root/#layers/primaryColumn 施加 zoom，坐标系天生 1:1。 */
   .xui-shell { display: flex; align-items: flex-start; }
-  header[role="banner"] { flex-grow: 1; display: flex; justify-content: flex-end; }
+  header[role="banner"] { flex: 1 1 0; display: flex; justify-content: flex-end; }
   header[role="banner"] nav { width: 275px; flex: 0 0 275px; height: 100vh; background: #eee; }
-  main[role="main"] { flex: 0 0 990px; width: 990px; display: flex; min-width: 0; }
-  .xui-fixed { width: 990px; flex: 0 0 auto; }
+  main[role="main"] { flex: 1 1 1200px; width: auto; display: flex; min-width: 0; }
+  .xui-fixed { width: 990px; flex: 1 1 auto; min-width: 0; }
   .xui-row { display: flex; }
   [data-testid="primaryColumn"] { width: 600px; max-width: 600px; flex-shrink: 0; background: #fafafa; }
   [data-testid="sidebarColumn"] { width: 350px; flex-shrink: 0; background: #f0f0f0; }
@@ -40,7 +40,7 @@
                 <a href="/alice">@alice</a>
                 <a href="/alice/status/123">now</a>
               </div>
-              <div data-testid="tweetText">投稿正文</div>
+              <div data-testid="tweetText" id="mainTweetText">投稿正文</div>
               <div role="group" id="actionGroup" class="bar-group">
                 <button type="button" data-testid="reply" id="replyBtn">回复</button>
                 <button type="button" id="shareBtn">分享</button>
@@ -52,8 +52,8 @@
       </div>
     </main>
   </div>
-  <div id="layers"><div role="dialog" id="dlgInLayers" class="dlg">灯箱</div></div>
-  <div role="dialog" id="dlgInRoot" class="dlg">弹窗</div>
+  <div id="layers"><div role="dialog" id="dlgInLayers" class="dlg"><div data-testid="tweetText" id="dlgLayerText">灯箱正文</div></div></div>
+  <div role="dialog" id="dlgInRoot" class="dlg"><div data-testid="tweetText" id="dlgRootText">弹窗正文</div></div>
 </div>
 <pre id="result">PENDING</pre>
 <script src="../x-ui-enhancer.user.js"></script>
@@ -128,10 +128,20 @@
       out.diagAfterDrag = window.__xuiEnhancer.collectColDiag();
       out.fixedInlineAfter = fixed.style.width;
 
-      // ---- v0.2.8：#layers 分享菜单定位对齐（zoom 1.15 下误差应 <= 2px） ----
+      // ---- v0.2.9：容器/虚拟列表坐标系恒为 1:1（无整页/容器 zoom） ----
       out.reactRootZoom = getComputedStyle(document.getElementById('react-root')).zoom;
       var layers = document.getElementById('layers');
       out.layersZoom = getComputedStyle(layers).zoom;
+      out.primaryColumnZoom = getComputedStyle(pc()).zoom;
+      out.sidebarZoom = getComputedStyle(document.querySelector('[data-testid="sidebarColumn"]')).zoom;
+      out.mainZoom = getComputedStyle(document.querySelector('main[role="main"]')).zoom;
+      // 字号内容叶级缩放：默认 115% 时主推文正文 zoom 应为 1.15
+      var tweetText = document.getElementById('mainTweetText');
+      out.tweetZoom115 = tweetText ? getComputedStyle(tweetText).zoom : null;
+      out.tweetH115 = tweetText ? Math.round(tweetText.getBoundingClientRect().height * 100) / 100 : null;
+      out.tweetTextWidthRule = tweetText ? getComputedStyle(tweetText).width : null;
+
+      // ---- v0.2.9：#layers 分享菜单定位对齐（天然 1:1，误差应 <= 2px） ----
       var shareBtn = document.getElementById('shareBtn');
       var br = shareBtn.getBoundingClientRect();
       var menu = document.createElement('div');
@@ -148,7 +158,11 @@
       out.btnLeft = Math.round(br.left * 100) / 100;
       out.menuLeft = Math.round(mr.left * 100) / 100;
 
-      // ---- v0.2.8：弹窗倍率覆盖（overrides.modal）真正生效 ----
+      // ---- v0.2.9：弹窗文本叶级倍率（--xui-fs-modal） ----
+      var dlgLayerText = document.getElementById('dlgLayerText');
+      var dlgRootText = document.getElementById('dlgRootText');
+      out.fsModalDefault = getComputedStyle(document.documentElement).getPropertyValue('--xui-fs-modal').trim();
+      out.dlgTextDefaultZoom = dlgLayerText ? getComputedStyle(dlgLayerText).zoom : null;
       out.dlgZoomDefaultLayers = getComputedStyle(document.getElementById('dlgInLayers')).zoom;
       var sr = shadow();
       var modalCb = sr && sr.querySelector('.xui-ov[data-region="modal"]');
@@ -157,26 +171,30 @@
       var modalRng = sr && sr.querySelector('.xui-ovrange[data-region="modal"]');
       setRange(modalRng, 120);
       await wait(90);
+      out.fsModal = getComputedStyle(document.documentElement).getPropertyValue('--xui-fs-modal').trim();
+      out.dlgTextZoomLayers = dlgLayerText ? getComputedStyle(dlgLayerText).zoom : null;
+      out.dlgTextZoomRoot = dlgRootText ? getComputedStyle(dlgRootText).zoom : null;
       out.dlgZoomLayers = getComputedStyle(document.getElementById('dlgInLayers')).zoom;
       out.dlgZoomRoot = getComputedStyle(document.getElementById('dlgInRoot')).zoom;
-      out.dlgVar = getComputedStyle(document.documentElement).getPropertyValue('--xui-dlg-zoom').trim();
       // 复原弹窗覆盖，避免影响后续测量
       var modalRevert = sr && sr.querySelector('.xui-row[data-region="modal"] .xui-revert');
       if (modalRevert) modalRevert.click();
       await wait(60);
+      out.dlgTextAfterRevertZoom = dlgLayerText ? getComputedStyle(dlgLayerText).zoom : null;
 
-      // ---- 模拟 React 重写 primaryColumn 与祖先（含固定像素宽度包裹层）的 style ----
+      // ---- v0.2.9：模拟 React 重写普通 inline style（非 !important），纯 CSS !important 应压回 ----
       var el = pc();
-      el.style.setProperty('width', '600px', 'important');
-      el.style.setProperty('max-width', '600px', 'important');
-      fixed.style.setProperty('width', '990px', 'important');
-      fixed.style.setProperty('max-width', '600px', 'important');
-      row.style.setProperty('max-width', '600px', 'important');
-      await wait(260); // 等 MutationObserver + 250ms 防抖
+      el.style.width = '600px';
+      el.style.maxWidth = '600px';
+      fixed.style.width = '990px';
+      fixed.style.maxWidth = '600px';
+      row.style.maxWidth = '600px';
+      await wait(220);
       out.wAfterRewrite = width();
       out.inlineAfter = el.style.width;
       out.fixedInlineAfterRewrite = fixed.style.width;
-      out.fixedMaxWidthAfterRewrite = fixed.style.maxWidth;
+      out.fixedComputedWidthAfterRewrite = getComputedStyle(fixed).width;
+      out.fixedMaxWidthAfterRewrite = getComputedStyle(fixed).maxWidth;
       out.diagAfterRewrite = window.__xuiEnhancer.collectColDiag();
 
       // ---- 多图：2 张保持原生、3 张宫格（cover + 透明底）；compact 更紧凑 ----
@@ -196,16 +214,38 @@
       out.compactGap = getComputedStyle(t3.box).gap;
       out.compactAspect = getComputedStyle(t3.box).aspectRatio;
 
-      // ---- v0.2.8：胶囊随字号倍率等比扩大 ----
+      // ---- v0.2.9：② 推文正文随 fontScale 正确放大 + 胶囊等比缩放 ----
       setFont(140);
       await wait(90);
       var cap2 = shadow() && shadow().querySelector('.xui-capsule');
       out.capH140 = cap2 ? Math.round(cap2.getBoundingClientRect().height * 100) / 100 : null;
       out.uiGs140 = getComputedStyle(document.documentElement).getPropertyValue('--xui-ui-gs').trim();
+      out.tweetZoom140 = tweetText ? getComputedStyle(tweetText).zoom : null;
+      out.tweetH140 = tweetText ? Math.round(tweetText.getBoundingClientRect().height * 100) / 100 : null;
+      out.tweetFsMain140 = getComputedStyle(document.documentElement).getPropertyValue('--xui-fs-main').trim();
       setFont(115);
       await wait(90);
       var cap3 = shadow() && shadow().querySelector('.xui-capsule');
       out.capH115After = cap3 ? Math.round(cap3.getBoundingClientRect().height * 100) / 100 : null;
+      out.tweetZoomAfter = tweetText ? getComputedStyle(tweetText).zoom : null;
+
+      // ---- v0.2.9：⑥ 触发 onRoute() 零 resize 且不拆已注入按钮/九宫格 ----
+      var rt = mkTweet(4);
+      window.__xuiEnhancer.scanNow();
+      await wait(100);
+      out.routeBtnsBefore = rt.art.querySelectorAll('.xui-dl-btn').length;
+      out.routeGridBefore = rt.box.classList.contains('xui-mg');
+      var resizeCount = 0;
+      var onResizeSpy = function () { resizeCount += 1; };
+      window.addEventListener('resize', onResizeSpy);
+      await wait(100);
+      window.__xuiEnhancer.onRoute();
+      await wait(140);
+      window.removeEventListener('resize', onResizeSpy);
+      out.routeResizeEvents = resizeCount;
+      out.routeBtnsAfter = rt.art.querySelectorAll('.xui-dl-btn').length;
+      out.routeGridAfter = rt.box.classList.contains('xui-mg');
+      out.routeGridSig = rt.box.getAttribute('data-xui-mg-sig');
 
       // ---- 人为施加限制（max-width:800px），验证诊断能报出限制来源 ----
       var wrap = document.createElement('div');

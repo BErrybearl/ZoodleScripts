@@ -1,6 +1,6 @@
 'use strict';
 /**
- * x-ui-enhancer 0.2.8 离线测试（jsdom，零外部依赖，不联网）。
+ * x-ui-enhancer 0.2.9 离线测试（jsdom，零外部依赖，不联网）。
  *
  * 覆盖（不模拟完整 X 页面 DOM，只验证可纯逻辑判定的部分）：
  *   1) 元数据完整：@name/@namespace/@version/@author/@match/@run-at/@grant/@updateURL/@downloadURL/@noframes
@@ -10,9 +10,11 @@
  *   5) 默认设置对象正确（阅读/宽度/去噪/下载/高级）
  *   6) sanitize：范围钳制、布尔强制、缺省合并、分区覆盖 null/'' 处理、lastCat 白名单
  *   7) 纯逻辑换算：clampNum、computeColWidth、origImage（原图）、extFromUrl、safeName、buildName
- *   8) v0.2.8 回归：#layers 反向缩放 / 操作栏解除 425px / 暂停与恢复 / 引用推文媒体排除 /
+ *   8) v0.2.8 回归：操作栏解除 425px / 暂停与恢复 / 引用推文媒体排除 /
  *      已知 id 不串号 / defaultFollowing /home / inlineVideo / hideTopBar position:static /
  *      ensureStyle 重建写入 / 三态主题 / copyButtons / chips 预设 / Alt+, 快捷键
+ *   9) v0.2.9 回归：无整页/容器 zoom、叶级缩放变量、apply 变量缓存、增量观察器、
+ *      onRoute 零合成 resize/不拆注入物、defaultFollowing 返主页不重置、history 异步派发
  *
  * 运行：node x-ui-enhancer/tests/test-x-ui-enhancer.js（在仓库根目录执行）
  */
@@ -73,7 +75,7 @@ function staticChecks() {
   const name = readMetaLine(CODE, 'name') || '';
   eq(/X UI Enhancer/.test(name), true, '@name 含 X UI Enhancer');
   eq(readMeta(CODE, 'namespace'), 'zoodle-scripts/x-ui-enhancer', '@namespace 为中性值 zoodle-scripts/x-ui-enhancer');
-  eq(readMeta(CODE, 'version'), '0.2.8', '@version 为 0.2.8');
+  eq(readMeta(CODE, 'version'), '0.2.9', '@version 为 0.2.9');
   const author = readMetaLine(CODE, 'author') || '';
   ok(author.length > 0, '@author 已声明');
   ok(!/workhub/i.test(author) && author.indexOf('开发') < 0, '@author 不含 WorkHub/个人署名', author);
@@ -95,9 +97,9 @@ function staticChecks() {
 
   // 脚本内版本号与 @version 一致
   const codeVer = (CODE.match(/const\s+VERSION\s*=\s*['"]([^'"]+)['"]/) || [])[1];
-  eq(codeVer, '0.2.8', '脚本内 const VERSION 为 0.2.8');
+  eq(codeVer, '0.2.9', '脚本内 const VERSION 为 0.2.9');
   eq(codeVer, readMeta(CODE, 'version'), '脚本内版本号与 @version 一致');
-  ok(CODE.indexOf('X UI Enhancer v0.2.8') >= 0, '头部注释版本为 v0.2.8');
+  ok(CODE.indexOf('X UI Enhancer v0.2.9') >= 0, '头部注释版本为 v0.2.9');
 
   // 隐私：源码不含个人绝对路径 / WorkHub 字样
   ok(CODE.indexOf('WorkHub') < 0, '源码不含 WorkHub 字样');
@@ -129,19 +131,27 @@ function staticChecks() {
   ok(CODE.indexOf('height:min(80vh,760px)') >= 0, '面板高上限 80vh');
   ok(CODE.indexOf('--xui-ui-gs') >= 0, '面板字体跟随全局倍率');
   ok(CODE.indexOf('main[role="main"]{ max-width: 100%') >= 0, 'main 保留 100% 上限，防横向溢出');
-  ok(CODE.indexOf('#layers{ zoom: var(--xui-inv, 1) !important; width: 100vw !important; }') >= 0,
-    'v0.2.8：反向缩放上移到 #layers（修弹层错位）');
-  ok(CODE.indexOf('#layers [role="dialog"]{ zoom: var(--xui-dlg-zoom, 1) !important; }') >= 0,
-    'v0.2.8：#layers 内弹窗只吃 --xui-dlg-zoom');
-  ok(CODE.indexOf('#react-root [role="dialog"]:not(#layers [role="dialog"])') >= 0,
-    'v0.2.8：#react-root 内其余弹窗乘反向缩放（排除 #layers 内）');
-  ok(CODE.indexOf('html.xui-ov-modal [role="dialog"]{ zoom') < 0, 'v0.2.8：删除与弹窗倍率冲突的 html.xui-ov-modal 规则');
+  ok(CODE.indexOf('#layers{ zoom:') < 0, 'v0.2.9：删除 #layers 容器级 zoom（弹层天然 1:1）');
+  ok(CODE.indexOf('#react-root{') < 0 || !/zoom\s*:/.test((CODE.match(/#react-root\{[^}]*\}/) || [''])[0]),
+    'v0.2.9：删除 #react-root 整页 zoom');
+  ok(CODE.indexOf('[data-testid="primaryColumn"]{') >= 0 &&
+    CODE.indexOf('width: min(calc(var(--xui-col, 900) * 1px), 100%) !important;') >= 0,
+    'v0.2.9：primaryColumn 宽度纯 CSS min(--xui-col, 100%)');
+  ok(CODE.indexOf('zoom: var(--xui-fs-main, 1) !important;') >= 0, 'v0.2.9：主列内容叶级缩放 --xui-fs-main');
+  ok(CODE.indexOf('[data-testid="sidebarColumn"] [dir="auto"]{ zoom: var(--xui-fs-sidebar, 1) !important; }') >= 0,
+    'v0.2.9：右侧栏内容叶级缩放 --xui-fs-sidebar');
+  ok(CODE.indexOf('[role="dialog"] [data-testid="tweetText"],') >= 0 &&
+    CODE.indexOf('zoom: var(--xui-fs-modal, 1) !important; }') >= 0,
+    'v0.2.9：弹窗内容叶级缩放 --xui-fs-modal');
+  ok(CODE.indexOf('html.xui-ov-main [data-testid="primaryColumn"]{ zoom') < 0 &&
+    CODE.indexOf('html.xui-ov-sidebar [data-testid="sidebarColumn"]{ zoom') < 0,
+    'v0.2.9：删除分区块容器级 zoom 规则');
   ok(CODE.indexOf('.xui-mg') >= 0 && CODE.indexOf('data-scheme') >= 0, '含多图九宫格样式');
   ok(CODE.indexOf('xui-mg-more') >= 0, '含超 9 张「+N」展开');
   ok(CODE.indexOf('background:#000 !important') < 0, 'v0.2.6：九宫格容器不再使用黑底');
   ok(/data-scheme="grid"[^\n]*object-fit:cover/.test(CODE), 'v0.2.6：默认宫格方案 cover 铺满（无 letterbox）');
-  ok(CODE.indexOf('applyColumnWidth') >= 0 && CODE.indexOf("setProperty('width', value, 'important')") >= 0,
-    'v0.2.6：主列内联 !important 宽度双保险');
+  ok(CODE.indexOf('applyColumnWidth') >= 0 && CODE.indexOf("setProperty('width', value, 'important')") < 0,
+    'v0.2.9：applyColumnWidth 不再写主列内联样式（纯 CSS !important）');
   ok(CODE.indexOf('data-diag="colWidth"') >= 0 || CODE.indexOf("kind: 'diag'") >= 0, 'v0.2.6：设置面板含列宽诊断读数');
   ok(CODE.indexOf('已自动保存 · 即时生效') >= 0, '底栏含「已自动保存 · 即时生效」提示');
 
@@ -154,23 +164,29 @@ function staticChecks() {
   ok(/m3u8/i.test(CODE), '含 m3u8（HLS 直链兜底）');
   ok(CODE.indexOf('showHlsInfo') >= 0, '含 HLS m3u8 直链提示 showHlsInfo');
   ok(CODE.indexOf('videoDownload') >= 0, '含流式视频直链下载开关 videoDownload');
-  ok(CODE.indexOf('resetInjected') >= 0, '含路由往返清理 resetInjected');
-  ok(CODE.indexOf('isSettling') >= 0, '含路由安静期 isSettling');
-  ok(CODE.indexOf('nudgeResize') >= 0, '含路由后 resize 触发重测');
+  ok(CODE.indexOf('function resetInjected') >= 0, '保留 resetInjected 供暂停/显式测试调用');
+  ok(CODE.indexOf('isSettling') < 0, 'v0.2.9：删除路由安静期 isSettling');
+  ok(CODE.indexOf('nudgeResize') < 0, 'v0.2.9：删除 nudgeResize（零合成 resize）');
+  ok(CODE.indexOf("dispatchEvent(new Event('resize'))") < 0, 'v0.2.9：源码不含任何合成 resize 事件派发');
 
   // v0.2.7 结构特征（真机列宽彻底修复 + 性能/稳定性/交互优化）
   ok(CODE.indexOf('flex: 0 0 auto !important;') >= 0, 'v0.2.7：主列 CSS 禁止 flex 压缩（flex: 0 0 auto）');
-  ok(CODE.indexOf("setProperty('flex', '0 0 auto', 'important')") >= 0, 'v0.2.7：主列内联 flex 0 0 auto !important');
+  ok(CODE.indexOf("setProperty('flex', '0 0 auto', 'important')") < 0 && CODE.indexOf('setProperty(\'width\', value') < 0,
+    'v0.2.9：删除主列/祖先内联 style 写回（原 v0.2.7 双保险已由纯 CSS 承担）');
   ok(CODE.indexOf('.xui-wide-host{ max-width: none !important; min-width: 0 !important; width: auto !important; }') >= 0,
     'v0.2.7：.xui-wide-host 解除固定像素 width 钳制');
   ok(CODE.indexOf('[data-testid="primaryColumn"] > div > div{ max-width: none !important; }') >= 0,
     'v0.2.7：主列内部直系包裹层解除 max-width');
   const pcsAll = (CODE.match(/querySelectorAll\('\[data-testid="primaryColumn"\]'\)/g) || []).length;
-  ok(pcsAll >= 4, 'v0.2.7：多 primaryColumn 遍历（querySelectorAll 至少 4 处）', '实际 ' + pcsAll);
+  ok(pcsAll >= 2, 'v0.2.9：保留多 primaryColumn 遍历（markWideAncestors/诊断）', '实际 ' + pcsAll);
   ok(CODE.indexOf('Math.round(300 * gs)') >= 0, 'v0.2.7：availableColWidth 对 navW 封顶（300 * 字号倍率）');
   ok(CODE.indexOf("hdr.querySelector('nav')") >= 0, 'v0.2.7：availableColWidth 优先量 header 内 nav 宽度');
-  ok(CODE.indexOf("setProperty('--xui-col', String(want))") >= 0, 'v0.2.7：scheduleColSync 同步 --xui-col');
-  ok(CODE.indexOf('routeTimers') >= 0 && /clearTimeout\(id\)/.test(CODE), 'v0.2.7：onRoute 清理上一轮路由定时器');
+  ok(CODE.indexOf('function scheduleColSync') < 0 && CODE.indexOf('var colObserver') < 0,
+    'v0.2.9：删除 colObserver 与 scheduleColSync 写回循环');
+  ok(CODE.indexOf("setVarCached(st, '--xui-col'") >= 0 || CODE.indexOf("setVarCached(root.style, '--xui-col'") >= 0,
+    'v0.2.9：--xui-col 经 lastVars 缓存写入');
+  ok(CODE.indexOf('routeTimers') < 0 && CODE.indexOf('[120, 350, 700, 1200]') < 0,
+    'v0.2.9：删除 onRoute 四次定时 apply 链');
   ok(CODE.indexOf('VIDEO_TWEET_LIMIT = 300') >= 0 && CODE.indexOf('VIDEO_KEY_LIMIT = 400') >= 0,
     'v0.2.7：videoCache byTweet 300 / byKey 400 上限');
   ok(/\.xui-mg\[data-scheme="compact"\]\{ gap:1px !important; border-radius:12px !important; aspect-ratio:16\/9 !important; \}/.test(CODE),
@@ -189,8 +205,12 @@ function staticChecks() {
     'v0.2.8：TopBarContainer 解除 max-width');
   ok(CODE.indexOf('[data-testid="primaryColumn"] [data-testid="card.wrapper"]{ max-width: none !important; }') >= 0,
     'v0.2.8：card.wrapper 解除 max-width');
-  ok(CODE.indexOf('[data-testid="tweetPhoto"] img{ max-width: 100% !important; max-height: 75vh !important; }') >= 0,
-    'v0.2.8：图片只限宽/限高，不再全局 contain 改形');
+  ok(CODE.indexOf('[data-testid="tweetPhoto"] img{ max-width: 100% !important; max-height: 75vh !important; }') < 0 &&
+    CODE.indexOf('[data-testid="tweetPhoto"] img{ max-width: 100% !important; }') >= 0,
+    'v0.2.9：删除 tweetPhoto img 的 max-height:75vh（防白块），仅限宽');
+  ok(CODE.indexOf('[data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"]{') >= 0 &&
+    CODE.indexOf('position: relative !important;') >= 0,
+    'v0.2.9：媒体容器用纯 CSS position:relative（零 getComputedStyle）');
   ok(CODE.indexOf('height: auto !important; object-fit: contain !important;') < 0, 'v0.2.8：删除全局强制 contain');
   ok(CODE.indexOf('html.xui-hide-trends main[role="main"]{ justify-content: center !important; }') >= 0,
     'v0.2.8：隐藏右侧栏后主列居中');
@@ -262,8 +282,10 @@ function staticChecks() {
   ok(CODE.indexOf('if (el.mounted) return;') >= 0, 'v0.2.8：mountUi 防重复绑监听');
   ok(CODE.indexOf('unsafeWindow.history') >= 0 && CODE.indexOf('var lastPathname') >= 0,
     'v0.2.8：patchHistory 记录 lastPathname 且优先 unsafeWindow.history');
-  ok(CODE.indexOf('if (changed) window.dispatchEvent(new Event(\'xui:locationchange\'));') >= 0,
-    'v0.2.8：仅 pathname 变化才走 onRoute');
+  ok(CODE.indexOf('queueMicrotask') >= 0 && CODE.indexOf('p !== lastPathname') >= 0 &&
+    CODE.indexOf("window.dispatchEvent(new Event('xui:locationchange'))") >= 0,
+    'v0.2.9：patchHistory 异步检查 pathname 变化后派发 xui:locationchange');
+  ok(CODE.indexOf("if (changed) window.dispatchEvent") < 0, 'v0.2.9：不在 history 调用栈同步派发');
   ok(CODE.indexOf('if (hlsBox) { hlsBox.remove(); hlsBox = null; }') >= 0, 'v0.2.8：resetInjected 关闭旧 hlsBox');
   ok(CODE.indexOf('function previewApply') >= 0 && CODE.indexOf('function scheduleSave') >= 0,
     'v0.2.8：previewApply + 300ms 去抖保存');
@@ -274,10 +296,33 @@ function staticChecks() {
     CODE.indexOf("rng.addEventListener('change'") >= 0, 'v0.2.8：range input 走预览、change 走完整应用');
   ok(CODE.indexOf("document.querySelector('main[role=\"main\"]') || document.getElementById('react-root')") >= 0,
     'v0.2.8：MutationObserver 只挂 main/#react-root');
-  ok(CODE.indexOf('}, 250);') >= 0 && CODE.indexOf('if (scanning) return;') >= 0, 'v0.2.8：250ms 防抖 + scanning 守卫');
-  ok(CODE.indexOf('if (document.hidden) return;') >= 0 && CODE.indexOf('setInterval(tick, 4000)') >= 0,
-    'v0.2.8：后台不工作 + 定时器降频 4000ms');
-  ok(CODE.indexOf("document.addEventListener('visibilitychange'") >= 0, 'v0.2.8：可见时补一次 tick');
+  ok(CODE.indexOf('function scheduleTick') < 0 && CODE.indexOf('if (scanning) return;') >= 0,
+    'v0.2.9：删除 250ms 全页重扫，保留 scanning 守卫');
+  ok(CODE.indexOf('isOwnInjectedNode') >= 0 && CODE.indexOf('pendingAdded') >= 0 &&
+    CODE.indexOf('flushAddedNodes') >= 0, 'v0.2.9：MutationObserver 改为增量队列（跳过自身注入节点）');
+  ok(CODE.indexOf('data-xui-mg-sig') >= 0, 'v0.2.9：九宫格容器带 data-xui-mg-sig 幂等签名');
+  ok(CODE.indexOf('getComputedStyle(box).position') < 0 && CODE.indexOf("box.style.position = 'relative'") < 0,
+    'v0.2.9：addDownloadButtons 零 getComputedStyle、不写内联 position');
+  ok(CODE.indexOf('lastVars') >= 0 && CODE.indexOf('function setVarCached') >= 0 &&
+    CODE.indexOf('function toggleClassCached') >= 0, 'v0.2.9：apply 变量/类写入带缓存去重');
+  ok(CODE.indexOf('WeakSet') >= 0 && CODE.indexOf('wideMarked.has(pc)') >= 0,
+    'v0.2.9：markWideAncestors 用 WeakSet 防重复遍历');
+  ok(CODE.indexOf('function measureNavWidth') >= 0 && CODE.indexOf('navWidthCache') >= 0 &&
+    CODE.indexOf('navWidthMeasured') >= 0, 'v0.2.9：availableColWidth 拆分 measureNavWidth 并缓存');
+  ok(CODE.indexOf('function flushAddedNodes') >= 0 && CODE.indexOf('requestAnimationFrame') >= 0,
+    'v0.2.9：增量队列 rAF 合并批量处理');
+  ok(CODE.indexOf('lastTheme') >= 0 && CODE.indexOf('if (lastTheme === t') >= 0,
+    'v0.2.9：refreshTheme 主题缓存去重');
+  ok((CODE.match(/didDefaultFollowing = false;/g) || []).length === 1 &&
+    CODE.indexOf('var didDefaultFollowing = false;') >= 0,
+    'v0.2.9：onRoute 不再重置 didDefaultFollowing（仅初始化声明一次）');
+  ok(CODE.indexOf('var settleUntil') < 0 && CODE.indexOf('isSettling') < 0,
+    'v0.2.9：删除路由安静期与重置注入链');
+  ok(CODE.indexOf('if (document.hidden) return;') >= 0 && CODE.indexOf('setInterval(') < 0,
+    'v0.2.9：后台不工作且删除 setInterval 轮询');
+  ok(CODE.indexOf("document.addEventListener('visibilitychange'") >= 0 &&
+    !/visibilitychange[\s\S]{0,220}scanDynamic\(\)/.test(CODE),
+    'v0.2.9：回到前台不再跑全量 scanDynamic()');
   ok(CODE.indexOf("if (c.lum < 12) return 'lights';") >= 0 &&
     CODE.indexOf("if (c.lum < 128) return 'dim';") >= 0, 'v0.2.8：三态主题 light/dim/lights');
   ok(CODE.indexOf('--bg:#15202b') >= 0 && CODE.indexOf('--bg:#000000') >= 0 && CODE.indexOf('data-theme="dark"') >= 0,
@@ -352,7 +397,7 @@ async function main() {
   const api = win.__xuiEnhancer;
   ok(!!api && typeof api === 'object', 'window.__xuiEnhancer 已公开');
   ok(api && Object.isFrozen(api), '公开接口为冻结对象');
-  eq(api && api.version, '0.2.8', '__xuiEnhancer.version 为 0.2.8');
+  eq(api && api.version, '0.2.9', '__xuiEnhancer.version 为 0.2.9');
   for (const fn of ['sanitize', 'clampNum', 'computeColWidth', 'availableColWidth', 'applyMediaGrid', 'safeName', 'buildName', 'origImage', 'extFromUrl']) {
     eq(typeof (api && api[fn]), 'function', '接口函数 ' + fn);
   }
@@ -462,11 +507,12 @@ async function main() {
   eq(api.clampNum(50, 1, 10, 0), 10, 'clampNum 上界');
   eq(api.clampNum('abc', 1, 10, 7), 7, 'clampNum 非数回落默认');
 
-  // ---- computeColWidth：视觉宽度反算 CSS px ----
+  // ---- computeColWidth（v0.2.9：不再缩放容器，直接返回有效视觉 px） ----
   approx(api.computeColWidth(900, 1, 1), 900, 'computeColWidth(900,1,1)=900');
-  approx(api.computeColWidth(900, 1.15, 1), 900 / 1.15, 'computeColWidth(900,1.15,1)≈782.6');
-  approx(api.computeColWidth(900, 1.15, 1.2), 900 / (1.15 * 1.2), 'computeColWidth 计入主列局部 zoom');
-  approx(api.computeColWidth(900, 0, 0), 900, 'computeColWidth 非法 zoom 回落原值');
+  approx(api.computeColWidth(900, 1.15, 1), 900, 'v0.2.9：computeColWidth 不再除以字号倍率');
+  approx(api.computeColWidth(900, 1.15, 1.2), 900, 'v0.2.9：computeColWidth 不再计入局部 zoom');
+  approx(api.computeColWidth(900, 0, 0), 900, 'computeColWidth 非法 zoom 仍返回有效值');
+  approx(api.computeColWidth(0, 1, 1), 0, 'computeColWidth 0 原样返回');
 
   // ---- 媒体命名 / URL 纯逻辑 ----
   eq(api.origImage('https://pbs.twimg.com/media/ABC?format=jpg&name=small'), 'https://pbs.twimg.com/media/ABC?format=jpg&name=orig', 'origImage 改 name=orig（有 format）');
@@ -511,8 +557,13 @@ async function main() {
   // 面板字体倍率跟随全局
   const rootEl = sr.querySelector('.xui-root');
   eq(rootEl.style.getPropertyValue('--xui-ui-gs'), '1.15', '面板字号倍率默认 1.15');
-  approx(parseFloat(win.document.documentElement.style.getPropertyValue('--xui-gs')), 1.15, '全局 zoom 倍率 --xui-gs=1.15');
-  approx(parseFloat(win.document.documentElement.style.getPropertyValue('--xui-inv')), 1 / 1.15, '弹窗反向缩放系数 --xui-inv=1/1.15', 1e-6);
+  approx(parseFloat(win.document.documentElement.style.getPropertyValue('--xui-gs')), 1.15, '全局倍率 --xui-gs=1.15');
+  approx(parseFloat(win.document.documentElement.style.getPropertyValue('--xui-fs-main')), 1.15, 'v0.2.9：主列文本倍率 --xui-fs-main=1.15');
+  approx(parseFloat(win.document.documentElement.style.getPropertyValue('--xui-fs-sidebar')), 1.15, 'v0.2.9：侧栏文本倍率 --xui-fs-sidebar=1.15');
+  approx(parseFloat(win.document.documentElement.style.getPropertyValue('--xui-fs-modal')), 1, 'v0.2.9：弹窗未覆盖时 --xui-fs-modal=1');
+  eq(win.document.documentElement.style.getPropertyValue('--xui-inv'), '', 'v0.2.9：不再写入 --xui-inv');
+  eq(win.document.documentElement.style.getPropertyValue('--xui-dlg-zoom'), '', 'v0.2.9：不再写入 --xui-dlg-zoom');
+  eq(win.document.documentElement.style.getPropertyValue('--xui-reg-main'), '', 'v0.2.9：不再写入 --xui-reg-main');
 
   // 胶囊点击打开（就地浮层，不遮全屏）
   capsule.click();
@@ -836,7 +887,7 @@ async function main() {
   await setRange(colRng, 1200, { full: true });
   await wait(160);
   const diagWide = api.collectColDiag();
-  ok(!!diagWide.inlineWidth && /px$/.test(diagWide.inlineWidth), 'v0.2.6：列宽写入 primaryColumn 内联 width');
+  eq(diagWide.inlineWidth, '', 'v0.2.9：列宽不再写入 primaryColumn 内联 width');
   ok(isFinite(diagWide.cssVar) && diagWide.cssVar > 0, 'v0.2.6：诊断读到 --xui-col');
   const diagBox = diagRow && diagRow.querySelector('.xui-diagval');
   ok(!!diagBox && diagBox.textContent.indexOf('实际') >= 0,
@@ -851,10 +902,12 @@ async function main() {
   await setRange(colRng, 1200, { full: true });
   await wait(160);
   ok(diagBox.textContent.indexOf('实际') >= 0, 'v0.2.7：面板打开后恢复刷新诊断读数');
-  // 模拟 React 重写 style，applyColumnWidth 能立即压回
-  rpc.style.setProperty('width', '600px', 'important');
+  // v0.2.9：applyColumnWidth 只同步 --xui-col 并标记祖先，不再写内联 style（纯 CSS !important 生效）
+  rpc.style.setProperty('width', '600px');
   api.applyColumnWidth(diagWide.cssVar);
-  approx(parseFloat(rpc.style.width), diagWide.cssVar, 'v0.2.6：applyColumnWidth 压回 React 重写的宽度', 0.5);
+  eq(rpc.style.width, '600px', 'v0.2.9：applyColumnWidth 不写主列内联 width');
+  approx(parseFloat(win.document.documentElement.style.getPropertyValue('--xui-col')), diagWide.cssVar, 'v0.2.9：applyColumnWidth 同步 --xui-col', 0.5);
+  rpc.style.removeProperty('width');
 
   // 两个 primaryColumn 并存（路由过渡的真实情形）：markWideAncestors 不得删掉已有主列的 wide-host
   const rdetail = win.document.createElement('main');
@@ -895,23 +948,20 @@ async function main() {
     return { main: m, fixed: fixed, row: row, pc: pc, side: side };
   }
 
-  // (1) 多 primaryColumn 均被处理 + flex:0 0 auto + 祖先固定 width 解除
+  // (1) 多 primaryColumn：v0.2.9 只加 .xui-wide-host 类，不写任何内联 style（交给纯 CSS !important）
   const colA = mkColTree('990px');
   const colB = mkColTree('990px');
-  api.applyColumnWidth();
-  ok(colA.pc.style.width === colB.pc.style.width && /px$/.test(colA.pc.style.width), 'v0.2.7：两个 primaryColumn 都写入内联宽度');
-  eq(colA.pc.style.getPropertyPriority('width'), 'important', 'v0.2.7：主列宽度内联 !important');
-  eq(colA.pc.style.flex, '0 0 auto', 'v0.2.7：主列内联 flex 0 0 auto（禁止被压缩）');
-  eq(colA.pc.style.getPropertyPriority('flex'), 'important', 'v0.2.7：主列 flex 内联 !important');
-  eq(colB.pc.style.flex, '0 0 auto', 'v0.2.7：第二个主列同样禁止 flex 压缩');
+  api.applyColumnWidth(960);
+  eq(colA.pc.style.width, '', 'v0.2.9：主列不写内联 width');
+  eq(colB.pc.style.width, '', 'v0.2.9：第二个主列也不写内联 width');
+  eq(colA.pc.style.flex, '', 'v0.2.9：主列不写内联 flex');
   ok(colA.fixed.classList.contains('xui-wide-host') && colB.fixed.classList.contains('xui-wide-host'),
     'v0.2.7：两个主列的祖先都带 .xui-wide-host');
-  eq(colA.fixed.style.width, 'auto', 'v0.2.7：祖先固定 width:990px 被解除为 auto');
-  eq(colA.fixed.style.getPropertyPriority('width'), 'important', 'v0.2.7：祖先 width auto 为 !important');
-  eq(colA.fixed.style.maxWidth, 'none', 'v0.2.7：祖先 max-width 解除为 none');
-  eq(colA.fixed.style.minWidth, '0px', 'v0.2.7：祖先 min-width 置 0');
-  eq(colB.fixed.style.width, 'auto', 'v0.2.7：第二个主列祖先固定 width 也解除');
-  eq(colA.row.style.width, 'auto', 'v0.2.7：flex 行容器（含 sidebarColumn）width 解除为 auto');
+  eq(colA.fixed.style.width, '990px', 'v0.2.9：祖先内联固定 width 不被脚本改写（由 CSS 类覆盖）');
+  eq(colA.fixed.style.maxWidth, '', 'v0.2.9：祖先不写内联 max-width');
+  eq(colA.fixed.style.minWidth, '', 'v0.2.9：祖先不写内联 min-width');
+  eq(colA.row.style.width, '', 'v0.2.9：flex 行容器不写内联 width');
+  approx(parseFloat(doc.documentElement.style.getPropertyValue('--xui-col')), 960, 'v0.2.9：--xui-col 写入 960');
 
   // (2) 大屏 header 居中留白不误扣（优先量 nav + navW 封顶）
   const hdr = doc.createElement('header');
@@ -923,12 +973,17 @@ async function main() {
   doc.body.appendChild(hdr);
   hdr.getBoundingClientRect = function () { return { width: 800 }; };
   nav.getBoundingClientRect = function () { return { width: 275 }; };
+  api.measureNavWidth();
   eq(api.availableColWidth(1e9), 1920 - 275 - 24, 'v0.2.7：availableColWidth 量 nav(275) 而非 header(800) 居中留白');
+  // v0.2.9：缓存导航宽度——导航节点变化但未重新 measure 时，availableColWidth 不读布局
   nav.getBoundingClientRect = function () { return { width: 800 }; };
+  eq(api.availableColWidth(1e9), 1920 - 275 - 24, 'v0.2.9：availableColWidth 读缓存，不触发 getBoundingClientRect');
+  api.measureNavWidth();
   eq(api.availableColWidth(1e9), 1920 - Math.round(300 * 1.15) - 24, 'v0.2.7：navW 封顶为 300 * 字号倍率');
   nav.getBoundingClientRect = function () { return { width: 0 }; };
   hdrInner.getBoundingClientRect = function () { return { width: 0 }; };
   hdr.getBoundingClientRect = function () { return { width: 250 }; };
+  api.measureNavWidth();
   eq(api.availableColWidth(1e9), 1920 - 250 - 24, 'v0.2.7：取不到 nav 时回退 header 宽度');
   hdr.remove();
 
@@ -962,24 +1017,21 @@ async function main() {
   ok(!!vc.byKey['k405'], 'v0.2.7：最新 media_key 保留');
   api.resetVideoCache();
 
-  // (5) onRoute 连续调用不残留旧定时器
-  const created = [], cleared = [];
-  const origST = win.setTimeout, origCT = win.clearTimeout;
-  win.setTimeout = function (fn, ms) { const id = origST.call(win, fn, ms); created.push(id); return id; };
-  win.clearTimeout = function (id) { cleared.push(id); return origCT.call(win, id); };
-  try {
-    api.onRoute();
-    const firstIds = created.slice();
-    eq(firstIds.length, 4, 'v0.2.7：onRoute 首次排 4 个定时器');
-    api.onRoute();
-    const secondIds = created.slice(firstIds.length);
-    eq(secondIds.length, 4, 'v0.2.7：onRoute 再次调用只排新 4 个定时器');
-    ok(firstIds.every(function (id) { return cleared.indexOf(id) >= 0; }), 'v0.2.7：onRoute 连续调用先清掉上一轮 4 个定时器');
-    eq(api.getRouteTimerCount(), 4, 'v0.2.7：当前只保留最新一轮 4 个路由定时器');
-    secondIds.forEach(function (id) { origCT.call(win, id); });
-  } finally {
-    win.setTimeout = origST; win.clearTimeout = origCT;
-  }
+  // (5) v0.2.9：onRoute 零合成 resize、异步一次、幂等去重、不拆注入物
+  let resizeEvents = 0;
+  const onResizeSpy = function () { resizeEvents += 1; };
+  win.addEventListener('resize', onResizeSpy);
+  await wait(100); // 越过 80ms 去重窗口
+  api.onRoute();
+  eq(api.getRouteTimerCount(), 1, 'v0.2.9：onRoute 只排一个 rAF 异步更新');
+  api.onRoute();
+  eq(api.getRouteTimerCount(), 1, 'v0.2.9：80ms/挂起期重复 onRoute 去重');
+  await wait(60);
+  eq(api.getRouteTimerCount(), 0, 'v0.2.9：rAF 执行后无残留任务');
+  eq(resizeEvents, 0, 'v0.2.9：onRoute 不派发任何合成 resize 事件');
+  api.onRoute(); // 80ms 内再次触发应被去重
+  eq(api.getRouteTimerCount(), 0, 'v0.2.9：短时间去重窗口内不再排队');
+  win.removeEventListener('resize', onResizeSpy);
 
   // (6) colLimiter 识别固定 width / max-width 限制；collectColDiag 选可见主列
   colA.main.remove(); colB.main.remove();
@@ -1012,6 +1064,7 @@ async function main() {
   const dFall = api.collectColDiag();
   eq(dFall.actual, 0, 'v0.2.7：都不可见时回落第一个主列');
   wrapW.remove();
+  invis.main.remove();
   if (origInnerDesc) Object.defineProperty(win, 'innerWidth', origInnerDesc);
 
   // ===================== v0.2.8 回归 =====================
@@ -1025,26 +1078,168 @@ async function main() {
     srW: srW,
   });
 
+  await v029Runtime(api, win, sr, {
+    makeTweet: makeTweet,
+    wait: wait,
+    raf: raf,
+  });
+
   finish(ctx.dom);
+}
+
+// ===================== v0.2.9 运行时回归 =====================
+async function v029Runtime(api, win, sr, h) {
+  const doc = win.document;
+  const { wait, raf } = h;
+
+  // (1) apply() 变量与 html 类写入带 lastVars/lastClass 缓存：稳态重跑零 DOM 写入
+  api.apply();
+  const rootStyle = doc.documentElement.style;
+  const rootCls = doc.documentElement.classList;
+  let varWrites = 0, classWrites = 0;
+  const origSet = rootStyle.setProperty;
+  const origToggle = rootCls.toggle;
+  try {
+    Object.defineProperty(rootStyle, 'setProperty', {
+      configurable: true,
+      value: function () { varWrites += 1; return origSet.apply(this, arguments); },
+    });
+    Object.defineProperty(rootCls, 'toggle', {
+      configurable: true,
+      value: function () { classWrites += 1; return origToggle.apply(this, arguments); },
+    });
+    api.apply();
+  } finally {
+    try { delete rootStyle.setProperty; } catch (e) { /* ignore */ }
+    try { delete rootCls.toggle; } catch (e) { /* ignore */ }
+  }
+  eq(varWrites, 0, 'v0.2.9：apply 稳态重跑不重复写任何 --xui-* 变量');
+  eq(classWrites, 0, 'v0.2.9：apply 稳态重跑不重复 toggle html 类');
+
+  // (2) 增量 DOM 观察：新增 article/媒体自动处理，不靠 250ms 全页扫描
+  const main = doc.createElement('main');
+  main.setAttribute('role', 'main');
+  doc.body.appendChild(main);
+  api.tick(); // 先把观察器挂到 main[role=main] 上（此时无新增）
+  const art = doc.createElement('article');
+  art.setAttribute('data-testid', 'tweet');
+  const box = doc.createElement('div');
+  for (let i = 0; i < 4; i++) {
+    const cell = doc.createElement('div');
+    const photo = doc.createElement('div');
+    photo.setAttribute('data-testid', 'tweetPhoto');
+    photo.appendChild(doc.createElement('img'));
+    cell.appendChild(photo);
+    box.appendChild(cell);
+  }
+  art.appendChild(box);
+  main.appendChild(art);
+  await wait(120);
+  eq(art.querySelectorAll('.xui-dl-btn').length, 4, 'v0.2.9：增量观察器为新推文 4 张图注入下载按钮');
+  eq(box.classList.contains('xui-mg'), true, 'v0.2.9：增量观察器为新推文应用九宫格');
+  const schemeNow = api.getSettings().mediaScheme || 'grid';
+  eq(box.getAttribute('data-xui-mg-sig'), '4:' + schemeNow, 'v0.2.9：九宫格容器写入 data-xui-mg-sig 签名');
+
+  // 幂等签名缓存：同一容器签名未变，applyMediaGrid() 不重复写属性
+  let attrWrites = 0;
+  const origSetAttr = box.setAttribute;
+  let boxSetAttrOk = false;
+  try {
+    Object.defineProperty(box, 'setAttribute', {
+      configurable: true,
+      value: function () { attrWrites += 1; return origSetAttr.apply(this, arguments); },
+    });
+    boxSetAttrOk = true;
+    api.applyMediaGrid();
+  } finally {
+    if (boxSetAttrOk) { try { delete box.setAttribute; } catch (e) { /* ignore */ } }
+  }
+  eq(attrWrites, 0, 'v0.2.9：九宫格签名未变时 applyMediaGrid 跳过重复写属性');
+  eq(art.querySelectorAll('.xui-dl-btn').length, 4, 'v0.2.9：自身注入节点不引发重复按钮（无自激循环）');
+
+  // (3) onRoute 零合成 resize 且不拆已注入按钮/九宫格
+  let resizeEvents = 0;
+  const onResize = function () { resizeEvents += 1; };
+  win.addEventListener('resize', onResize);
+  await wait(100);
+  api.onRoute();
+  await wait(70);
+  eq(resizeEvents, 0, 'v0.2.9：onRoute 期间 window resize 事件触发次数为 0');
+  eq(art.querySelectorAll('.xui-dl-btn').length, 4, 'v0.2.9：onRoute 不暴力销毁已注入下载按钮');
+  eq(box.classList.contains('xui-mg'), true, 'v0.2.9：onRoute 不暴力清除九宫格');
+  win.removeEventListener('resize', onResize);
+
+  // (4) refreshTheme 缓存：主题未变不重复 setAttribute
+  api.refreshTheme();
+  const rootWrap = sr.querySelector('.xui-root');
+  let themeWrites = 0;
+  if (rootWrap) {
+    const origSetAttr = rootWrap.setAttribute;
+    try {
+      Object.defineProperty(rootWrap, 'setAttribute', {
+        configurable: true,
+        value: function (name) {
+          if (name === 'data-theme') themeWrites += 1;
+          return origSetAttr.apply(this, arguments);
+        },
+      });
+      api.refreshTheme();
+    } finally {
+      try { delete rootWrap.setAttribute; } catch (e) { /* ignore */ }
+    }
+  }
+  eq(themeWrites, 0, 'v0.2.9：主题未变时 refreshTheme 不重复写 data-theme');
+
+  // (5) patchHistory 异步派发：不在 replaceState 调用栈同步派发
+  let locEvents = 0;
+  const onLoc = function () { locEvents += 1; };
+  win.addEventListener('xui:locationchange', onLoc);
+  try {
+    win.history.replaceState(null, '', '/home');
+    await wait(20);
+    eq(locEvents, 0, 'v0.2.9：同路径 replaceState 不派发 xui:locationchange');
+    win.history.replaceState(null, '', '/notifications');
+    eq(locEvents, 0, 'v0.2.9：replaceState 调用栈同步阶段不派发（异步化）');
+    await wait(30);
+    eq(locEvents, 1, 'v0.2.9：微任务/异步后派发一次 xui:locationchange');
+    win.history.replaceState(null, '', '/home');
+    await wait(120);
+  } finally {
+    win.removeEventListener('xui:locationchange', onLoc);
+  }
+
+  // (6) resetInjected 仍可显式清理（供暂停/测试）
+  api.resetInjected();
+  eq(art.querySelectorAll('.xui-dl-btn').length, 0, 'v0.2.9：显式 resetInjected 仍能清理下载按钮');
+  eq(box.classList.contains('xui-mg'), false, 'v0.2.9：显式 resetInjected 仍能清理九宫格');
+  main.remove();
 }
 
 // ===================== v0.2.8 运行时回归 =====================
 async function v028Runtime(api, win, sr, h) {
   const doc = win.document;
   const { makeTweet, raf, wait, setRange, colRng } = h;
-  // 先让前面 v0.2.7 用例触发的路由「安静期」（600ms）走完，否则 scanNow 会被跳过
-  await wait(800);
+  await wait(120);
 
-  // ---- (1) #layers 反向缩放 + 操作栏解除 425px（样式表实际写入） ----
+  // ---- (1) v0.2.9：彻底移除整页/容器级 zoom，改为内容叶级缩放 + 操作栏解除 425px ----
   const styleText = doc.getElementById('xui-style').textContent;
-  ok(styleText.indexOf('#layers{ zoom: var(--xui-inv, 1) !important; width: 100vw !important; }') >= 0,
-    'v0.2.8：样式表含 #layers 反向缩放 + 100vw');
-  ok(styleText.indexOf('#layers [role="dialog"]{ zoom: var(--xui-dlg-zoom, 1) !important; }') >= 0,
-    'v0.2.8：样式表含 #layers 弹窗倍率');
-  ok(styleText.indexOf('#react-root [role="dialog"]:not(#layers [role="dialog"]){') >= 0,
-    'v0.2.8：样式表含 #react-root 其余弹窗 calc(inv * dlg)');
-  ok(styleText.indexOf('zoom: calc(var(--xui-inv, 1) * var(--xui-dlg-zoom, 1)) !important;') >= 0,
-    'v0.2.8：弹窗倍率为 calc 乘积（非被压死的固定值）');
+  ok(styleText.indexOf('#layers{ zoom:') < 0 && styleText.indexOf('width: 100vw !important; }') < 0,
+    'v0.2.9：样式表删除 #layers 反向缩放/宽度改写');
+  ok(!/#react-root\{[^}]*zoom\s*:/.test(styleText), 'v0.2.9：样式表删除 #react-root 整页 zoom');
+  ok(styleText.indexOf('width: min(calc(var(--xui-col, 900) * 1px), 100%) !important;') >= 0,
+    'v0.2.9：样式表 primaryColumn 采用纯 CSS min(--xui-col,100%)');
+  ok(styleText.indexOf('zoom: var(--xui-fs-main, 1) !important;') >= 0,
+    'v0.2.9：样式表含主列内容叶级缩放 --xui-fs-main');
+  ok(styleText.indexOf('header[role="banner"] nav [dir="auto"]{ zoom: var(--xui-gs, 1);') >= 0 ||
+    styleText.indexOf('header[role="banner"] nav [dir="auto"]{ zoom: var(--xui-gs, 1) !important; }') >= 0,
+    'v0.2.9：左侧导航文本叶级缩放 --xui-gs');
+  ok(styleText.indexOf('[data-testid="sidebarColumn"] [dir="auto"]{ zoom: var(--xui-fs-sidebar, 1) !important; }') >= 0,
+    'v0.2.9：右侧栏文本叶级缩放 --xui-fs-sidebar');
+  ok(styleText.indexOf('[role="dialog"] [data-testid="tweetText"],') >= 0 &&
+    styleText.indexOf('zoom: var(--xui-fs-modal, 1) !important; }') >= 0,
+    'v0.2.9：弹窗内文本叶级缩放 --xui-fs-modal');
+  ok(!/\[data-testid="tweetText"\][^{]*\{[^}]*width\s*:\s*100%/.test(styleText),
+    'v0.2.9：叶级缩放不对内容块强写 width:100%');
   ok(styleText.indexOf('article[data-testid="tweet"] [role="group"]{ max-width: none !important; width: 100% !important; }') >= 0,
     'v0.2.8：样式表解除操作栏 425px 并撑满列宽');
   ok(styleText.indexOf('html.xui-hide-trends main[role="main"]{ justify-content: center !important; }') >= 0,
@@ -1055,8 +1250,8 @@ async function v028Runtime(api, win, sr, h) {
   ok(styleText.indexOf('.xui-mg[data-expanded="1"] > *{ height:auto !important; }') >= 0,
     'v0.2.8：展开态格高 auto');
 
-  // ---- (2) 弹窗倍率覆盖真正落到 --xui-dlg-zoom ----
-  eq(doc.documentElement.style.getPropertyValue('--xui-dlg-zoom'), '1', 'v0.2.8：未开覆盖时 --xui-dlg-zoom=1');
+  // ---- (2) 弹窗倍率覆盖落到 --xui-fs-modal（未覆盖为 1，开启后 1.2） ----
+  eq(doc.documentElement.style.getPropertyValue('--xui-fs-modal'), '1', 'v0.2.9：未开覆盖时 --xui-fs-modal=1');
   sr.querySelector('.xui-navitem[data-cat="read"]').click();
   const modalRow = sr.querySelector('.xui-row[data-region="modal"]');
   const modalCb = modalRow.querySelector('.xui-ov');
@@ -1064,10 +1259,10 @@ async function v028Runtime(api, win, sr, h) {
   modalCb.checked = true;
   modalCb.dispatchEvent(new win.Event('change', { bubbles: true }));
   await setRange(modalRng, 120, { full: true });
-  approx(parseFloat(doc.documentElement.style.getPropertyValue('--xui-dlg-zoom')), 1.2,
-    'v0.2.8：开启弹窗覆盖后 --xui-dlg-zoom=1.2', 1e-6);
+  approx(parseFloat(doc.documentElement.style.getPropertyValue('--xui-fs-modal')), 1.2,
+    'v0.2.9：开启弹窗覆盖后 --xui-fs-modal=1.2', 1e-6);
   modalRow.querySelector('.xui-revert').click();
-  eq(doc.documentElement.style.getPropertyValue('--xui-dlg-zoom'), '1', 'v0.2.8：复原后 --xui-dlg-zoom 回到 1');
+  eq(doc.documentElement.style.getPropertyValue('--xui-fs-modal'), '1', 'v0.2.9：复原后 --xui-fs-modal 回到 1');
 
   // ---- (3) 引用推文 / 外链卡片媒体排除 ----
   function mkImgTweet(withCard) {
@@ -1409,6 +1604,23 @@ async function v028Runtime(api, win, sr, h) {
   api.scanNow();
   eq(win.location.pathname, '/home', 'v0.2.8：测试页面路径为 /home');
   ok(tabClicked, 'v0.2.8：/home 下 defaultFollowing 仍然生效');
+  // v0.2.9：从详情返回主页时 didDefaultFollowing 不再被 onRoute 重置，绝不再点标签导致重载
+  let tabClicked2 = false;
+  tablist.remove();
+  const tablist2 = doc.createElement('div');
+  tablist2.setAttribute('role', 'tablist');
+  const tab2 = doc.createElement('div');
+  tab2.setAttribute('role', 'tab');
+  tab2.textContent = 'Following';
+  tab2.addEventListener('click', () => { tabClicked2 = true; });
+  tablist2.appendChild(tab2);
+  doc.body.appendChild(tablist2);
+  await wait(100);
+  api.onRoute();
+  await wait(60);
+  api.scanNow();
+  eq(tabClicked2, false, 'v0.2.9：onRoute 返回主页不再重置 didDefaultFollowing 重点 Following');
+  tablist2.remove();
   defCb.checked = false;
   defCb.dispatchEvent(new win.Event('change', { bubbles: true }));
 
@@ -1428,7 +1640,7 @@ async function v028Runtime(api, win, sr, h) {
   api.tick();
   const stNew = doc.getElementById('xui-style');
   ok(!!stNew && stNew.textContent.length > 1000, 'v0.2.8：样式元素被删后 tick 重建并写入内容');
-  ok(!!stNew && stNew.textContent.indexOf('#layers') >= 0, 'v0.2.8：重建后的样式仍含完整规则');
+  ok(!!stNew && stNew.textContent.indexOf('zoom: var(--xui-fs-main, 1) !important;') >= 0, 'v0.2.9：重建后的样式仍含完整规则');
 
   // ---- (13) 一键暂停 / 恢复 ----
   const mainP = doc.createElement('main');
@@ -1442,7 +1654,7 @@ async function v028Runtime(api, win, sr, h) {
   api.markWideAncestors();
   api.applyColumnWidth(900);
   ok(wrapP.classList.contains('xui-wide-host'), 'v0.2.8：暂停前祖先带 wide-host');
-  ok(!!pcP.style.width, 'v0.2.8：暂停前主列有内联宽度');
+  eq(pcP.style.width, '', 'v0.2.9：暂停前主列不写内联宽度（纯 CSS 宽度）');
   const t4 = makeTweet(4);
   api.scanNow();
   ok(t4.box.classList.contains('xui-mg'), 'v0.2.8：暂停前九宫格生效');
@@ -1471,7 +1683,7 @@ async function v028Runtime(api, win, sr, h) {
   ok(doc.getElementById('xui-style').textContent.length > 1000, 'v0.2.8：恢复后样式重建');
   await wait(320);
   api.scanNow();
-  ok(doc.getElementById('xui-style').textContent.indexOf('#layers') >= 0, 'v0.2.8：恢复后样式内容完整');
+  ok(doc.getElementById('xui-style').textContent.indexOf('zoom: var(--xui-fs-main, 1) !important;') >= 0, 'v0.2.9：恢复后样式内容完整');
   ok(t4.box.classList.contains('xui-mg'), 'v0.2.8：恢复后九宫格重新应用');
 
   // 清理暂停测试创建的主列

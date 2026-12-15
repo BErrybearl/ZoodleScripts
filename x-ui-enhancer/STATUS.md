@@ -2,30 +2,23 @@
 
 ## 当前
 
-- 版本：[x-ui-enhancer.user.js](x-ui-enhancer.user.js) 0.2.8。安装、试用与开发步骤见 [README.md](README.md)。
+- 版本：[x-ui-enhancer.user.js](x-ui-enhancer.user.js) 0.2.9。安装、试用与开发步骤见 [README.md](README.md)。
 - 已并入 `zoodle-scripts` 公开合集仓（第 3 个脚本，与 universal-clipper / yt-time-sort 同仓），脚本头部带 Raw `@updateURL` / `@downloadURL`，可由脚本管理器自动更新。
 - 功能：阅读与宽度（字号 85–150% + 预设档位 / 分区块覆盖 / 列宽 600–1400px + 预设档位 / 行高与加粗 / 媒体自适应）＋ 三大去噪（13 开关，默认全关）＋ 多图（3 张以上）九宫格（3/4/5–9 布局 + 三方案，默认开；1–2 张原生）＋ 媒体下载与推文截图一键分享（原图 / 视频 mp4 / 流式直链 / 全部下载 / 推文卡片 PNG 复制与保存 / 一键复制纯净链接与 Markdown 引用）＋ 右下角等比胶囊 + 就地浮层设置（三态主题、顶部标签页、搜索与空状态、一键暂停脚本、快捷键 `Alt+,` / `Alt+[/]` / `Alt+↑↓`）＋ 自定义 CSS 兜底。
-- 0.2.8：① **弹层偏移与按钮等比缩放**：反向缩放上移至 `#layers`（`width:100vw`），修复分享菜单/`...` 菜单因二次 zoom 错位；合并弹窗倍率规则修特异性压死；解除 `article [role="group"]` `425px` 限制与 `TopBarContainer`/`card.wrapper` 限制；隐藏右侧栏自动居中；Shadow DOM 统一 `--u` 令牌实现胶囊/开关/控件等比缩放；「全部下载」与角落下载按钮改 X 原生 ghost + 内联 SVG + 下载三态 + 修隐形点击热区。② **多模型交叉审查缺陷修复**：排除引用推文媒体串扰；操作栏锚定 reply group；`resolveVideoFromCache` 已知 ID 不再错下别条视频；补齐 `inlineVideo`、修 `defaultFollowing` `/home`、`hideTopBar` 改取消吸顶、收窄 Grok 与 `isPromoted`；滑块拖动 rAF 轻量化、`MutationObserver` `subtree` + 后台零轮询、`unsafeWindow.history` + 仅 `pathname` 变化重置、三态主题（Light/Dim/Lights Out）。③ **新功能**：零依赖原生 Canvas 2D **推文截图一键分享**（`GM_xmlhttpRequest` 防跨域污染，单击复制 PNG 到剪贴板、`Shift+单击` 保存 PNG）、一键预设档位、一键复制纯净链接/Markdown 引用、一键暂停脚本。
-- 离线测试：`tests/test-x-ui-enhancer.js` 共 **549** 项断言全绿并接入 `npm test`（全仓 665/0，元数据 0 问题）；`tests/headless-colwidth.js`（无头 Edge 1920×1080 真实 X 结构）实测 PASS：列宽 700→700px / 1200→1200px、分享菜单对齐 `dx=-0.02px, dy=-0.02px`、操作栏 `1200px`、弹窗倍率 `1.2`、胶囊 `115%→43.69px / 140%→53.19px`、推文截图 Canvas `1376×428` PNG。
-- 已知限制：未做真机逐项验证（选择器随 X 改版可能失效）；流式视频直链依赖旁听到的 GraphQL `video_info.variants`（需该推文响应已加载；仅有 m3u8 时只能给直链用外部工具下），X 改结构则退化为提示；推广帖识别为启发式；「视频内嵌播放 / 默认停在 Following / 还原外链标题」为实验项、尽力而为。
+- 0.2.9（DeepSeek 独立复核 + 根治修复）：① **彻底移除容器级 `zoom`**：删除 `#react-root`、`#layers`、`primaryColumn`、`sidebarColumn` 上的 `zoom`，字号缩放改由内容文本叶变量（`--xui-fs-main` / `--xui-fs-sidebar` / `--xui-fs-modal` / `--xui-gs`）驱动，消除 Chromium 128+ 标准化 `zoom` 下 X 虚拟列表坐标失配导致的下滑白块与整屏空白；列宽直接为 CSS px，弹层天然 1:1 零偏移。② **消除返回主页过度刷新**：删除 `nudgeResize()`（零合成 `resize`）、路由不再暴力 `resetInjected()`、删除 4 次定时 `apply()` 与 `didDefaultFollowing` 重置，`patchHistory()` 异步化 + 80ms 去重。③ **根除滚动高频回流**：移除 `setInterval(4000)`、`colObserver` 60ms 自激循环与 8 层祖先内联样式写回；`apply()` 变量/类 diff 缓存、`availableColWidth()` 缓存导航宽、`domObserver` 改为 `addedNodes` 增量队列 + rAF 合并、`addDownloadButtons()` 零 `getComputedStyle`、`applyMediaGrid()` 签名缓存、删除 `tweetPhoto img { max-height: 75vh }` 留白隐患。
+- 离线测试：`tests/test-x-ui-enhancer.js` 共 **593** 项断言全绿并接入 `npm test`（全仓 709/0，元数据 0 问题）；`tests/headless-colwidth.js`（无头 Edge 1920×1080 真实 X 结构）实测 PASS：容器 `zoom` 全为 `1`、列宽 700→700px / 1200→1200px、分享菜单对齐 `dx=0px, dy=0px`、推文正文 `115%→1.15 / 140%→1.4`、`onRoute` `resize=0` 且保留注入物、胶囊 `115%→43.69px / 140%→53.19px`、推文截图 Canvas `1376×428` PNG。
+- 已知限制：流式视频直链依赖旁听到的 GraphQL `video_info.variants`；推广帖识别为启发式；「视频内嵌播放 / 默认停在 Following / 还原外链标题」为实验项。
 
-## 设计与约束
+## 决定与约束
 
 - 单文件用户脚本、零运行时依赖，不转浏览器扩展、不加构建框架、不新增运行时 CDN；`node_modules/` 不入库。
-- 视觉改动集中在单个 `<style>` + CSS 自定义属性 + `html` 状态类，不逐元素写内联样式；全局放大用 `#react-root { zoom }` 并做宽度反算防溢出；列宽给主列祖先链打 `.xui-wide-host` 解除包裹层 `max-width`，`main` 保留 100% 上限；弹窗/灯箱用 `--xui-inv` 反向缩放。
-- 列宽祖先链用 `.xui-wide-host` 只加不删：`markWideAncestors` 绝不按计算样式 break、也不清理其它节点上的该类（否则路由过渡多个 `primaryColumn` 并存时会误删当前主列的类导致宽度被夹）；`resetInjected` 只清九宫格类/下载按钮，不碰 `.xui-wide-host` 与缩放变量。
-- 设置面板为独立 Shadow DOM（`all: initial` 隔离），右下角胶囊 + 就地浮层（顶部标签页 + 内容区 + 底栏），即时生效、无保存按钮；面板字号用独立倍率 `--xui-ui-gs` 跟随全局，深浅色按 X 背景亮度自动适配。
-- 每个功能模块 `try/catch` 降级，单模块失效不影响其它；下载仅在用户点击时经 `GM_download` 向 X 的 CDN 取该媒体文件本身，无其它网络请求。
-- 公开仓隐私：`@namespace` 为中性 `zoodle-scripts/x-ui-enhancer`；源码不含个人路径 / 账号 / WorkHub 字样；不使用 `WebSocket` / `eval` / 动态构造函数。网络侧仅「流式视频直链下载」会**被动旁听**页面已有的 `fetch`/`XMLHttpRequest`（`__xuiHooked` 幂等、只 `clone()` 旁读 GraphQL、不改原请求与返回、失败静默、不上报），且只读 X 返回的 `video_info.variants`。
+- **严禁对滚动/虚拟化容器加 CSS `zoom`**：绝不对 `html` / `body` / `#react-root` / `#layers` / `main` / `primaryColumn` / `sidebarColumn` / `cellInnerDiv` / `article` 施加 `zoom`；字号倍率只作用于内部内容文本叶。
+- 列宽由纯 CSS `!important` + `.xui-wide-host`（`WeakSet` 缓存，只对新挂载 `primaryColumn` 标记一次、不写祖先内联样式、不挂 `colObserver`）驱动，`main` 保留 100% 上限。
+- 路由切换不派发合成 `resize`、不暴力拆注入物；滚动期间 `domObserver` 只做 `addedNodes` 增量队列 + rAF 合并，不跑全量 `querySelectorAll('article')` 与周期定时器。
+- 设置面板为独立 Shadow DOM（`all: initial` 隔离），右下角胶囊 + 就地浮层，即时生效、无保存按钮；每个功能模块 `try/catch` 降级。
+- 公开仓隐私：`@namespace` 为中性 `zoodle-scripts/x-ui-enhancer`；源码不含个人路径 / 账号 / WorkHub 字样；不使用 `WebSocket` / `eval` / 动态构造函数；网络侧仅被动旁听 GraphQL `video_info.variants`。
 
 ## 待办
 
-- 真机逐项核对选择器命中：推广帖识别、趋势栏 / 推荐模块 / Grok·Calls·Money / 浏览量 / 顶栏 / 时间线边框 / 搜索栏的隐藏。
-- 真机确认列宽 600–1400 滑块明显改变主列宽度、无横向溢出、字号放大后换行正常；拖动时看「宽度与布局 → 列宽诊断」的实际 px / 窗口上限 / 限制祖先；确认胶囊拖动/隐藏/记忆位置、面板展开状态、脚本菜单入口可用。
-- 真机确认新面板：顶部标签滚动、搜索与「含匹配」、改动徽标与 ↺ 复原、恢复分类/全局重置确认、面板字号随全局缩放、<560 两行布局、深色对比度。
-- 真机重点验缩放副作用修复：放大后点开大图/推文详情，评论区是否完整、弹窗是否回到 1:1；确认弹窗文字不放大是否可接受。
-- 真机确认多图：1–2 张保持 X 原生（不再套宫格/黑底）、3/4/5–9 张布局、三方案切换均铺满无黑边、超 9 张「+N」展开、图片点击仍开原生大图、下载按钮不干扰。核对下载按钮注入。
-- 真机重点验 v0.2.4 视频直链：点开推文详情/时间线视频后点下载，blob 视频能取到 mp4 直链下载；仅 m3u8 时出现直链+复制框；确认 hook 不影响原视频播放与页面其它请求（GraphQL 结构以真实响应为准）。
-- 真机重点验 v0.2.4 路由往返：时间线→详情→返回，时间线正常渲染、不空白、滚动与列宽/缩放正常；反复往返多次仍稳定。
-- 真机重点验 v0.2.8：分享/`...` 菜单是否精准贴合按钮不偏移；操作栏按钮是否随列宽拉开、全部下载/截图/胶囊按钮是否等比协调；一键推文截图复制剪贴板与 `Shift+单击` 保存 PNG 效果；三态主题、预设档位、滑块拖动流畅度与一键暂停脚本。
-
+- 真机验证 v0.2.9：从推文详情多次返回主页 `/home`，确认不再闪白重载；在时间流持续下滑数千像素，确认不再出现白块或整屏变白；确认字号 115%–140%、列宽 600–1400px、分享菜单对齐、推文截图与九宫格均正常。
+- 真机逐项核对去噪选择器命中与 v0.2.4 视频直链下载。
