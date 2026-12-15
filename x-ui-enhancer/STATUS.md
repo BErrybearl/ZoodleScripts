@@ -2,23 +2,21 @@
 
 ## 当前
 
-- 版本：[x-ui-enhancer.user.js](x-ui-enhancer.user.js) 0.2.9。安装、试用与开发步骤见 [README.md](README.md)。
+- 版本：[x-ui-enhancer.user.js](x-ui-enhancer.user.js) 0.3.0。安装、试用与开发步骤见 [README.md](README.md)。
 - 已并入 `zoodle-scripts` 公开合集仓（第 3 个脚本，与 universal-clipper / yt-time-sort 同仓），脚本头部带 Raw `@updateURL` / `@downloadURL`，可由脚本管理器自动更新。
-- 功能：阅读与宽度（字号 85–150% + 预设档位 / 分区块覆盖 / 列宽 600–1400px + 预设档位 / 行高与加粗 / 媒体自适应）＋ 三大去噪（13 开关，默认全关）＋ 多图（3 张以上）九宫格（3/4/5–9 布局 + 三方案，默认开；1–2 张原生）＋ 媒体下载与推文截图一键分享（原图 / 视频 mp4 / 流式直链 / 全部下载 / 推文卡片 PNG 复制与保存 / 一键复制纯净链接与 Markdown 引用）＋ 右下角等比胶囊 + 就地浮层设置（三态主题、顶部标签页、搜索与空状态、一键暂停脚本、快捷键 `Alt+,` / `Alt+[/]` / `Alt+↑↓`）＋ 自定义 CSS 兜底。
-- 0.2.9（DeepSeek 独立复核 + 根治修复）：① **彻底移除容器级 `zoom`**：删除 `#react-root`、`#layers`、`primaryColumn`、`sidebarColumn` 上的 `zoom`，字号缩放改由内容文本叶变量（`--xui-fs-main` / `--xui-fs-sidebar` / `--xui-fs-modal` / `--xui-gs`）驱动，消除 Chromium 128+ 标准化 `zoom` 下 X 虚拟列表坐标失配导致的下滑白块与整屏空白；列宽直接为 CSS px，弹层天然 1:1 零偏移。② **消除返回主页过度刷新**：删除 `nudgeResize()`（零合成 `resize`）、路由不再暴力 `resetInjected()`、删除 4 次定时 `apply()` 与 `didDefaultFollowing` 重置，`patchHistory()` 异步化 + 80ms 去重。③ **根除滚动高频回流**：移除 `setInterval(4000)`、`colObserver` 60ms 自激循环与 8 层祖先内联样式写回；`apply()` 变量/类 diff 缓存、`availableColWidth()` 缓存导航宽、`domObserver` 改为 `addedNodes` 增量队列 + rAF 合并、`addDownloadButtons()` 零 `getComputedStyle`、`applyMediaGrid()` 签名缓存、删除 `tweetPhoto img { max-height: 75vh }` 留白隐患。
-- 离线测试：`tests/test-x-ui-enhancer.js` 共 **593** 项断言全绿并接入 `npm test`（全仓 709/0，元数据 0 问题）；`tests/headless-colwidth.js`（无头 Edge 1920×1080 真实 X 结构）实测 PASS：容器 `zoom` 全为 `1`、列宽 700→700px / 1200→1200px、分享菜单对齐 `dx=0px, dy=0px`、推文正文 `115%→1.15 / 140%→1.4`、`onRoute` `resize=0` 且保留注入物、胶囊 `115%→43.69px / 140%→53.19px`、推文截图 Canvas `1376×428` PNG。
-- 已知限制：流式视频直链依赖旁听到的 GraphQL `video_info.variants`；推广帖识别为启发式；「视频内嵌播放 / 默认停在 Following / 还原外链标题」为实验项。
+- 0.3.0（11 路 GLM / MiniMax / DeepSeek 并发复核 + DeepSeek 修订）：① **媒体与操作栏根治**：删除媒体盒无条件 `position: relative !important`，改为零特异性 `:where(...) { position: relative; }` + 仅 `static` 节点加 `.xui-dl-anchor`，解决单图高度塌陷；视频 `max-height: 75vh` 限定非全屏并显式加 `:fullscreen` 还原与隐藏下载按钮；单图复用前主动清 `.xui-mg`；混排排除扩至 `videoComponent`/`<video>` 且保护媒体子元素；`ownMediaIn` 去嵌套重复；操作栏按钮补 `align-self: center !important`，相机图标改为线性描边 + 浅灰配色。② **排版与运行时加固**：防嵌套 `[dir="auto"]` 二次 `zoom` 叠乘、补全遗漏阅读区、修隐藏侧栏居中；观察器覆盖 `#layers`、既有 `article` 内部重渲染与 200 队列溢出全量兜底；修 `measureNavWidth` 首屏锁死 0、后台冷启动恢复、`onRoute` 尾部合并、`teardownPaused` 不删原生内联 style、Shadow DOM `composedPath` 快捷键守卫、`cycleColPreset` 上边界与拖拽消抖；GraphQL 加 `video_info` 预筛与 `fetch` 同步 clone；截图改原图/400px 头像并保留 emoji；下线 `restoreExternalTitles`，去噪新增清爽/极简预设，HLS 新增复制 ffmpeg 命令。
+- 离线测试：`tests/test-x-ui-enhancer.js` 共 **705** 项断言全绿并接入 `npm test`（全仓 **821/0**，元数据 0 问题）；`tests/headless-colwidth.js`（无头 Edge CDP 1920×1080 真实 X 结构）实测 **PASS**：容器 `zoom` 全为 `1`、单图 `position=absolute` / `height=270px` 不塌陷、全屏视频 `max-height=none` 且隐藏下载按钮、混排不进宫格、详情页操作栏按钮垂直居中偏差 `0.01px`、嵌套 `[dir="auto"]` 不叠乘、分享菜单对齐 `dx=0px, dy=0px`、`onRoute` `resize=0`、推文截图 Canvas `1376×428` PNG。
+- 已知限制：流式视频直链依赖旁听到的 GraphQL `video_info.variants`；推广帖识别为启发式；「视频内嵌播放 / 默认停在 Following」为实验项（位于「高级」分类）。
 
 ## 决定与约束
 
 - 单文件用户脚本、零运行时依赖，不转浏览器扩展、不加构建框架、不新增运行时 CDN；`node_modules/` 不入库。
-- **严禁对滚动/虚拟化容器加 CSS `zoom`**：绝不对 `html` / `body` / `#react-root` / `#layers` / `main` / `primaryColumn` / `sidebarColumn` / `cellInnerDiv` / `article` 施加 `zoom`；字号倍率只作用于内部内容文本叶。
-- 列宽由纯 CSS `!important` + `.xui-wide-host`（`WeakSet` 缓存，只对新挂载 `primaryColumn` 标记一次、不写祖先内联样式、不挂 `colObserver`）驱动，`main` 保留 100% 上限。
-- 路由切换不派发合成 `resize`、不暴力拆注入物；滚动期间 `domObserver` 只做 `addedNodes` 增量队列 + rAF 合并，不跑全量 `querySelectorAll('article')` 与周期定时器。
+- **严禁对滚动/虚拟化容器加 CSS `zoom`**，亦**严禁对 `[data-testid="tweetPhoto"]` / `videoPlayer` / `videoComponent` 施加无条件 `position: relative !important`**（只允许零特异性 `:where(...)` 回退或仅 `static` 节点加 `.xui-dl-anchor`）。
+- 列宽由纯 CSS `!important` + `.xui-wide-host` 驱动，`main` 保留 100% 上限；路由切换不派发合成 `resize`、不暴力拆注入物；滚动期间 `domObserver` 走 `addedNodes` 增量队列 + rAF 合并并覆盖 `#layers`。
 - 设置面板为独立 Shadow DOM（`all: initial` 隔离），右下角胶囊 + 就地浮层，即时生效、无保存按钮；每个功能模块 `try/catch` 降级。
-- 公开仓隐私：`@namespace` 为中性 `zoodle-scripts/x-ui-enhancer`；源码不含个人路径 / 账号 / WorkHub 字样；不使用 `WebSocket` / `eval` / 动态构造函数；网络侧仅被动旁听 GraphQL `video_info.variants`。
+- 公开仓隐私：`@namespace` 为中性 `zoodle-scripts/x-ui-enhancer`；源码不含个人路径 / 账号 / WorkHub 字样；不使用 `WebSocket` / `eval` / 动态构造函数；网络侧仅被动旁听含 `video_info` 的 GraphQL 响应。
 
 ## 待办
 
-- 真机验证 v0.2.9：从推文详情多次返回主页 `/home`，确认不再闪白重载；在时间流持续下滑数千像素，确认不再出现白块或整屏变白；确认字号 115%–140%、列宽 600–1400px、分享菜单对齐、推文截图与九宫格均正常。
-- 真机逐项核对去噪选择器命中与 v0.2.4 视频直链下载。
+- 真机验证 v0.3.0：单图加载、视频最大化全屏、视频+图片混排、详情页与时间流操作栏按钮居中与视觉一致性、返回主页不闪白与长距离下滑不空白、去噪预设与高清带 emoji 推文截图。
+- 按需从 v0.3.x 候选挑项推进（本地关键词/作者静音、中英文分语言倍率、看原图直链/灯箱大图下载、媒体最大高度可控滑块）。

@@ -24,6 +24,9 @@
   #layers { position: fixed; top: 0; left: 0; height: 100%; pointer-events: none; }
   /* X 原生把推文操作栏限制在 425px，脚本应解除它并让按钮随列宽铺开 */
   .bar-group { max-width: 425px; display: flex; gap: 8px; }
+  /* 详情页操作栏被拉高：按钮必须 align-self:center 才不贴顶 */
+  .detail-group { max-width: 425px; display: flex; align-items: stretch; gap: 8px; height: 48px; }
+  .detail-group [data-testid="reply"] { align-self: center; height: 20px; }
   .dlg { width: 240px; height: 60px; background: #fff; border: 1px solid #ccc; margin: 8px; }
 </style>
 </head>
@@ -46,8 +49,35 @@
                 <button type="button" id="shareBtn">分享</button>
               </div>
             </article>
+            <!-- v0.3.0：真实 X 单图结构（比例盒 + tweetPhoto 原生 absolute inset:0 + 背景图 + opacity:0 img） -->
+            <article data-testid="tweet" id="singleImgTweet">
+              <div id="singleMediaWrap" style="position:relative;width:480px;height:270px;">
+                <div data-testid="tweetPhoto" id="singlePhoto" style="position:absolute;inset:0;">
+                  <div id="singlePhotoBg" style="position:absolute;inset:0;padding-bottom:56.25%;background-image:url(&quot;data:image/gif;base64,R0lGODlhAQABAAAAACw=&quot;);background-size:cover;background-position:center;"></div>
+                  <img id="singlePhotoImg" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;">
+                </div>
+              </div>
+            </article>
+            <!-- v0.3.0：详情页被拉高的操作栏（按钮垂直居中） -->
+            <article data-testid="tweet" id="detailTweet">
+              <div data-testid="User-Name"><a href="/alice">@alice</a><a href="/alice/status/124">now</a></div>
+              <div data-testid="tweetText">详情正文</div>
+              <div role="group" class="detail-group" id="detailGroup">
+                <button type="button" data-testid="reply" id="detailReply">回复</button>
+                <button type="button">转发</button>
+              </div>
+            </article>
+            <!-- v0.3.0：视频全屏规则实测用 -->
+            <article data-testid="tweet" id="fsTweet">
+              <div data-testid="videoPlayer" id="fsVideoPlayer" style="position:relative;width:300px;height:200px;background:#000;">
+                <video id="fsVideo" style="width:200px;height:120px;"></video>
+              </div>
+            </article>
           </div>
-          <div data-testid="sidebarColumn">side</div>
+          <div data-testid="sidebarColumn">
+            side
+            <div dir="auto" id="dirOuter">外层文字<div dir="auto" id="dirInner">内层文字</div></div>
+          </div>
         </div>
       </div>
     </main>
@@ -141,6 +171,32 @@
       out.tweetH115 = tweetText ? Math.round(tweetText.getBoundingClientRect().height * 100) / 100 : null;
       out.tweetTextWidthRule = tweetText ? getComputedStyle(tweetText).width : null;
 
+      // ---- v0.3.0：真实 X 单图结构不得塌陷 ----
+      var singlePhoto = document.getElementById('singlePhoto');
+      out.singlePhotoPos = singlePhoto ? getComputedStyle(singlePhoto).position : null;
+      out.singlePhotoHeight = singlePhoto ? Math.round(singlePhoto.getBoundingClientRect().height * 100) / 100 : null;
+      out.singlePhotoBtnCount = document.querySelectorAll('#singleImgTweet .xui-dl-btn').length;
+      out.singlePhotoAnchor = singlePhoto ? singlePhoto.classList.contains('xui-dl-anchor') : null;
+
+      // ---- v0.3.0：详情页操作栏按钮垂直对齐 ----
+      var detailShot = document.querySelector('#detailTweet .xui-shot-btn');
+      var detailReply = document.getElementById('detailReply');
+      out.detailShotFound = !!detailShot;
+      out.detailShotAlignSelf = detailShot ? getComputedStyle(detailShot).alignSelf : null;
+      if (detailShot && detailReply) {
+        var dsr = detailShot.getBoundingClientRect();
+        var drr = detailReply.getBoundingClientRect();
+        out.detailCenterDiff = Math.round(Math.abs((dsr.top + dsr.bottom) / 2 - (drr.top + drr.bottom) / 2) * 100) / 100;
+      } else {
+        out.detailCenterDiff = null;
+      }
+
+      // ---- v0.3.0：嵌套 [dir="auto"] 防 zoom 叠乘 ----
+      var dirOuter = document.getElementById('dirOuter');
+      var dirInner = document.getElementById('dirInner');
+      out.dirOuterZoom = dirOuter ? getComputedStyle(dirOuter).zoom : null;
+      out.dirInnerZoom = dirInner ? getComputedStyle(dirInner).zoom : null;
+
       // ---- v0.2.9：#layers 分享菜单定位对齐（天然 1:1，误差应 <= 2px） ----
       var shareBtn = document.getElementById('shareBtn');
       var br = shareBtn.getBoundingClientRect();
@@ -213,6 +269,35 @@
       out.compactScheme = t3.box.getAttribute('data-scheme');
       out.compactGap = getComputedStyle(t3.box).gap;
       out.compactAspect = getComputedStyle(t3.box).aspectRatio;
+
+      // ---- v0.3.0：含 videoComponent 的 3 媒体图文混排不进九宫格 ----
+      var mixArt = document.createElement('article');
+      mixArt.setAttribute('data-testid', 'tweet');
+      var mixBox = document.createElement('div');
+      for (var mi = 0; mi < 2; mi++) {
+        var mCell = document.createElement('div');
+        var mPhoto = document.createElement('div');
+        mPhoto.setAttribute('data-testid', 'tweetPhoto');
+        var mImg = document.createElement('img');
+        mImg.src = PIXEL;
+        mPhoto.appendChild(mImg);
+        mCell.appendChild(mPhoto);
+        mixBox.appendChild(mCell);
+      }
+      var mixVideoComp = document.createElement('div');
+      mixVideoComp.setAttribute('data-testid', 'videoComponent');
+      var mixVideoPlayer = document.createElement('div');
+      mixVideoPlayer.setAttribute('data-testid', 'videoPlayer');
+      mixVideoPlayer.appendChild(document.createElement('video'));
+      mixVideoComp.appendChild(mixVideoPlayer);
+      mixBox.appendChild(mixVideoComp);
+      mixArt.appendChild(mixBox);
+      document.body.appendChild(mixArt);
+      window.__xuiEnhancer.scanNow();
+      await wait(50);
+      out.mixGridClass = mixBox.classList.contains('xui-mg');
+      out.mixMediaCount = mixBox.children.length;
+      mixArt.remove();
 
       // ---- v0.2.9：② 推文正文随 fontScale 正确放大 + 胶囊等比缩放 ----
       setFont(140);
@@ -290,7 +375,30 @@
     }
     out.done = true;
     document.getElementById('result').textContent = 'XUI_JSON:' + JSON.stringify(out);
+    window.__xuiDone = true;
   })();
+
+  // v0.3.0：全屏规则实测（由无头运行器通过 CDP userGesture 调用，确保 requestFullscreen 可用）
+  window.__xuiRunFullscreenTest = async function () {
+    var res = {};
+    var vp = document.getElementById('fsVideoPlayer');
+    var v = document.getElementById('fsVideo');
+    var dlBtn = vp ? vp.querySelector('.xui-dl-btn') : null;
+    res.hasBtn = !!dlBtn;
+    res.normalMaxH = v ? getComputedStyle(v).maxHeight : null;
+    try {
+      await vp.requestFullscreen();
+      await wait(120);
+      res.entered = document.fullscreenElement === vp;
+      res.fsMaxH = v ? getComputedStyle(v).maxHeight : null;
+      res.fsMaxW = v ? getComputedStyle(v).maxWidth : null;
+      res.fsBtnDisplay = dlBtn ? getComputedStyle(dlBtn).display : null;
+      if (res.entered) await document.exitFullscreen();
+    } catch (e) {
+      res.error = String(e && e.message || e);
+    }
+    return JSON.stringify(res);
+  };
 })();
 </script>
 </body>
