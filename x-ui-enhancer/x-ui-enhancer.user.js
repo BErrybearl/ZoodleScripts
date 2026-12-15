@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X UI Enhancer · 放大字号 + 时间线 + 去噪 + 媒体下载
 // @namespace    zoodle-scripts/x-ui-enhancer
-// @version      0.3.0
+// @version      0.3.1
 // @description  放大 X/Twitter 字号、加宽时间线、行高与加粗、媒体自适应；三大去噪（推广/页面杂物/布局精简）；多图九宫格与媒体下载（流式视频拦截 GraphQL 取 mp4 直链）。右下角胶囊按钮就地展开分类式设置浮层（可拖动/可隐藏/记忆位置），实时生效并持久化，支持导出/导入。
 // @author       zoodle-scripts
 // @match        https://x.com/*
@@ -22,7 +22,7 @@
 // ==/UserScript==
 
 /*
- * X UI Enhancer v0.3.0
+ * X UI Enhancer v0.3.1
  * 纯前端用户脚本：
  *  - 无外部依赖 / CDN；设置与逻辑均本地。
  *  - 不采集、不上报。仅当用户点击「下载」时经 GM_download 向 X 的 CDN 请求该媒体文件本身；
@@ -36,7 +36,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.3.0';
+  const VERSION = '0.3.1';
   var STORE_KEY = 'xui-settings-v2';
 
   // 面板分类 id 白名单（与下面 CATS 的 id 保持一致）。
@@ -262,7 +262,7 @@
     ':fullscreen .xui-dl-btn, :-webkit-full-screen .xui-dl-btn{ display: none !important; }',
 
     /* ===== 多图九宫格（JS 给共同容器打 .xui-mg / data-n / data-scheme） ===== */
-    '.xui-mg{ display:grid !important; gap:2px !important; width:100% !important; border-radius:16px !important;',
+    '.xui-mg{ display:grid !important; gap:2px !important; width:100% !important; max-height:min(560px, 68vh) !important; border-radius:16px !important;',
     '  overflow:hidden !important; background:transparent !important; grid-template-areas:none !important; grid-auto-flow:row !important; }',
     '.xui-mg > *{ position:relative !important; min-width:0 !important; min-height:0 !important; margin:0 !important;',
     '  height:100% !important; align-self:stretch !important; grid-area:auto !important; }',
@@ -277,7 +277,7 @@
     '  grid-auto-rows:minmax(0,1fr) !important; }',
     '.xui-mg[data-n="3"]{ aspect-ratio:16/10; }',
     '.xui-mg[data-n="3"] > *:first-child{ grid-row:span 2 !important; }',
-    '.xui-mg[data-n="4"]{ aspect-ratio:1/1; }',
+    '.xui-mg[data-n="4"]{ aspect-ratio:16/10; }',
     '.xui-mg[data-cols="3"]{ aspect-ratio:4/3; }',
 
     /* 方案 1（默认）：九宫格 cover 铺满，避免 contain 的 letterbox 黑边 */
@@ -293,7 +293,7 @@
     '.xui-mg .xui-mg-extra{ display:none !important; }',
     '.xui-mg[data-expanded="1"] .xui-mg-extra{ display:block !important; }',
     /* v0.2.8：展开后不再被固定的 aspect-ratio / 行高压成扁条 */
-    '.xui-mg[data-expanded="1"]{ aspect-ratio:auto !important; grid-auto-rows:auto !important; }',
+    '.xui-mg[data-expanded="1"]{ aspect-ratio:auto !important; grid-auto-rows:auto !important; max-height:none !important; }',
     '.xui-mg[data-expanded="1"] > *{ height:auto !important; }',
     '.xui-mg[data-expanded="1"] [data-testid="tweetPhoto"]{ aspect-ratio:1/1; height:auto !important; }',
     '.xui-mg[data-expanded="1"] [data-testid="tweetPhoto"] > div{ height: 100% !important; }',
@@ -348,25 +348,26 @@
     '.xui-dl-btn[data-state="busy"]{ background:rgba(15,20,25,.86); }',
     '.xui-dl-btn[data-state="done"]{ background:#00ba7c; }',
     '.xui-dl-btn[data-state="fail"]{ background:#f4212e; }',
-    /* 操作栏按钮统一配色与对齐（详情页操作栏拉伸高度时也垂直居中） */
-    '.xui-dl-all{ display:inline-flex; align-items:center; justify-content:center; align-self: center !important; vertical-align: middle; gap:.35em; height:2.2em; padding:0 .65em;',
-    '  margin-left:.4em; border:none; border-radius:999px; background:transparent; color:rgb(83, 100, 113) !important;',
-    '  font:inherit; font-size:.92em; opacity:.85; flex-shrink:0; cursor:pointer; transition:color .12s, background .12s; }',
-    '.xui-dl-all svg{ width:1.15em; height:1.15em; display:block; }',
+    /* 操作栏紧凑托盘 + 统一按钮尺寸与对齐（不破坏 X 操作栏 space-between 节奏，图标与原生 18.75px 一致） */
+    '.xui-act-tray{ display:inline-flex !important; align-items:center !important; align-self:center !important; gap:2px !important; flex-shrink:0 !important; line-height:1 !important; margin-left:2px !important; }',
+    '.xui-dl-all{ display:inline-flex; align-items:center; justify-content:center; align-self: center !important; vertical-align: middle; gap:4px; height:34px; padding:0 8px;',
+    '  margin:0; border:none; border-radius:999px; background:transparent; color:rgb(83, 100, 113) !important;',
+    '  font:inherit; font-size:13px; line-height:1; opacity:.9; flex-shrink:0; cursor:pointer; transition:color .12s, background .12s; }',
+    '.xui-dl-all svg{ width:18.75px; height:18.75px; display:block; flex-shrink:0; }',
     '.xui-dl-all:hover{ opacity:1; color:#1d9bf0 !important; background:rgba(29,155,240,.12); }',
     /* 操作栏「复制链接 / Markdown 引用」 */
-    '.xui-copy-btn{ display:inline-flex; align-items:center; justify-content:center; align-self: center !important; vertical-align: middle; gap:.3em;',
-    '  height:2.2em; padding:0 .6em; margin-left:.2em; border:none; border-radius:999px;',
-    '  background:transparent; color:rgb(83, 100, 113) !important; font:inherit; font-size:.92em; opacity:.85;',
+    '.xui-copy-btn{ display:inline-flex; align-items:center; justify-content:center; align-self: center !important; vertical-align: middle;',
+    '  width:34px; height:34px; padding:0; margin:0; border:none; border-radius:999px;',
+    '  background:transparent; color:rgb(83, 100, 113) !important; font:inherit; line-height:1; opacity:.9;',
     '  flex-shrink:0; cursor:pointer; transition:color .12s, background .12s; }',
-    '.xui-copy-btn svg{ width:1.15em; height:1.15em; display:block; }',
+    '.xui-copy-btn svg{ width:18.75px; height:18.75px; display:block; }',
     '.xui-copy-btn:hover{ opacity:1; color:#1d9bf0 !important; background:rgba(29,155,240,.12); }',
     /* 操作栏「推文截图一键分享」+ 三态反馈 */
-    '.xui-shot-btn{ display:inline-flex; align-items:center; justify-content:center; align-self: center !important; vertical-align: middle; gap:.3em;',
-    '  height:2.2em; padding:0 .6em; margin-left:.2em; border:none; border-radius:999px;',
-    '  background:transparent; color:rgb(83, 100, 113) !important; font:inherit; font-size:.92em; opacity:.85;',
+    '.xui-shot-btn{ display:inline-flex; align-items:center; justify-content:center; align-self: center !important; vertical-align: middle;',
+    '  width:34px; height:34px; padding:0; margin:0; border:none; border-radius:999px;',
+    '  background:transparent; color:rgb(83, 100, 113) !important; font:inherit; line-height:1; opacity:.9;',
     '  flex-shrink:0; cursor:pointer; transition:color .12s, background .12s, opacity .12s; }',
-    '.xui-shot-btn svg{ width:1.15em; height:1.15em; display:block; }',
+    '.xui-shot-btn svg{ width:18.75px; height:18.75px; display:block; }',
     '.xui-shot-btn:hover{ opacity:1; color:#1d9bf0 !important; background:rgba(29,155,240,.12); }',
     '.xui-shot-btn[data-state="busy"]{ opacity:1; color:#1d9bf0 !important; }',
     '.xui-shot-btn[data-state="done"]{ opacity:1; color:#00ba7c !important; }',
@@ -2441,25 +2442,49 @@
     });
   }
 
+  // 操作栏紧凑托盘：把注入的操作栏按钮收进同一 flex 容器，避免被 X 的 space-between 撕开空隙
+  function ensureActionTray(group) {
+    try {
+      if (!group) return null;
+      var tray = group.querySelector(':scope > .xui-act-tray');
+      if (!tray) {
+        tray = document.createElement('span');
+        tray.className = 'xui-act-tray';
+        group.appendChild(tray);
+      }
+      return tray;
+    } catch (e) { return group; }
+  }
+
+  function cleanupEmptyTray(group) {
+    try {
+      if (!group) return;
+      var tray = group.querySelector(':scope > .xui-act-tray');
+      if (tray && !tray.childElementCount) tray.remove();
+    } catch (e) { /* ignore */ }
+  }
+
   function addCopyButton(art, group) {
     try {
       if (!group || group.querySelector('.xui-copy-btn')) return;
+      var host = ensureActionTray(group);
       var btn = makeDlButton(function (ev) {
         var url = tweetLink(art);
         if (ev && ev.shiftKey) copyText(tweetQuote(art, url), '已复制 Markdown 引用');
         else copyText(url, '已复制链接');
       }, COPY_ICON, '复制链接（Shift+单击复制 Markdown 引用）', 'xui-copy-btn');
-      group.appendChild(btn);
+      host.appendChild(btn);
     } catch (e) { /* ignore */ }
   }
 
   function addShotButton(art, group) {
     try {
       if (!group || group.querySelector('.xui-shot-btn')) return;
+      var host = ensureActionTray(group);
       var btn = makeDlButton(function (ev, b) {
         shareTweetScreenshot(art, { downloadOnly: !!(ev && ev.shiftKey), btn: b });
       }, SHOT_ICON, '一键复制推文截图（Shift+单击保存 PNG）', 'xui-shot-btn');
-      group.appendChild(btn);
+      host.appendChild(btn);
     } catch (e) { /* ignore */ }
   }
 
@@ -2475,15 +2500,19 @@
       else Array.prototype.forEach.call(art.querySelectorAll('.xui-shot-btn'), function (b) { b.remove(); });
       if (!settings.downloadButtons) {
         Array.prototype.forEach.call(art.querySelectorAll('.xui-dl-all'), function (b) { b.remove(); });
+        cleanupEmptyTray(group);
         return;
       }
-      if (art.querySelector('.xui-dl-all')) return;
-      var boxes = mediaBoxes(art);
-      if (boxes.length < 2) return; // 单媒体无需「全部」
-      if (group.querySelector('[data-testid="tweetPhoto"]')) return;
-      var btn = makeDlButton(function () { downloadAll(art); }, DL_ICON + '<span>全部下载</span>',
-        '下载本条推文全部媒体', 'xui-dl-all');
-      group.appendChild(btn);
+      if (!art.querySelector('.xui-dl-all')) {
+        var boxes = mediaBoxes(art);
+        if (boxes.length >= 2 && !group.querySelector('[data-testid="tweetPhoto"]')) {
+          var host = ensureActionTray(group);
+          var btn = makeDlButton(function () { downloadAll(art); }, DL_ICON + '<span>全部</span>',
+            '下载本条推文全部媒体', 'xui-dl-all');
+          host.appendChild(btn);
+        }
+      }
+      cleanupEmptyTray(group);
     } catch (e) { /* ignore */ }
   }
 
@@ -2538,7 +2567,7 @@
 
   function removeDownloadButtons() {
     try {
-      document.querySelectorAll('.xui-dl-btn, .xui-dl-all, .xui-copy-btn, .xui-shot-btn').forEach(function (b) { b.remove(); });
+      document.querySelectorAll('.xui-dl-btn, .xui-dl-all, .xui-copy-btn, .xui-shot-btn, .xui-act-tray').forEach(function (b) { b.remove(); });
     } catch (e) { /* ignore */ }
   }
 
@@ -2601,6 +2630,25 @@
 
   // 单个推文的九宫格重排（v0.2.9：容器打 data-xui-mg-sig = "n:scheme"，
   // 签名未变直接跳过，不重复写属性/类，避免每次扫描都触发样式重算与自激循环）。
+  // 宽列多图缩略图自动升清：X 按 600px 原生列宽只给多图下发 360x360/small 缩略图，
+  // 宽列下放大发糊，自动升级为 medium（最高 1200px，兼顾清晰度与加载速度）。
+  function upgradePhotoQuality(box) {
+    try {
+      if (!box || !box.querySelectorAll) return;
+      var LOW_RE = /([?&]name=)(?:240x240|360x360|small)(?=&|$)/i;
+      var imgs = box.querySelectorAll('img[src*="pbs.twimg.com/media/"]');
+      Array.prototype.forEach.call(imgs, function (img) {
+        var s = img.getAttribute('src') || '';
+        if (LOW_RE.test(s)) img.setAttribute('src', s.replace(LOW_RE, '$1medium'));
+      });
+      var bgs = box.querySelectorAll('div[style*="pbs.twimg.com/media/"]');
+      Array.prototype.forEach.call(bgs, function (d) {
+        var bg = d.style && d.style.backgroundImage;
+        if (bg && LOW_RE.test(bg)) d.style.backgroundImage = bg.replace(LOW_RE, '$1medium');
+      });
+    } catch (e) { /* ignore */ }
+  }
+
   function applyMediaGridForArticle(art, scheme) {
     try {
       if (!art || !art.isConnected) return;
@@ -2631,6 +2679,7 @@
       // 少量图不重排：1 张、2 张一律保持 X 原生布局（2 张套宫格会因 contain/黑底
       // 出现四周大片黑边）。3 张及以上才进入宫格。
       if (n < 3) { clearGridOn(container); return; }
+      boxes.forEach(upgradePhotoQuality);
 
       var sig = n + ':' + scheme;
       if (container.classList.contains('xui-mg') && container.getAttribute('data-xui-mg-sig') === sig) {
@@ -4076,7 +4125,7 @@
     try {
       if (!node || node.nodeType !== 1) return false;
       if (node.id === 'xui-host' || node.id === 'xui-style') return true;
-      if (node.matches && node.matches('.xui-dl-btn, .xui-copy-btn, .xui-shot-btn, .xui-dl-all, .xui-mg-more, .xui-mg-extra, .xui-mg-other')) return true;
+      if (node.matches && node.matches('.xui-act-tray, .xui-dl-btn, .xui-copy-btn, .xui-shot-btn, .xui-dl-all, .xui-mg-more, .xui-mg-extra, .xui-mg-other')) return true;
       if (node.closest && node.closest('#xui-host')) return true;
     } catch (e) { /* ignore */ }
     return false;

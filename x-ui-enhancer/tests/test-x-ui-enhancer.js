@@ -75,7 +75,7 @@ function staticChecks() {
   const name = readMetaLine(CODE, 'name') || '';
   eq(/X UI Enhancer/.test(name), true, '@name 含 X UI Enhancer');
   eq(readMeta(CODE, 'namespace'), 'zoodle-scripts/x-ui-enhancer', '@namespace 为中性值 zoodle-scripts/x-ui-enhancer');
-  eq(readMeta(CODE, 'version'), '0.3.0', '@version 为 0.3.0');
+  eq(readMeta(CODE, 'version'), '0.3.1', '@version 为 0.3.1');
   const author = readMetaLine(CODE, 'author') || '';
   ok(author.length > 0, '@author 已声明');
   ok(!/workhub/i.test(author) && author.indexOf('开发') < 0, '@author 不含 WorkHub/个人署名', author);
@@ -97,9 +97,9 @@ function staticChecks() {
 
   // 脚本内版本号与 @version 一致
   const codeVer = (CODE.match(/const\s+VERSION\s*=\s*['"]([^'"]+)['"]/) || [])[1];
-  eq(codeVer, '0.3.0', '脚本内 const VERSION 为 0.3.0');
+  eq(codeVer, '0.3.1', '脚本内 const VERSION 为 0.3.1');
   eq(codeVer, readMeta(CODE, 'version'), '脚本内版本号与 @version 一致');
-  ok(CODE.indexOf('X UI Enhancer v0.3.0') >= 0, '头部注释版本为 v0.3.0');
+  ok(CODE.indexOf('X UI Enhancer v0.3.1') >= 0, '头部注释版本为 v0.3.1');
 
   // 隐私：源码不含个人绝对路径 / WorkHub 字样
   ok(CODE.indexOf('WorkHub') < 0, '源码不含 WorkHub 字样');
@@ -299,7 +299,7 @@ function staticChecks() {
     CODE.indexOf('article.xui-promoted') < 0 && CODE.indexOf("art.classList.add('xui-promoted')") < 0,
     'v0.3.0：推广标记改用 data-xui-promoted / data-xui-has-video 属性');
   ok(CODE.indexOf('clearGridOn(container); return;') >= 0, 'v0.2.8：宫格早退路径先清旧标记');
-  ok(CODE.indexOf('.xui-mg[data-expanded="1"]{ aspect-ratio:auto !important; grid-auto-rows:auto !important; }') >= 0,
+  ok(CODE.indexOf('.xui-mg[data-expanded="1"]{ aspect-ratio:auto !important; grid-auto-rows:auto !important; max-height:none !important; }') >= 0,
     'v0.2.8：展开后不再压成扁条');
   ok(CODE.indexOf('if (protect) ch.classList.remove(\'xui-mg-other\');') >= 0 &&
     CODE.indexOf("ch.querySelector('img, video, [data-testid]')") >= 0,
@@ -510,7 +510,7 @@ async function main() {
   const api = win.__xuiEnhancer;
   ok(!!api && typeof api === 'object', 'window.__xuiEnhancer 已公开');
   ok(api && Object.isFrozen(api), '公开接口为冻结对象');
-  eq(api && api.version, '0.3.0', '__xuiEnhancer.version 为 0.3.0');
+  eq(api && api.version, '0.3.1', '__xuiEnhancer.version 为 0.3.1');
   for (const fn of ['sanitize', 'clampNum', 'computeColWidth', 'availableColWidth', 'applyMediaGrid', 'safeName', 'buildName', 'origImage', 'extFromUrl']) {
     eq(typeof (api && api[fn]), 'function', '接口函数 ' + fn);
   }

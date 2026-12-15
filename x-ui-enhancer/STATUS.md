@@ -2,8 +2,9 @@
 
 ## 当前
 
-- 版本：[x-ui-enhancer.user.js](x-ui-enhancer.user.js) 0.3.0。安装、试用与开发步骤见 [README.md](README.md)。
+- 版本：[x-ui-enhancer.user.js](x-ui-enhancer.user.js) 0.3.1。安装、试用与开发步骤见 [README.md](README.md)。
 - 已并入 `zoodle-scripts` 公开合集仓（第 3 个脚本，与 universal-clipper / yt-time-sort 同仓），脚本头部带 Raw `@updateURL` / `@downloadURL`，可由脚本管理器自动更新。
+- 0.3.1（操作栏托盘 + 多图清晰度与限高精修）：① 新增 `.xui-act-tray` 紧凑托盘收拢「复制 / 截图 / 全部」避免被 X `space-between` 撕开间距，图标统一 X 原生 `18.75px` / `34px` 高并精简为紧凑 `↓ 全部`；② 多图容器 `.xui-mg` 加最大高度上限 `min(560px, 68vh)`（4 图改 `16/10`，`+N` 展开时解除），避免宽列把推文拉得过长；③ 宽列多图 `pbs.twimg.com/media/` 的 `240x240/360x360/small` 缩略图自动升清为 `name=medium`（同步 `img.src` 与 `background-image`）。
 - 0.3.0（11 路 GLM / MiniMax / DeepSeek 并发复核 + DeepSeek 修订）：① **媒体与操作栏根治**：删除媒体盒无条件 `position: relative !important`，改为零特异性 `:where(...) { position: relative; }` + 仅 `static` 节点加 `.xui-dl-anchor`，解决单图高度塌陷；视频 `max-height: 75vh` 限定非全屏并显式加 `:fullscreen` 还原与隐藏下载按钮；单图复用前主动清 `.xui-mg`；混排排除扩至 `videoComponent`/`<video>` 且保护媒体子元素；`ownMediaIn` 去嵌套重复；操作栏按钮补 `align-self: center !important`，相机图标改为线性描边 + 浅灰配色。② **排版与运行时加固**：防嵌套 `[dir="auto"]` 二次 `zoom` 叠乘、补全遗漏阅读区、修隐藏侧栏居中；观察器覆盖 `#layers`、既有 `article` 内部重渲染与 200 队列溢出全量兜底；修 `measureNavWidth` 首屏锁死 0、后台冷启动恢复、`onRoute` 尾部合并、`teardownPaused` 不删原生内联 style、Shadow DOM `composedPath` 快捷键守卫、`cycleColPreset` 上边界与拖拽消抖；GraphQL 加 `video_info` 预筛与 `fetch` 同步 clone；截图改原图/400px 头像并保留 emoji；下线 `restoreExternalTitles`，去噪新增清爽/极简预设，HLS 新增复制 ffmpeg 命令。
 - 离线测试：`tests/test-x-ui-enhancer.js` 共 **705** 项断言全绿并接入 `npm test`（全仓 **821/0**，元数据 0 问题）；`tests/headless-colwidth.js`（无头 Edge CDP 1920×1080 真实 X 结构）实测 **PASS**：容器 `zoom` 全为 `1`、单图 `position=absolute` / `height=270px` 不塌陷、全屏视频 `max-height=none` 且隐藏下载按钮、混排不进宫格、详情页操作栏按钮垂直居中偏差 `0.01px`、嵌套 `[dir="auto"]` 不叠乘、分享菜单对齐 `dx=0px, dy=0px`、`onRoute` `resize=0`、推文截图 Canvas `1376×428` PNG。
 - 已知限制：流式视频直链依赖旁听到的 GraphQL `video_info.variants`；推广帖识别为启发式；「视频内嵌播放 / 默认停在 Following」为实验项（位于「高级」分类）。
