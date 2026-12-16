@@ -2,10 +2,11 @@
 
 ## 当前
 
-- 版本：[x-ui-enhancer.user.js](x-ui-enhancer.user.js) 0.5.0（**2,296 行**，≤ 2,300 行门禁）。安装、试用与开发步骤见 [README.md](README.md)。
+- 版本：[x-ui-enhancer.user.js](x-ui-enhancer.user.js) 0.5.1（**2,347 行**，≤ 2,350 行门禁）。安装、试用与开发步骤见 [README.md](README.md)。
 - 已并入 `zoodle-scripts` 公开合集仓（第 3 个脚本，与 universal-clipper / yt-time-sort 同仓），脚本头部带 Raw `@updateURL` / `@downloadURL`，可由脚本管理器自动更新。
+- 0.5.1（6 路 DeepSeek 并发复核 + `pi` 修订）：彻底修复 `/search` 与 `/<handle>` 个人主页部分功能失效——路由比对扩至 `pathname+search+hash` 并加 `reconcileRoute` 异步复查；`markWideAncestors` 取消 8 层截断且防 `.xui-sidebar-host` 误伤含主列公共父行；`/search` 保护筛选栏与主列搜索框；媒体 Tab 无 `article` 格子支持 `.xui-float-dl` 浮动下载；补齐资料头/`UserCell`/搜索框字号与 `[role="tab"] span` 收窄；观察器补 `sidebarColumn`/`[role="group"]` 及溢出布局同步。
 - 0.5.0（7 路 DeepSeek + GLM 并发复核 + `pi` 独立 worktree 修订）：① **媒体零侵入浮动按钮**：彻底删除媒体盒 `:where(...){position:relative}`、`.xui-dl-anchor` 及内部 `.xui-dl-btn` 注入，改用 Shadow DOM 唯一浮动按钮 `.xui-float-dl`（悬停定位、移出/滚动/全屏隐藏），根治视频变窄控件重叠与混排塌陷。② **视频与混排根治**：删除 `<video> max-height:75vh` 黑边规则、宽列单视频保底 `340px` 宽、补齐 `:fullscreen` 外壳与视频规则；删除 `.xui-mg-other`（非纯照片直接降级回原生）、`OWN_CLASSES` 移出 `xui-mg-*`、`upgradePhotoQuality` 改为 `new Image()` 预加载后静默替换。③ **零 `:has()` 与热路径提速**：以 `.xui-act-group` / `.xui-sidebar-host` 彻底消灭 CSS `:has()`，合并多重 `:not()`，消除 `setupDomObserver` 双观察与 `flushAddedNodes` 重复扫描，`persistApply` 按字段分派，`walkGraphql` 并行栈 + 跳过非媒体请求，Canvas 换行 O(L)/O(log L)。④ **9 项边界漏洞清零**（引用推文截图、Unicode 码点防 emoji 乱码、空搜索框 Esc、暂停态网络/路由静默、`.m3u8` 走 HLS、诊断刷新、空文档容错、`tweetLink` 剥离后缀、局部 tablist）。
-- 离线测试：`tests/test-x-ui-enhancer.js` 共 **779** 项断言全绿并接入 `npm test`（全仓 **895/0**，元数据 0 问题）；`tests/headless-colwidth.js`（无头 Edge CDP 1920×1080 真实 X 结构）实测 **PASS**：容器 `zoom=1`、单图 `position=absolute / height=270px / .xui-dl-btn=0`、浮动按钮悬停对齐右上角且全屏隐藏、宽列视频 `340px` 且非全屏/全屏 `max-height=none`、混排不进宫格且 `.xui-mg-other=0`、样式零 `:has(`、操作栏 `.xui-act-group/.xui-act-tray` 垂直居中 `0px`、分享菜单 `dx=0px, dy=0px`、`onRoute resize=0`、推文截图 `1376×428` PNG。
+- 离线测试：`tests/test-x-ui-enhancer.js` 共 **810** 项断言全绿并接入 `npm test`（全仓 **926/0**，元数据 0 问题）；`tests/headless-colwidth.js`（无头 Edge CDP 1920×1080 真实 X 结构）实测 **PASS**。
 - 已知限制：流式视频直链依赖旁听到的 GraphQL `video_info.variants`；推广帖识别为启发式；「视频内嵌播放 / 默认停在 Following」为实验项（位于「高级」分类）。
 
 ## 决定与约束
