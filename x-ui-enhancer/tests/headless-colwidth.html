@@ -67,10 +67,17 @@
                 <button type="button">转发</button>
               </div>
             </article>
-            <!-- v0.3.0：视频全屏规则实测用 -->
+            <!-- v0.5.0：视频全屏规则与宽列单视频保底实测用 -->
             <article data-testid="tweet" id="fsTweet">
               <div data-testid="videoPlayer" id="fsVideoPlayer" style="position:relative;width:300px;height:200px;background:#000;">
                 <video id="fsVideo" style="width:200px;height:120px;"></video>
+              </div>
+            </article>
+            <article data-testid="tweet" id="wideVideoTweet">
+              <div data-testid="videoComponent" id="wideVideoComp" style="position:relative;width:240px;height:180px;">
+                <div data-testid="videoPlayer" id="wideVideoPlayer" style="position:relative;width:100%;height:100%;">
+                  <video id="wideVideo" style="width:100%;height:100%;"></video>
+                </div>
               </div>
             </article>
           </div>
@@ -148,6 +155,23 @@
       var cap = shadow() && shadow().querySelector('.xui-capsule');
       out.capH115 = cap ? Math.round(cap.getBoundingClientRect().height * 100) / 100 : null;
 
+      // ---- v0.5.0：#xui-style 零 :has(，操作栏 .xui-act-group 与 .xui-act-tray 居中 ----
+      var styleEl = document.getElementById('xui-style');
+      out.styleHasHas = styleEl ? styleEl.textContent.indexOf(':has(') >= 0 : null;
+      out.styleHas75vh = styleEl ? styleEl.textContent.indexOf('75vh') >= 0 : null;
+      out.styleHasDlBtn = styleEl ? styleEl.textContent.indexOf('.xui-dl-btn') >= 0 : null;
+      out.styleHasMgOther = styleEl ? styleEl.textContent.indexOf('xui-mg-other') >= 0 : null;
+      var ag0 = document.getElementById('actionGroup');
+      var tr0 = ag0 ? ag0.querySelector('.xui-act-tray') : null;
+      out.actGroupHasClass = ag0 ? ag0.classList.contains('xui-act-group') : null;
+      out.actTrayFound = !!tr0;
+      if (ag0 && tr0) {
+        var ag0r = ag0.getBoundingClientRect(), tr0r = tr0.getBoundingClientRect();
+        out.actGroupTrayCenterDiff = Math.round(Math.abs((ag0r.top + ag0r.bottom) / 2 - (tr0r.top + tr0r.bottom) / 2) * 100) / 100;
+      } else {
+        out.actGroupTrayCenterDiff = null;
+      }
+
       // ---- 列宽 700 / 1200 + React 重写压回（沿用 v0.2.7 契约） ----
       if (setW(700)) { await wait(80); out.w700 = width(); }
       var groupEl = document.getElementById('actionGroup');
@@ -157,6 +181,17 @@
       out.groupMaxWidth = getComputedStyle(groupEl).maxWidth;
       out.diagAfterDrag = window.__xuiEnhancer.collectColDiag();
       out.fixedInlineAfter = fixed.style.width;
+
+      // ---- v0.5.0：宽列单视频宽度保底（>=340px）与非全屏视频无 75vh 限高 ----
+      var wideComp = document.getElementById('wideVideoComp');
+      out.videoFloorClass = document.documentElement.classList.contains('xui-video-floor');
+      out.wideVideoMinWidth = wideComp ? getComputedStyle(wideComp).minWidth : null;
+      out.wideVideoWidth = wideComp ? Math.round(wideComp.getBoundingClientRect().width * 100) / 100 : null;
+      var fsVideoMain = document.getElementById('fsVideo');
+      out.fsVideoNormalMaxH = fsVideoMain ? getComputedStyle(fsVideoMain).maxHeight : null;
+      out.fsVideoNormalMaxW = fsVideoMain ? getComputedStyle(fsVideoMain).maxWidth : null;
+      out.fsVideoNormalW = fsVideoMain ? Math.round(fsVideoMain.getBoundingClientRect().width * 100) / 100 : null;
+      out.fsVideoNormalH = fsVideoMain ? Math.round(fsVideoMain.getBoundingClientRect().height * 100) / 100 : null;
 
       // ---- v0.2.9：容器/虚拟列表坐标系恒为 1:1（无整页/容器 zoom） ----
       out.reactRootZoom = getComputedStyle(document.getElementById('react-root')).zoom;
@@ -177,6 +212,24 @@
       out.singlePhotoHeight = singlePhoto ? Math.round(singlePhoto.getBoundingClientRect().height * 100) / 100 : null;
       out.singlePhotoBtnCount = document.querySelectorAll('#singleImgTweet .xui-dl-btn').length;
       out.singlePhotoAnchor = singlePhoto ? singlePhoto.classList.contains('xui-dl-anchor') : null;
+
+      // ---- v0.5.0：零侵入浮动下载按钮 .xui-float-dl（悬停显示并贴合右上角，移出隐藏） ----
+      var floatBtn = shadow() && shadow().querySelector('.xui-float-dl');
+      out.floatFound = !!floatBtn;
+      out.floatHiddenInitial = floatBtn ? floatBtn.hidden : null;
+      if (singlePhoto && floatBtn) {
+        var sRect = singlePhoto.getBoundingClientRect();
+        singlePhoto.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+        await wait(40);
+        var fRect = floatBtn.getBoundingClientRect();
+        out.floatVisibleAfterOver = !floatBtn.hidden && getComputedStyle(floatBtn).display !== 'none';
+        out.floatGapRight = Math.round((sRect.right - fRect.right) * 100) / 100;
+        out.floatGapTop = Math.round((fRect.top - sRect.top) * 100) / 100;
+        out.floatWithinBox = fRect.left >= sRect.left - 0.5 && fRect.right <= sRect.right + 0.5 && fRect.top >= sRect.top - 0.5 && fRect.bottom <= sRect.bottom + 0.5;
+        singlePhoto.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: document.body }));
+        await wait(260);
+        out.floatHiddenAfterOut = floatBtn.hidden;
+      }
 
       // ---- v0.3.0：详情页操作栏按钮垂直对齐 ----
       var detailShot = document.querySelector('#detailTweet .xui-shot-btn');
@@ -297,7 +350,33 @@
       await wait(50);
       out.mixGridClass = mixBox.classList.contains('xui-mg');
       out.mixMediaCount = mixBox.children.length;
+      out.mixOtherCount = mixBox.querySelectorAll('.xui-mg-other').length;
       mixArt.remove();
+
+      // ---- v0.5.0：3 张图 + 文字杂项的容器直接降级回原生，且无 .xui-mg-other ----
+      var textMixArt = document.createElement('article');
+      textMixArt.setAttribute('data-testid', 'tweet');
+      var textMixBox = document.createElement('div');
+      for (var ti = 0; ti < 3; ti++) {
+        var tCell = document.createElement('div');
+        var tPhoto = document.createElement('div');
+        tPhoto.setAttribute('data-testid', 'tweetPhoto');
+        var tImg = document.createElement('img');
+        tImg.src = PIXEL;
+        tPhoto.appendChild(tImg);
+        tCell.appendChild(tPhoto);
+        textMixBox.appendChild(tCell);
+      }
+      var tExtra = document.createElement('div');
+      tExtra.textContent = '文字说明';
+      textMixBox.appendChild(tExtra);
+      textMixArt.appendChild(textMixBox);
+      document.body.appendChild(textMixArt);
+      window.__xuiEnhancer.scanNow();
+      await wait(50);
+      out.textMixGridClass = textMixBox.classList.contains('xui-mg');
+      out.textMixOtherCount = textMixBox.querySelectorAll('.xui-mg-other').length;
+      textMixArt.remove();
 
       // ---- v0.2.9：② 推文正文随 fontScale 正确放大 + 胶囊等比缩放 ----
       setFont(140);
@@ -319,6 +398,7 @@
       window.__xuiEnhancer.scanNow();
       await wait(100);
       out.routeBtnsBefore = rt.art.querySelectorAll('.xui-dl-btn').length;
+      out.routeShotBefore = document.querySelectorAll('#actionGroup .xui-shot-btn').length;
       out.routeGridBefore = rt.box.classList.contains('xui-mg');
       var resizeCount = 0;
       var onResizeSpy = function () { resizeCount += 1; };
@@ -329,6 +409,7 @@
       window.removeEventListener('resize', onResizeSpy);
       out.routeResizeEvents = resizeCount;
       out.routeBtnsAfter = rt.art.querySelectorAll('.xui-dl-btn').length;
+      out.routeShotAfter = document.querySelectorAll('#actionGroup .xui-shot-btn').length;
       out.routeGridAfter = rt.box.classList.contains('xui-mg');
       out.routeGridSig = rt.box.getAttribute('data-xui-mg-sig');
 
@@ -378,21 +459,38 @@
     window.__xuiDone = true;
   })();
 
-  // v0.3.0：全屏规则实测（由无头运行器通过 CDP userGesture 调用，确保 requestFullscreen 可用）
+  // v0.5.0：全屏规则实测（由无头运行器通过 CDP userGesture 调用，确保 requestFullscreen 可用）
   window.__xuiRunFullscreenTest = async function () {
     var res = {};
     var vp = document.getElementById('fsVideoPlayer');
     var v = document.getElementById('fsVideo');
-    var dlBtn = vp ? vp.querySelector('.xui-dl-btn') : null;
-    res.hasBtn = !!dlBtn;
+    var floatBtn = shadow() && shadow().querySelector('.xui-float-dl');
+    res.hasMediaBtn = vp ? vp.querySelectorAll('.xui-dl-btn').length : null;
     res.normalMaxH = v ? getComputedStyle(v).maxHeight : null;
+    res.normalMaxW = v ? getComputedStyle(v).maxWidth : null;
+    res.normalW = v ? Math.round(v.getBoundingClientRect().width * 100) / 100 : null;
+    res.normalH = v ? Math.round(v.getBoundingClientRect().height * 100) / 100 : null;
+    if (vp && floatBtn) {
+      vp.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+      await wait(40);
+      res.floatShownBeforeFs = floatBtn.hidden === false;
+    }
     try {
       await vp.requestFullscreen();
-      await wait(120);
+      await wait(180);
       res.entered = document.fullscreenElement === vp;
       res.fsMaxH = v ? getComputedStyle(v).maxHeight : null;
       res.fsMaxW = v ? getComputedStyle(v).maxWidth : null;
-      res.fsBtnDisplay = dlBtn ? getComputedStyle(dlBtn).display : null;
+      res.fsVideoW = v ? getComputedStyle(v).width : null;
+      res.fsVideoH = v ? getComputedStyle(v).height : null;
+      res.fsShellMaxH = vp ? getComputedStyle(vp).maxHeight : null;
+      res.fsShellMaxW = vp ? getComputedStyle(vp).maxWidth : null;
+      res.fsShellW = vp ? getComputedStyle(vp).width : null;
+      res.fsShellH = vp ? getComputedStyle(vp).height : null;
+      res.fsViewportW = window.innerWidth;
+      res.fsViewportH = window.innerHeight;
+      res.fsShellMatches = vp && vp.matches ? vp.matches(':fullscreen') : null;
+      res.fsFloatHidden = floatBtn ? floatBtn.hidden : null;
       if (res.entered) await document.exitFullscreen();
     } catch (e) {
       res.error = String(e && e.message || e);

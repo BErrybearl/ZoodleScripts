@@ -1,17 +1,19 @@
 'use strict';
 /**
- * v0.3.0 无头 Edge 实测（还原真实 X.com 布局，不是 jsdom）。
+ * v0.5.0 无头 Edge 实测（还原真实 X.com 布局，不是 jsdom）。
  * 运行方式：启动 Edge（--headless=new + 远程调试端口），通过 CDP 读取页面测量结果，
  * 并用带 userGesture 的 Runtime.evaluate 实测视频全屏样式。
  * 覆盖：
  *   ① 列宽 700/1200 与 React 重写普通 inline style 后保持预期宽度（含 #layers 对齐、操作栏、诊断）
  *   ② 容器 #react-root/#layers/primaryColumn 等 computed zoom 恒为 1；推文正文随 fontScale 放大
- *   ③ 真实 X 单图结构（比例盒 + tweetPhoto absolute inset:0 + 背景图 + opacity:0 img）不塌陷
- *   ④ 视频全屏规则解除 max-height/max-width 且隐藏下载按钮
- *   ⑤ 含 videoComponent 的图文混排不进入 .xui-mg
- *   ⑥ 详情页被拉高的操作栏里 .xui-shot-btn align-self:center，与 reply 垂直中心偏差 <= 2px
- *   ⑦ 嵌套两层 [dir="auto"] 的 computed zoom 不叠乘（仍为单倍）
- *   ⑧ 胶囊等比缩放、推文截图 Canvas、onRoute 零 resize 且不销毁注入物
+ *   ③ 真实 X 单图结构（比例盒 + tweetPhoto absolute inset:0 + 背景图 + opacity:0 img）不塌陷，
+ *      媒体盒零侵入（无 .xui-dl-btn），悬停后 Shadow DOM .xui-float-dl 显示并贴合右上角
+ *   ④ 视频无 75vh 限高，全屏外壳与 <video> 解除限制，宽列单视频宽度保底 >=340px
+ *   ⑤ 图文混排不进 .xui-mg 且无 .xui-mg-other
+ *   ⑥ #xui-style 零 :has(；操作栏 .xui-act-group 与 .xui-act-tray 垂直居中偏差 0px
+ *   ⑦ 详情页被拉高的操作栏里 .xui-shot-btn align-self:center，与 reply 垂直中心偏差 <= 2px
+ *   ⑧ 嵌套两层 [dir="auto"] 的 computed zoom 不叠乘（仍为单倍）
+ *   ⑨ 胶囊等比缩放、推文截图 Canvas、onRoute 零 resize 且不销毁注入物
  * 运行：node x-ui-enhancer/tests/headless-colwidth.js
  * 需要本机 Edge；找不到时退出码 0 并打印 SKIP（不阻塞离线套件）。
  */
@@ -291,8 +293,11 @@ async function main() {
   if (data.routeResizeEvents !== 0) {
     problems.push('onRoute() 期间派发了合成 resize 事件：' + data.routeResizeEvents + ' 次');
   }
-  if (data.routeBtnsBefore !== 4 || data.routeBtnsAfter !== 4) {
-    problems.push('onRoute() 拆除了已注入下载按钮：' + data.routeBtnsBefore + ' → ' + data.routeBtnsAfter);
+  if (data.routeBtnsBefore !== 0 || data.routeBtnsAfter !== 0) {
+    problems.push('媒体盒不应出现 .xui-dl-btn（零侵入）：' + data.routeBtnsBefore + ' → ' + data.routeBtnsAfter);
+  }
+  if (!(data.routeShotBefore >= 1) || data.routeShotAfter !== data.routeShotBefore) {
+    problems.push('onRoute() 拆除了已注入操作栏按钮：' + data.routeShotBefore + ' → ' + data.routeShotAfter);
   }
   if (data.routeGridBefore !== true || data.routeGridAfter !== true) {
     problems.push('onRoute() 清除了已应用九宫格：' + data.routeGridBefore + ' → ' + data.routeGridAfter);
@@ -302,23 +307,70 @@ async function main() {
   }
 
   // ---------- v0.3.0 新增实测判定 ----------
-  // ① 真实 X 单图结构：position 保持 absolute 且渲染高度 > 100px
+  // ① 真实 X 单图结构：position 保持 absolute、高度 270px、媒体盒零侵入
   if (data.singlePhotoPos !== 'absolute') {
     problems.push('单图 tweetPhoto computed position 应为 absolute：' + data.singlePhotoPos);
   }
-  if (!num(data.singlePhotoHeight) || data.singlePhotoHeight <= 100) {
-    problems.push('单图 tweetPhoto 渲染高度塌陷（应 > 100px）：' + data.singlePhotoHeight);
+  if (!num(data.singlePhotoHeight) || Math.abs(data.singlePhotoHeight - 270) > 0.5) {
+    problems.push('单图 tweetPhoto 渲染高度应为 270px：' + data.singlePhotoHeight);
   }
   if (data.singlePhotoAnchor === true) {
-    problems.push('单图 tweetPhoto 原生 absolute 不应被加 .xui-dl-anchor');
+    problems.push('单图 tweetPhoto 不应被加 .xui-dl-anchor');
   }
-  if (!(data.singlePhotoBtnCount >= 1)) {
-    problems.push('单图 tweetPhoto 未注入下载按钮：' + data.singlePhotoBtnCount);
+  if (data.singlePhotoBtnCount !== 0) {
+    problems.push('单图 tweetPhoto 内不应注入 .xui-dl-btn：' + data.singlePhotoBtnCount);
   }
 
-  // ② 含 videoComponent 的 3 媒体图文混排不进入九宫格
+  // ①b v0.5.0：浮动下载按钮 .xui-float-dl
+  if (data.floatFound !== true) problems.push('Shadow DOM 缺少 .xui-float-dl 浮动下载按钮');
+  if (data.floatHiddenInitial !== true) problems.push('浮动下载按钮默认应隐藏：' + data.floatHiddenInitial);
+  if (data.floatVisibleAfterOver !== true) problems.push('悬停媒体框后浮动下载按钮未显示');
+  if (!num(data.floatGapRight) || Math.abs(data.floatGapRight - 8) > 2) {
+    problems.push('浮动按钮未贴合媒体框右上角（距右边应约 8px）：' + data.floatGapRight);
+  }
+  if (!num(data.floatGapTop) || Math.abs(data.floatGapTop - 8) > 2) {
+    problems.push('浮动按钮未贴合媒体框右上角（距上边应约 8px）：' + data.floatGapTop);
+  }
+  if (data.floatWithinBox !== true) problems.push('浮动按钮位置超出媒体框范围');
+  if (data.floatHiddenAfterOut !== true) problems.push('移出媒体框后浮动按钮未隐藏：' + data.floatHiddenAfterOut);
+
+  // ①c v0.5.0：#xui-style 零 :has(，操作栏 .xui-act-group / .xui-act-tray 垂直居中
+  if (data.styleHasHas !== false) problems.push('#xui-style 仍含 :has(：' + data.styleHasHas);
+  if (data.styleHas75vh !== false) problems.push('#xui-style 仍含 75vh 限高：' + data.styleHas75vh);
+  if (data.styleHasDlBtn !== false) problems.push('#xui-style 仍含 .xui-dl-btn：' + data.styleHasDlBtn);
+  if (data.styleHasMgOther !== false) problems.push('#xui-style 仍含 .xui-mg-other：' + data.styleHasMgOther);
+  if (data.actGroupHasClass !== true) problems.push('推文操作栏未标 .xui-act-group：' + data.actGroupHasClass);
+  if (data.actTrayFound !== true) problems.push('推文操作栏缺少 .xui-act-tray 托盘');
+  if (!num(data.actGroupTrayCenterDiff) || Math.abs(data.actGroupTrayCenterDiff) > 0.01) {
+    problems.push('.xui-act-group 与 .xui-act-tray 垂直中心偏差应为 0px：' + data.actGroupTrayCenterDiff);
+  }
+
+  // ② 含 videoComponent 的 3 媒体图文混排不进入九宫格；含文字杂项直接降级
   if (data.mixGridClass !== false) {
     problems.push('含 videoComponent 的 3 媒体混排不应进入 .xui-mg：' + data.mixGridClass);
+  }
+  if (data.mixOtherCount !== 0) problems.push('混排容器不应出现 .xui-mg-other：' + data.mixOtherCount);
+  if (data.textMixGridClass !== false) {
+    problems.push('含非照片直接子元素的容器应降级回原生：' + data.textMixGridClass);
+  }
+  if (data.textMixOtherCount !== 0) problems.push('降级容器不应出现 .xui-mg-other：' + data.textMixOtherCount);
+
+  // ②b v0.5.0：宽列单视频宽度保底 >= 340px，非全屏视频无 75vh 限高
+  if (data.videoFloorClass !== true) problems.push('列宽 1200 时 html 未带 .xui-video-floor');
+  if (String(data.wideVideoMinWidth) !== '340px') {
+    problems.push('宽列 videoComponent min-width 应为 340px：' + data.wideVideoMinWidth);
+  }
+  if (!num(data.wideVideoWidth) || data.wideVideoWidth < 340) {
+    problems.push('宽列单视频被压成窄条（应 >= 340px）：' + data.wideVideoWidth);
+  }
+  if (String(data.fsVideoNormalMaxH) !== 'none') {
+    problems.push('非全屏视频 max-height 应为 none（无 75vh 限制）：' + data.fsVideoNormalMaxH);
+  }
+  if (num(data.fsVideoNormalW) && Math.abs(data.fsVideoNormalW - 300) > 2) {
+    problems.push('非全屏视频宽度应填满 300px 容器：' + data.fsVideoNormalW);
+  }
+  if (num(data.fsVideoNormalH) && Math.abs(data.fsVideoNormalH - 200) > 2) {
+    problems.push('非全屏视频高度应填满 200px 容器：' + data.fsVideoNormalH);
   }
 
   // ③ 详情页操作栏按钮对齐
@@ -344,11 +396,20 @@ async function main() {
 
   // ⑤ 视频全屏规则（CDP userGesture 实测）
   const fsz = data.fullscreen || {};
-  if (fsz.hasBtn !== true) {
-    problems.push('全屏测试视频缺少下载按钮');
+  if (fsz.hasMediaBtn !== 0) {
+    problems.push('全屏测试视频媒体盒不应注入 .xui-dl-btn：' + fsz.hasMediaBtn);
   }
-  if (!fsz.normalMaxH || String(fsz.normalMaxH) === 'none') {
-    problems.push('非全屏视频 max-height 应有 75vh 限制：' + fsz.normalMaxH);
+  if (String(fsz.normalMaxH) !== 'none') {
+    problems.push('非全屏视频 max-height 应为 none（无 75vh 限高）：' + fsz.normalMaxH);
+  }
+  if (num(fsz.normalW) && Math.abs(fsz.normalW - 300) > 2) {
+    problems.push('非全屏测试视频宽度应为 300px：' + fsz.normalW);
+  }
+  if (num(fsz.normalH) && Math.abs(fsz.normalH - 200) > 2) {
+    problems.push('非全屏测试视频高度应为 200px：' + fsz.normalH);
+  }
+  if (fsz.floatShownBeforeFs !== true) {
+    problems.push('全屏前悬停视频未显示浮动下载按钮');
   }
   if (fsz.entered !== true) {
     problems.push('无法进入全屏实测：' + (fsz.error || 'entered=false'));
@@ -359,8 +420,19 @@ async function main() {
     if (String(fsz.fsMaxW) !== 'none') {
       problems.push('全屏后 video max-width 未解除为 none：' + fsz.fsMaxW);
     }
-    if (String(fsz.fsBtnDisplay) !== 'none') {
-      problems.push('全屏后 .xui-dl-btn 未隐藏：' + fsz.fsBtnDisplay);
+    if (String(fsz.fsShellMaxH) !== 'none' || String(fsz.fsShellMaxW) !== 'none') {
+      problems.push('全屏后外壳 videoPlayer 不应残留 max-height/max-width 限制（应为 none）：' +
+        fsz.fsShellMaxH + ' / ' + fsz.fsShellMaxW);
+    }
+    if (fsz.fsShellMatches !== true) problems.push('videoPlayer 未成为 :fullscreen 元素');
+    if (!num(parseFloat(String(fsz.fsShellW))) || parseFloat(String(fsz.fsShellW)) < 350) {
+      problems.push('全屏后外壳宽度未铺开（仍为 300px 内联宽）：' + fsz.fsShellW);
+    }
+    if (!num(parseFloat(String(fsz.fsShellH))) || parseFloat(String(fsz.fsShellH)) < 250) {
+      problems.push('全屏后外壳高度未铺开（仍为 200px 内联高）：' + fsz.fsShellH);
+    }
+    if (fsz.fsFloatHidden !== true) {
+      problems.push('全屏后浮动下载按钮未隐藏：' + fsz.fsFloatHidden);
     }
   }
 
@@ -398,13 +470,30 @@ async function main() {
   console.log('  容器 zoom：#react-root=' + data.reactRootZoom + ', #layers=' + data.layersZoom +
     ', primaryColumn=' + data.primaryColumnZoom + ', sidebar=' + data.sidebarZoom + ', main=' + data.mainZoom);
   console.log('  v0.3.0 单图：position=' + data.singlePhotoPos + ', height=' + data.singlePhotoHeight +
-    'px, 下载按钮=' + data.singlePhotoBtnCount + ', anchor=' + data.singlePhotoAnchor);
-  console.log('  v0.3.0 混排：含 videoComponent 的 3 媒体 mixGridClass=' + data.mixGridClass);
+    'px, .xui-dl-btn=' + data.singlePhotoBtnCount + ', anchor=' + data.singlePhotoAnchor);
+  console.log('  v0.5.0 浮动按钮：exists=' + data.floatFound + ', 默认隐藏=' + data.floatHiddenInitial +
+    ', 悬停显示=' + data.floatVisibleAfterOver + ', 距右=' + data.floatGapRight +
+    'px, 距上=' + data.floatGapTop + 'px, 框内=' + data.floatWithinBox + ', 移出隐藏=' + data.floatHiddenAfterOut);
+  console.log('  v0.5.0 样式：:has(=' + data.styleHasHas + ', 75vh=' + data.styleHas75vh +
+    ', .xui-dl-btn=' + data.styleHasDlBtn + ', .xui-mg-other=' + data.styleHasMgOther);
+  console.log('  v0.5.0 操作栏：.xui-act-group=' + data.actGroupHasClass + ', .xui-act-tray=' + data.actTrayFound +
+    ', group/tray 垂直中心偏差=' + data.actGroupTrayCenterDiff + 'px');
+  console.log('  v0.5.0 混排：含 videoComponent 的 3 媒体 mixGridClass=' + data.mixGridClass +
+    ', .xui-mg-other=' + data.mixOtherCount + '；含文字杂项 textMixGridClass=' + data.textMixGridClass +
+    ', .xui-mg-other=' + data.textMixOtherCount);
+  console.log('  v0.5.0 宽列视频：xui-video-floor=' + data.videoFloorClass +
+    ', videoComponent min-width=' + data.wideVideoMinWidth + ', 实测宽=' + data.wideVideoWidth +
+    'px；测试视频非全屏 max-height=' + data.fsVideoNormalMaxH + ', 尺寸=' +
+    data.fsVideoNormalW + '×' + data.fsVideoNormalH);
   console.log('  v0.3.0 详情操作栏：shotBtn=' + data.detailShotFound + ', align-self=' + data.detailShotAlignSelf +
     ', 垂直中心偏差=' + data.detailCenterDiff + 'px');
   console.log('  v0.3.0 嵌套 [dir=auto]：外层 zoom=' + data.dirOuterZoom + ', 内层 zoom=' + data.dirInnerZoom);
   console.log('  v0.3.0 视频全屏：normal max-height=' + fsz.normalMaxH + ', entered=' + fsz.entered +
-    ', 全屏 max-height=' + fsz.fsMaxH + ', max-width=' + fsz.fsMaxW + ', 按钮 display=' + fsz.fsBtnDisplay +
+    ', 全屏 video max-height=' + fsz.fsMaxH + ', max-width=' + fsz.fsMaxW +
+    ', 外壳 max-height/max-width=' + fsz.fsShellMaxH + ' / ' + fsz.fsShellMaxW +
+    ', 外壳尺寸=' + fsz.fsShellW + '×' + fsz.fsShellH + '（视口 ' + fsz.fsViewportW + '×' + fsz.fsViewportH +
+    ', matches :fullscreen=' + fsz.fsShellMatches + '）' +
+    ', 全屏前浮动按钮显示=' + fsz.floatShownBeforeFs + ', 全屏后隐藏=' + fsz.fsFloatHidden +
     (fsz.error ? '（error=' + fsz.error + '）' : ''));
   console.log('  分享菜单对齐 dx=' + data.menuDx + 'px, dy=' + data.menuDy + 'px');
   console.log('  推文正文 zoom：115%→' + data.tweetZoom115 + '（高 ' + data.tweetH115 +
@@ -417,8 +506,9 @@ async function main() {
     '；容器 zoom layers=' + data.dlgZoomLayers + ', root=' + data.dlgZoomRoot + '）');
   console.log('  胶囊高度：115% → ' + data.capH115 + 'px，140% → ' + data.capH140 +
     'px（--xui-ui-gs 140% 时 ' + data.uiGs140 + '）');
-  console.log('  onRoute：resize 事件=' + data.routeResizeEvents + '，下载按钮 ' +
-    data.routeBtnsBefore + '→' + data.routeBtnsAfter + '，九宫格 ' +
+  console.log('  onRoute：resize 事件=' + data.routeResizeEvents + '，媒体盒 .xui-dl-btn ' +
+    data.routeBtnsBefore + '→' + data.routeBtnsAfter + '，操作栏 .xui-shot-btn ' +
+    data.routeShotBefore + '→' + data.routeShotAfter + '，九宫格 ' +
     data.routeGridBefore + '→' + data.routeGridAfter + '（sig=' + data.routeGridSig + '）');
   console.log('  推文截图：canvas=' + data.shotIsCanvas + '，' + data.shotWidth + '×' + data.shotHeight +
     '，PNG 前缀=' + data.shotPngPrefix);

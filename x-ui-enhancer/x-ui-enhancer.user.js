@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X UI Enhancer · 放大字号 + 时间线 + 去噪 + 媒体下载
 // @namespace    zoodle-scripts/x-ui-enhancer
-// @version      0.4.0
+// @version      0.5.0
 // @description  放大 X/Twitter 字号、加宽时间线、行高与加粗、媒体自适应；三大去噪（推广/页面杂物/布局精简）；多图九宫格与媒体下载（流式视频拦截 GraphQL 取 mp4 直链）。右下角胶囊按钮就地展开分类式设置浮层（可拖动/可隐藏/记忆位置），实时生效并持久化，支持导出/导入。
 // @author       zoodle-scripts
 // @match        https://x.com/*
@@ -21,7 +21,7 @@
 // @noframes
 // ==/UserScript==
 /*
- * X UI Enhancer v0.4.0
+ * X UI Enhancer v0.5.0
  * 单文件用户脚本，分层结构：
  *   ① 常量与配置 Schema   ② 样式引擎   ③ 布局与主题   ④ 网络旁听与下载
  *   ⑤ 推文截图引擎        ⑥ DOM 增量引擎   ⑦ 声明式设置面板   ⑧ 路由与启动
@@ -32,7 +32,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '0.4.0';
+  const VERSION = '0.5.0';
   const STORE_KEY = 'xui-settings-v2';
   const CAT_IDS = ['read', 'width', 'denoise', 'media', 'advanced'];
   // ===========================================================================
@@ -116,207 +116,53 @@
   // ===========================================================================
   const CSS_BASE = `
 /* 主列宽度：纯 CSS !important 驱动，不写内联 style */
-[data-testid="primaryColumn"]{ width:min(calc(var(--xui-col, 900) * 1px), 100%) !important; max-width:min(calc(var(--xui-col, 900) * 1px), 100%) !important; min-width:0 !important; flex:0 0 auto !important; }
-[data-testid="primaryColumn"] > div{ max-width:none !important; width:100% !important; min-width:0 !important; }
-[data-testid="primaryColumn"] > div > div{ max-width:none !important; }
-.xui-wide-host{ max-width:none !important; min-width:0 !important; width:auto !important; }
-main[role="main"]{ max-width:100% !important; min-width:0 !important; }
+[data-testid="primaryColumn"]{ width:min(calc(var(--xui-col, 900) * 1px), 100%) !important; max-width:min(calc(var(--xui-col, 900) * 1px), 100%) !important; min-width:0 !important; flex:0 0 auto !important; }[data-testid="primaryColumn"] > div{ max-width:none !important; width:100% !important; min-width:0 !important; }[data-testid="primaryColumn"] > div > div{ max-width:none !important; }.xui-wide-host{ max-width:none !important; min-width:0 !important; width:auto !important; }main[role="main"]{ max-width:100% !important; min-width:0 !important; }
 /* 操作栏随列宽等比拉开 */
-article[data-testid="tweet"] [role="group"]:has([data-testid="reply"]) { max-width:none !important; width:100% !important; }
-[data-testid="primaryColumn"] [data-testid="TopBarContainer"]{ max-width:none !important; width:100% !important; }
-[data-testid="primaryColumn"] [data-testid="card.wrapper"]{ max-width:none !important; }
+article[data-testid="tweet"] .xui-act-group { max-width:none !important; width:100% !important; }[data-testid="primaryColumn"] [data-testid="TopBarContainer"]{ max-width:none !important; width:100% !important; }[data-testid="primaryColumn"] [data-testid="card.wrapper"]{ max-width:none !important; }
 /* 行高 / 加粗 */
-[data-testid="tweetText"]{ line-height:var(--xui-lh, 1.5) !important; }
-html.xui-bold [data-testid="tweetText"]{ font-weight:500 !important; }
+[data-testid="tweetText"]{ line-height:var(--xui-lh, 1.5) !important; }html.xui-bold [data-testid="tweetText"]{ font-weight:500 !important; }
 /* 字号缩放只施加到内容叶级，绝不缩放任何滚动/虚拟化容器；防 [dir=auto] 嵌套叠乘 */
-[data-testid="primaryColumn"] [data-testid="tweetText"]:not([data-testid="tweetText"] *):not([dir="auto"] [dir="auto"]),
-[data-testid="primaryColumn"] [data-testid="User-Name"]:not([data-testid="User-Name"] *):not([dir="auto"] [dir="auto"]),
-[data-testid="primaryColumn"] [data-testid="UserDescription"]:not([data-testid="tweetText"] *):not([dir="auto"] [dir="auto"]),
-[data-testid="primaryColumn"] [data-testid="UserName"]:not([dir="auto"] [dir="auto"]),
-[data-testid="primaryColumn"] [role="tab"]:not([dir="auto"] [dir="auto"]),
-[data-testid="primaryColumn"] [data-testid="tweetTextarea_0"]:not([dir="auto"] [dir="auto"]),
-[data-testid="primaryColumn"] [data-testid="card.wrapper"] [dir="auto"]:not([data-testid="User-Name"] *):not([data-testid="tweetText"] *):not([data-testid="socialContext"] *):not([dir="auto"] [dir="auto"]),
-[data-testid="primaryColumn"] [data-testid="notification"] [dir="auto"]:not([data-testid="User-Name"] *):not([data-testid="tweetText"] *):not([data-testid="socialContext"] *):not([dir="auto"] [dir="auto"]),
-[data-testid="primaryColumn"] article [data-testid="socialContext"]:not([data-testid="socialContext"] *):not([dir="auto"] [dir="auto"]){ zoom:var(--xui-fs-main, 1) !important; }
-header[role="banner"] nav [dir="auto"]:not([dir="auto"] [dir="auto"]),
-header[role="banner"] nav a[aria-label] div[dir]:not([dir] [dir]){ zoom:var(--xui-gs, 1) !important; }
-[data-testid="sidebarColumn"] [dir="auto"]:not([dir="auto"] [dir="auto"]){ zoom:var(--xui-fs-sidebar, 1) !important; }
-[role="dialog"] [data-testid="tweetText"]:not([data-testid="primaryColumn"] *):not([data-testid="tweetText"] *):not([dir="auto"] [dir="auto"]),
-[role="dialog"] [data-testid="User-Name"]:not([data-testid="primaryColumn"] *):not([data-testid="User-Name"] *):not([dir="auto"] [dir="auto"]){ zoom:var(--xui-fs-modal, 1) !important; }
-/* 媒体自适应：零特异性 :where 只作缺省提示，定位兜底由 .xui-dl-anchor 承担 */
-:where([data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"]){ position: relative; }
-[data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"]{ max-width:100% !important; }
-.xui-dl-anchor{ position:relative !important; }
-[data-testid="tweetPhoto"] img{ max-width:100% !important; }
-[data-testid="tweetPhoto"]:not(:fullscreen) video, [data-testid="videoPlayer"]:not(:fullscreen) video, [data-testid="videoComponent"]:not(:fullscreen) video{ max-width:100% !important; max-height:75vh !important; }
-:fullscreen video, :-webkit-full-screen video, :fullscreen [data-testid="videoPlayer"] video, :fullscreen [data-testid="videoComponent"] video{ max-height:none !important; max-width:none !important; }
-:fullscreen .xui-dl-btn, :-webkit-full-screen .xui-dl-btn{ display:none !important; }
+[data-testid="primaryColumn"] [data-testid="tweetText"]:not([data-testid="tweetText"] *, [dir="auto"] [dir="auto"]),[data-testid="primaryColumn"] [data-testid="User-Name"]:not([data-testid="User-Name"] *, [dir="auto"] [dir="auto"]),[data-testid="primaryColumn"] [data-testid="UserDescription"]:not([data-testid="tweetText"] *, [data-testid="UserDescription"] *, [dir="auto"] [dir="auto"]),[data-testid="primaryColumn"] [data-testid="UserName"]:not([dir="auto"] [dir="auto"]),[data-testid="primaryColumn"] [role="tab"]:not([dir="auto"] [dir="auto"]),[data-testid="primaryColumn"] [data-testid="tweetTextarea_0"]:not([dir="auto"] [dir="auto"]),
+[data-testid="primaryColumn"] [data-testid="card.wrapper"] [dir="auto"]:not([data-testid="User-Name"] *, [data-testid="tweetText"] *, [data-testid="socialContext"] *, [dir="auto"] [dir="auto"]),[data-testid="primaryColumn"] [data-testid="notification"] [dir="auto"]:not([data-testid="User-Name"] *, [data-testid="tweetText"] *, [data-testid="socialContext"] *, [dir="auto"] [dir="auto"]),[data-testid="primaryColumn"] article [data-testid="socialContext"]:not([data-testid="socialContext"] *, [dir="auto"] [dir="auto"]){ zoom:var(--xui-fs-main, 1) !important; }header[role="banner"] nav [dir="auto"]:not([dir="auto"] [dir="auto"]),header[role="banner"] nav a[aria-label] div[dir]:not([dir] [dir]){ zoom:var(--xui-gs, 1) !important; }[data-testid="sidebarColumn"] [dir="auto"]:not([dir="auto"] [dir="auto"]){ zoom:var(--xui-fs-sidebar, 1) !important; }
+[role="dialog"] [data-testid="tweetText"]:not([data-testid="primaryColumn"] *, [data-testid="tweetText"] *, [dir="auto"] [dir="auto"]),[role="dialog"] [data-testid="User-Name"]:not([data-testid="primaryColumn"] *, [data-testid="User-Name"] *, [dir="auto"] [dir="auto"]){ zoom:var(--xui-fs-modal, 1) !important; }
+/* 媒体自适应：不侵入 X 媒体 DOM，视频自然填满容器 */
+[data-testid="tweetPhoto"] img{ max-width:100% !important; }[data-testid="videoPlayer"] video, [data-testid="videoComponent"] video{ width:100% !important; height:100% !important; max-width:100% !important; max-height:none !important; object-fit:contain !important; }:fullscreen video, :-webkit-full-screen video, video:fullscreen, video:-webkit-full-screen, :fullscreen [data-testid="videoPlayer"] video, :-webkit-full-screen [data-testid="videoPlayer"] video, :fullscreen [data-testid="videoComponent"] video, :-webkit-full-screen [data-testid="videoComponent"] video{ max-width:none !important; max-height:none !important; width:100% !important; height:100% !important; object-fit:contain !important; }[data-testid="videoPlayer"]:fullscreen, [data-testid="videoPlayer"]:-webkit-full-screen, [data-testid="videoComponent"]:fullscreen, [data-testid="videoComponent"]:-webkit-full-screen, :fullscreen [data-testid="videoPlayer"], :-webkit-full-screen [data-testid="videoPlayer"], :fullscreen [data-testid="videoComponent"], :-webkit-full-screen [data-testid="videoComponent"]{ width:100% !important; height:100% !important; max-width:100% !important; max-height:100% !important; min-width:0 !important; }
+/* 宽列单视频可读宽度保底（由 JS 切换根类，非全屏） */
+.xui-video-floor [data-testid="primaryColumn"] article [data-testid="videoComponent"]:not(:fullscreen){ min-width:340px !important; max-width:100% !important; }
 /* 多图九宫格 */
-.xui-mg{ display:grid !important; gap:2px !important; width:100% !important; max-height:min(560px, 68vh) !important; border-radius:16px !important; overflow:hidden !important; background:transparent !important; grid-template-areas:none !important; grid-auto-flow:row !important; }
-.xui-mg > *{ position:relative !important; min-width:0 !important; min-height:0 !important; margin:0 !important; height:100% !important; align-self:stretch !important; grid-area:auto !important; }
-.xui-mg > .xui-mg-other{ display:none !important; }
-.xui-mg [data-testid="tweetPhoto"]{ width:100% !important; height:100% !important; margin:0 !important; }
-.xui-mg [data-testid="tweetPhoto"] img, .xui-mg [data-testid="tweetPhoto"] video{ width:100% !important; height:100% !important; max-height:none !important; object-fit:cover !important; }
-.xui-mg[data-cols="2"]{ grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
-.xui-mg[data-rows="2"]{ grid-template-rows:repeat(2,minmax(0,1fr)) !important; }
-.xui-mg[data-cols="3"]{ grid-template-columns:repeat(3,minmax(0,1fr)) !important; grid-auto-rows:minmax(0,1fr) !important; aspect-ratio:4/3; }
-.xui-mg[data-n="3"]{ aspect-ratio:16/10; }
-.xui-mg[data-n="3"] > *:first-child{ grid-row:span 2 !important; }
-.xui-mg[data-n="4"]{ aspect-ratio:16/10; }
-.xui-mg[data-scheme="grid"] [data-testid="tweetPhoto"] img{ object-fit:cover !important; }
-.xui-mg[data-scheme="compact"]{ gap:1px !important; border-radius:12px !important; aspect-ratio:16/9 !important; }
-.xui-mg[data-scheme="compact"] [data-testid="tweetPhoto"] img{ object-fit:cover !important; }
-.xui-mg[data-scheme="feature"]{ grid-template-columns:repeat(4,minmax(0,1fr)) !important; grid-auto-rows:minmax(0,1fr) !important; aspect-ratio:16/10; }
-.xui-mg[data-scheme="feature"] > *:first-child{ grid-column:1 / -1 !important; grid-row:span 2 !important; }
-.xui-mg[data-scheme="feature"] [data-testid="tweetPhoto"] img{ object-fit:cover !important; }
-.xui-mg .xui-mg-extra{ display:none !important; }
-.xui-mg[data-expanded="1"] .xui-mg-extra{ display:block !important; }
-.xui-mg[data-expanded="1"]{ aspect-ratio:auto !important; grid-auto-rows:auto !important; max-height:none !important; }
-.xui-mg[data-expanded="1"] > *{ height:auto !important; }
-.xui-mg[data-expanded="1"] [data-testid="tweetPhoto"]{ aspect-ratio:1/1; height:auto !important; }
-.xui-mg[data-expanded="1"] [data-testid="tweetPhoto"] > div{ height:100% !important; }
-.xui-mg [data-testid="tweetPhoto"] div[style*="background-image"]{ background-size:cover !important; background-position:center !important; }
-.xui-mg .xui-mg-more{ position:absolute !important; inset:0 !important; display:flex !important; align-items:center; justify-content:center !important; border:none !important; background:rgba(0,0,0,.55) !important; color:#fff !important; font-size:26px !important; font-weight:700 !important; cursor:pointer !important; z-index:3 !important; }
+.xui-mg{ display:grid !important; gap:2px !important; width:100% !important; max-height:min(560px, 68vh) !important; border-radius:16px !important; overflow:hidden !important; background:transparent !important; grid-template-areas:none !important; grid-auto-flow:row !important; }.xui-mg > *{ position:relative !important; min-width:0 !important; min-height:0 !important; margin:0 !important; height:100% !important; align-self:stretch !important; grid-area:auto !important; }.xui-mg [data-testid="tweetPhoto"]{ width:100% !important; height:100% !important; margin:0 !important; }.xui-mg [data-testid="tweetPhoto"] img, .xui-mg [data-testid="tweetPhoto"] video{ width:100% !important; height:100% !important; max-height:none !important; object-fit:cover !important; }.xui-mg[data-cols="2"]{ grid-template-columns:repeat(2,minmax(0,1fr)) !important; }.xui-mg[data-rows="2"]{ grid-template-rows:repeat(2,minmax(0,1fr)) !important; }
+.xui-mg[data-cols="3"]{ grid-template-columns:repeat(3,minmax(0,1fr)) !important; grid-auto-rows:minmax(0,1fr) !important; aspect-ratio:4/3; }.xui-mg[data-n="3"]{ aspect-ratio:16/10; }.xui-mg[data-n="3"] > *:first-child{ grid-row:span 2 !important; }.xui-mg[data-n="4"]{ aspect-ratio:16/10; }.xui-mg[data-scheme="grid"] [data-testid="tweetPhoto"] img{ object-fit:cover !important; }.xui-mg[data-scheme="compact"]{ gap:1px !important; border-radius:12px !important; aspect-ratio:16/9 !important; }
+.xui-mg[data-scheme="compact"] [data-testid="tweetPhoto"] img{ object-fit:cover !important; }.xui-mg[data-scheme="feature"]{ grid-template-columns:repeat(4,minmax(0,1fr)) !important; grid-auto-rows:minmax(0,1fr) !important; aspect-ratio:16/10; }.xui-mg[data-scheme="feature"] > *:first-child{ grid-column:1 / -1 !important; grid-row:span 2 !important; }.xui-mg[data-scheme="feature"] [data-testid="tweetPhoto"] img{ object-fit:cover !important; }.xui-mg .xui-mg-extra{ display:none !important; }.xui-mg[data-expanded="1"] .xui-mg-extra{ display:block !important; }
+.xui-mg[data-expanded="1"]{ aspect-ratio:auto !important; grid-auto-rows:auto !important; max-height:none !important; }.xui-mg[data-expanded="1"] > *{ height:auto !important; }.xui-mg[data-expanded="1"] [data-testid="tweetPhoto"]{ aspect-ratio:1/1; height:auto !important; }.xui-mg[data-expanded="1"] [data-testid="tweetPhoto"] > div{ height:100% !important; }.xui-mg [data-testid="tweetPhoto"] div[style*="background-image"]{ background-size:cover !important; background-position:center !important; }.xui-mg .xui-mg-more{ position:absolute !important; inset:0 !important; display:flex !important; align-items:center; justify-content:center !important; border:none !important; background:rgba(0,0,0,.55) !important; color:#fff !important; font-size:26px !important; font-weight:700 !important; cursor:pointer !important; z-index:3 !important; }
 /* 去噪：页面杂物 / 布局精简 / 推广 */
-html.xui-hide-trends [data-testid="sidebarColumn"]{ display:none !important; }
-html.xui-hide-trends div:has(> [data-testid="sidebarColumn"]){ display:none !important; }
-html.xui-hide-trends main[role="main"]{ justify-content:center !important; }
-html.xui-hide-trends [data-testid="primaryColumn"]{ margin-left:auto !important; margin-right:auto !important; }
-html.xui-hide-trends .xui-wide-host{ flex-grow:1; }
-html.xui-hide-who [data-testid="sidebarColumn"] [aria-label*="Who to follow"], html.xui-hide-who [data-testid="sidebarColumn"] [aria-label*="推荐"], html.xui-hide-who [data-testid="sidebarColumn"] [aria-label*="You might like"]{ display:none !important; }
-html.xui-hide-views article [data-testid="analytics"], html.xui-hide-views article a[href$="/analytics"]{ display:none !important; }
-html.xui-hide-grok a[href="/i/grok"], html.xui-hide-grok a[href^="/i/grok"], html.xui-hide-grok [data-testid="grok"], html.xui-hide-grok a[href="/i/calls"], html.xui-hide-grok a[href*="/i/money"]{ display:none !important; }
-html.xui-hide-search [role="search"]:not([role="dialog"] *), html.xui-hide-search form[role="search"]:not([role="dialog"] *), html.xui-hide-search [data-testid="SearchBox"]:not([role="dialog"] *){ display:none !important; }
-html.xui-hide-topbar [data-testid="TopBarContainer"]{ position:static !important; }
-html.xui-no-border [data-testid="primaryColumn"] article, html.xui-no-border [data-testid="primaryColumn"] [data-testid="cellInnerDiv"], html.xui-no-border [data-testid="primaryColumn"] div[style*="border-bottom"]{ border-bottom-color:transparent !important; }
-html.xui-hide-promoted article[data-xui-promoted="1"]{ display:none !important; }
+html.xui-hide-trends [data-testid="sidebarColumn"]{ display:none !important; }html.xui-hide-trends .xui-sidebar-host{ display:none !important; }html.xui-hide-trends main[role="main"]{ justify-content:center !important; }html.xui-hide-trends [data-testid="primaryColumn"]{ margin-left:auto !important; margin-right:auto !important; }html.xui-hide-trends .xui-wide-host{ flex-grow:1; }html.xui-hide-who [data-testid="sidebarColumn"] [aria-label*="Who to follow"], html.xui-hide-who [data-testid="sidebarColumn"] [aria-label*="推荐"], html.xui-hide-who [data-testid="sidebarColumn"] [aria-label*="You might like"]{ display:none !important; }
+html.xui-hide-views article [data-testid="analytics"], html.xui-hide-views article a[href$="/analytics"]{ display:none !important; }html.xui-hide-grok a[href="/i/grok"], html.xui-hide-grok a[href^="/i/grok"], html.xui-hide-grok [data-testid="grok"], html.xui-hide-grok a[href="/i/calls"], html.xui-hide-grok a[href*="/i/money"]{ display:none !important; }html.xui-hide-search [role="search"]:not([role="dialog"] *), html.xui-hide-search form[role="search"]:not([role="dialog"] *), html.xui-hide-search [data-testid="SearchBox"]:not([role="dialog"] *){ display:none !important; }html.xui-hide-topbar [data-testid="TopBarContainer"]{ position:static !important; }html.xui-no-border [data-testid="primaryColumn"] article, html.xui-no-border [data-testid="primaryColumn"] [data-testid="cellInnerDiv"]{ border-bottom-color:transparent !important; }html.xui-hide-promoted article[data-xui-promoted="1"]{ display:none !important; }
 html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ display:none !important; }
-/* 媒体下载按钮 */
-.xui-dl-btn{ position:absolute; right:8px; top:8px; width:clamp(32px, calc(var(--xui-col, 900) * 0.036px), 44px); height:clamp(32px, calc(var(--xui-col, 900) * 0.036px), 44px); font-size:clamp(15px, calc(var(--xui-col, 900) * 0.017px), 20px); border-radius:999px; border:none; cursor:pointer; background:rgba(15,20,25,.64); backdrop-filter:blur(8px); color:#fff; line-height:1; display:flex; align-items:center; justify-content:center; box-shadow:inset 0 0 0 1px rgba(255,255,255,.18), 0 1px 3px rgba(0,0,0,.35); opacity:0; pointer-events:none; transition:opacity .15s, background .15s; z-index:6; }
-.xui-dl-btn svg{ width:1em; height:1em; display:block; }
-[data-testid="tweetPhoto"]:hover .xui-dl-btn, [data-testid="videoPlayer"]:hover .xui-dl-btn, [data-testid="videoComponent"]:hover .xui-dl-btn, .xui-dl-btn:focus, article:focus-within .xui-dl-btn{ opacity:1; pointer-events:auto; }
-@media (hover: none){ .xui-dl-btn{ opacity:.88; pointer-events:auto; } }
-.xui-dl-btn[data-state="busy"]{ background:rgba(15,20,25,.86); }
-.xui-dl-btn[data-state="done"]{ background:#00ba7c; }
-.xui-dl-btn[data-state="fail"]{ background:#f4212e; }
 /* 操作栏紧凑托盘 + 统一按钮尺寸与对齐 */
-.xui-act-tray{ display:inline-flex !important; align-items:center !important; align-self:center !important; gap:2px !important; flex-shrink:0 !important; line-height:1 !important; margin-left:2px !important; }
-.xui-dl-all, .xui-copy-btn, .xui-shot-btn{ display:inline-flex; align-items:center; justify-content:center; align-self:center !important; vertical-align:middle; height:34px; padding:0; margin:0; border:none; border-radius:999px; background:transparent; color:rgb(83, 100, 113) !important; font:inherit; line-height:1; opacity:.9; flex-shrink:0; cursor:pointer; transition:color .12s, background .12s, opacity .12s; }
-.xui-dl-all{ gap:4px; padding:0 8px; font-size:13px; }
-.xui-copy-btn, .xui-shot-btn{ width:34px; }
-.xui-dl-all svg, .xui-copy-btn svg, .xui-shot-btn svg{ width:18.75px; height:18.75px; display:block; flex-shrink:0; }
-.xui-dl-all:hover, .xui-copy-btn:hover, .xui-shot-btn:hover{ opacity:1; color:#1d9bf0 !important; background:rgba(29,155,240,.12); }
-.xui-shot-btn[data-state="busy"]{ opacity:1; color:#1d9bf0 !important; }
-.xui-shot-btn[data-state="done"]{ opacity:1; color:#00ba7c !important; }
-.xui-shot-btn[data-state="fail"]{ opacity:1; color:#f4212e !important; }`;
+.xui-act-tray{ display:inline-flex !important; align-items:center !important; align-self:center !important; gap:2px !important; flex-shrink:0 !important; line-height:1 !important; margin-left:2px !important; }.xui-dl-all, .xui-copy-btn, .xui-shot-btn{ display:inline-flex; align-items:center; justify-content:center; align-self:center !important; vertical-align:middle; height:34px; padding:0; margin:0; border:none; border-radius:999px; background:transparent; color:rgb(83, 100, 113) !important; font:inherit; line-height:1; opacity:.9; flex-shrink:0; cursor:pointer; transition:color .12s, background .12s, opacity .12s; }.xui-dl-all{ gap:4px; padding:0 8px; font-size:13px; }.xui-copy-btn, .xui-shot-btn{ width:34px; }.xui-dl-all svg, .xui-copy-btn svg, .xui-shot-btn svg{ width:18.75px; height:18.75px; display:block; flex-shrink:0; }.xui-dl-all:hover, .xui-copy-btn:hover, .xui-shot-btn:hover{ opacity:1; color:#1d9bf0 !important; background:rgba(29,155,240,.12); }
+.xui-shot-btn[data-state="busy"]{ opacity:1; color:#1d9bf0 !important; }.xui-shot-btn[data-state="done"]{ opacity:1; color:#00ba7c !important; }.xui-shot-btn[data-state="fail"]{ opacity:1; color:#f4212e !important; }
+`;
   const UI_CSS = `
-:host{ all:initial; }
-.xui-root{ --bg:#ffffff; --fg:#0f1419; --muted:#536471; --line:#e1e8ed; --field:#f7f9f9; --accent:#1d9bf0; --danger:#f4212e; --u:calc(1px * var(--xui-ui-gs, 1)); font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Microsoft YaHei",sans-serif; font-size:13px; line-height:1.5; color:var(--fg); }
-.xui-root *{ box-sizing:border-box; }
-.xui-root[data-theme="dark"], .xui-root[data-theme="dim"]{ --bg:#15202b; --fg:#e7e9ea; --muted:#8b98a5; --line:#38444d; --field:#1e2732; }
-.xui-root[data-theme="lights"]{ --bg:#000000; --fg:#e7e9ea; --muted:#8b98a5; --line:#2f3336; --field:#16181c; }
-.xui-capsule{ position:relative; z-index:3; display:flex; align-items:center; gap:calc(6 * var(--u)); height:calc(38 * var(--u)); padding:0 calc(13 * var(--u)); border:none; border-radius:999px; cursor:grab; touch-action:none; user-select:none; background:#1d9bf0; color:#fff; font-size:calc(13.5 * var(--u)); font-weight:700; box-shadow:0 2px 10px rgba(0,0,0,.28), inset 0 0 0 1px rgba(255,255,255,.12); transition:filter .12s, transform .12s; }
-.xui-capsule:hover{ filter:brightness(1.07); }
-.xui-capsule[data-dragging="true"]{ cursor:grabbing; filter:brightness(1.12); transform:scale(.97); }
-.xui-capsule[hidden]{ display:none; }
-.xui-capicon{ display:flex; align-items:center; justify-content:center; line-height:1; }
-.xui-capicon svg{ width:1.15em; height:1.15em; display:block; }
-.xui-panel{ position:fixed; display:flex; flex-direction:column; width:clamp(480px,56vw,560px); height:min(80vh,760px); background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:14px; box-shadow:0 18px 50px rgba(0,0,0,.42); overflow:hidden; z-index:2; font-size:calc(13px * var(--xui-ui-gs, 1)); }
-.xui-panel[hidden]{ display:none; }
-.xui-phead{ flex:0 0 auto; display:flex; align-items:center; gap:8px; padding:10px 12px; border-bottom:1px solid var(--line); background:var(--bg); }
-.xui-title{ font-size:1.08em; font-weight:700; white-space:nowrap; }
-.xui-title small{ margin-left:4px; color:var(--muted); font-weight:400; font-size:.7em; }
-.xui-searchwrap{ flex:1 1 auto; min-width:70px; display:flex; justify-content:flex-end; }
-.xui-search{ width:100%; max-width:200px; padding:6px 10px; border-radius:9px; border:1px solid var(--line); background:var(--field); color:var(--fg); font-size:.9em; outline:none; }
-.xui-search:focus{ border-color:var(--accent); }
-.xui-close{ flex:0 0 auto; display:flex; align-items:center; justify-content:center; width:calc(30 * var(--u)); height:calc(30 * var(--u)); border:none; border-radius:999px; background:transparent; color:var(--muted); font-size:1.2em; line-height:1; cursor:pointer; padding:0; }
-.xui-close:hover{ background:var(--field); color:var(--fg); }
-.xui-nav{ flex:0 0 auto; display:flex; gap:4px; padding:8px 10px; overflow-x:auto; overflow-y:hidden; border-bottom:1px solid var(--line); background:var(--field); }
-.xui-navitem{ position:relative; display:flex; align-items:center; gap:5px; flex:0 0 auto; padding:6px 10px 8px; border-radius:8px; border:1px solid transparent; background:transparent; color:var(--muted); font-size:.9em; white-space:nowrap; cursor:pointer; }
-.xui-navitem:hover{ background:rgba(29,155,240,.10); }
-.xui-navitem[data-active="true"]{ background:transparent; color:var(--fg); border-color:transparent; font-weight:700; border-radius:0; }
-.xui-navitem[data-active="true"]::after{ content:""; position:absolute; left:8px; right:8px; bottom:0; height:2px; border-radius:2px; background:var(--accent); }
-.xui-navicon{ opacity:.85; }
-.xui-navbadge, .xui-catbadge{ color:var(--accent); font-size:.72em; font-weight:600; }
-.xui-content{ flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:14px 16px 28px; }
-.xui-cat[hidden]{ display:none; }
-.xui-cathead{ display:flex; align-items:baseline; gap:8px; margin:0 0 4px; font-size:1.1em; font-weight:700; }
-.xui-catdesc{ margin:0 0 12px; color:var(--muted); font-size:.85em; }
-.xui-sub{ margin:16px 0 4px; color:var(--muted); font-size:.78em; font-weight:700; letter-spacing:.04em; }
-.xui-sub[hidden]{ display:none; }
-.xui-row{ position:relative; display:flex; align-items:center; gap:14px; padding:10px 0 10px 12px; border-bottom:1px solid var(--line); }
-.xui-row:last-child{ border-bottom:none; }
-.xui-row[hidden]{ display:none; }
-.xui-row::before{ content:""; position:absolute; left:0; top:8px; bottom:8px; width:2px; border-radius:2px; background:transparent; }
-.xui-row.xui-changed::before{ background:var(--accent); }
-.xui-row.xui-hit, .xui-note.xui-hit{ background:rgba(29,155,240,.08); border-radius:8px; }
-.xui-row-block{ display:block; }
-.xui-blockhead{ display:flex; align-items:flex-start; gap:12px; }
-.xui-label{ flex:1 1 auto; min-width:0; }
-.xui-ltext{ font-size:1em; }
-.xui-ldesc{ margin-top:2px; color:var(--muted); font-size:.82em; }
-.xui-diagval{ margin-top:6px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; font:calc(11 * var(--u))/1.5 ui-monospace,SFMono-Regular,Consolas,monospace; color:var(--muted); word-break:break-word; }
-.xui-ctl{ flex:0 0 auto; display:flex; align-items:center; gap:8px; }
-.xui-switch{ position:relative; display:inline-flex; width:calc(40 * var(--u)); height:calc(22 * var(--u)); flex:0 0 auto; }
-.xui-switch input{ position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
-.xui-switch .xui-track{ position:absolute; inset:0; border-radius:999px; background:var(--line); transition:background .15s; pointer-events:none; }
-.xui-switch .xui-track::after{ content:""; position:absolute; top:calc(2 * var(--u)); left:calc(2 * var(--u)); width:calc(18 * var(--u)); height:calc(18 * var(--u)); border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.35); transition:transform .15s; }
-.xui-switch input:checked + .xui-track{ background:var(--accent); }
-.xui-switch input:checked + .xui-track::after{ transform:translateX(calc(18 * var(--u))); }
-.xui-switch input:focus-visible + .xui-track{ outline:2px solid var(--accent); outline-offset:2px; }
-.xui-switch input:disabled + .xui-track{ opacity:.5; }
-.xui-range{ flex:0 0 140px; min-width:96px; accent-color:var(--accent); }
-.xui-range:disabled{ opacity:.45; }
-.xui-out{ flex:0 0 58px; text-align:right; color:var(--muted); font-size:.86em; font-variant-numeric:tabular-nums; }
-.xui-row.xui-region .xui-range{ flex-basis:120px; }
-.xui-row.xui-region .xui-out{ flex-basis:96px; }
-.xui-text{ width:200px; max-width:100%; padding:6px 10px; border-radius:8px; border:1px solid var(--line); background:var(--field); color:var(--fg); font-size:.92em; outline:none; }
-.xui-text:focus{ border-color:var(--accent); }
-.xui-css{ width:100%; height:160px; margin-top:8px; padding:10px; border-radius:8px; border:1px solid var(--line); background:var(--field); color:var(--fg); font-size:.86em; font-family:ui-monospace,Consolas,"Courier New",monospace; line-height:1.5; resize:vertical; outline:none; }
-.xui-css:focus{ border-color:var(--accent); }
-.xui-seg{ display:inline-flex; border:1px solid var(--line); border-radius:9px; overflow:hidden; background:var(--field); }
-.xui-segbtn{ border:none; background:transparent; color:var(--muted); font-size:.85em; padding:6px 10px; cursor:pointer; white-space:nowrap; }
-.xui-segbtn + .xui-segbtn{ border-left:1px solid var(--line); }
-.xui-segbtn:hover{ color:var(--fg); }
-.xui-segbtn[data-active="true"]{ background:var(--accent); color:#fff; font-weight:600; }
-.xui-chips{ display:flex; flex-wrap:wrap; gap:6px; margin-top:2px; }
-.xui-chip{ border:1px solid var(--line); background:var(--field); color:var(--muted); border-radius:999px; padding:5px 11px; font-size:.82em; cursor:pointer; white-space:nowrap; transition:color .12s, border-color .12s, background .12s; }
-.xui-chip:hover{ color:var(--fg); border-color:var(--accent); }
-.xui-chip[data-active="true"]{ background:rgba(29,155,240,.12); border-color:var(--accent); color:var(--accent); font-weight:600; }
-.xui-empty{ margin:8px 0 12px; padding:18px 14px; border:1px dashed var(--line); border-radius:12px; color:var(--muted); font-size:.88em; text-align:center; display:flex; flex-direction:column; align-items:center; gap:10px; }
-.xui-empty[hidden]{ display:none; }
-.xui-revert{ border:none; background:transparent; color:var(--muted); font-size:1.1em; line-height:1; cursor:pointer; padding:2px 4px; border-radius:6px; opacity:0; transition:opacity .12s; }
-.xui-row:hover .xui-revert, .xui-revert:focus-visible{ opacity:1; }
-.xui-revert:hover{ background:var(--field); color:var(--accent); }
-.xui-row:not(.xui-changed) .xui-revert{ display:none; }
-@media (hover: none){ .xui-row.xui-changed .xui-revert{ opacity:1; } }
-.xui-btn{ border:1px solid var(--line); background:var(--field); color:var(--fg); border-radius:9px; padding:6px 12px; font-size:.88em; cursor:pointer; }
-.xui-btn:hover{ border-color:var(--accent); }
-.xui-btn.xui-danger{ color:var(--danger); border-color:rgba(244,33,46,.45); }
-.xui-btn.xui-danger:hover{ background:rgba(244,33,46,.08); }
-.xui-actions{ display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
-.xui-note{ margin:12px 0 0; padding:10px 12px; border:1px dashed var(--line); border-radius:10px; color:var(--muted); font-size:.84em; }
-.xui-note[hidden]{ display:none; }
-.xui-pfoot{ flex:0 0 auto; display:flex; align-items:center; gap:8px; padding:10px 12px; border-top:1px solid var(--line); background:var(--bg); flex-wrap:wrap; }
-.xui-footright{ margin-left:auto; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-.xui-saved{ color:var(--muted); font-size:.76em; white-space:nowrap; }
-.xui-keys{ color:var(--muted); font-size:.72em; white-space:nowrap; }
-.xui-toast{ position:fixed; left:50%; bottom:28px; transform:translate(-50%,8px); background:var(--fg); color:var(--bg); padding:9px 14px; border-radius:9px; font-size:calc(12.5 * var(--u)); box-shadow:0 8px 24px rgba(0,0,0,.35); opacity:0; transition:opacity .2s, transform .2s; pointer-events:none; z-index:4; }
-.xui-toast.show{ opacity:1; transform:translate(-50%,0); }
-.xui-hlsinfo{ position:fixed; left:50%; bottom:24px; transform:translateX(-50%); width:min(560px,calc(100vw - 24px)); background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:12px; box-shadow:0 14px 40px rgba(0,0,0,.42); padding:14px 16px; z-index:5; font-size:calc(13px * var(--xui-ui-gs,1)); }
-.xui-hlstitle{ font-weight:700; margin-bottom:6px; }
-.xui-hlsdesc{ color:var(--muted); font-size:.85em; margin-bottom:8px; line-height:1.45; }
-.xui-hlsrow{ display:flex; gap:8px; align-items:center; }
-.xui-hlsurl{ flex:1 1 auto; min-width:0; padding:6px 10px; border-radius:8px; border:1px solid var(--line); background:var(--field); color:var(--fg); font-size:.85em; outline:none; }
-@media (max-width:560px){
-  .xui-panel{ width:calc(100vw - 12px); height:calc(100vh - 80px); border-radius:12px; }
-  .xui-content{ padding:12px 14px 24px; }
-  .xui-row{ flex-direction:column; align-items:stretch; gap:8px; padding-left:10px; }
-  .xui-ctl{ width:100%; }
-  .xui-range, .xui-row.xui-region .xui-range{ flex:1 1 auto; }
-  .xui-text{ width:100%; }
-  .xui-footright{ width:100%; justify-content:flex-end; }
-}`;
+:host{ all:initial; }.xui-root{ --bg:#ffffff; --fg:#0f1419; --muted:#536471; --line:#e1e8ed; --field:#f7f9f9; --accent:#1d9bf0; --danger:#f4212e; --u:calc(1px * var(--xui-ui-gs, 1)); font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Microsoft YaHei",sans-serif; font-size:13px; line-height:1.5; color:var(--fg); }.xui-root *{ box-sizing:border-box; }.xui-root[data-theme="dark"], .xui-root[data-theme="dim"]{ --bg:#15202b; --fg:#e7e9ea; --muted:#8b98a5; --line:#38444d; --field:#1e2732; }.xui-root[data-theme="lights"]{ --bg:#000000; --fg:#e7e9ea; --muted:#8b98a5; --line:#2f3336; --field:#16181c; }.xui-capsule{ position:relative; z-index:3; display:flex; align-items:center; gap:calc(6 * var(--u)); height:calc(38 * var(--u)); padding:0 calc(13 * var(--u)); border:none; border-radius:999px; cursor:grab; touch-action:none; user-select:none; background:#1d9bf0; color:#fff; font-size:calc(13.5 * var(--u)); font-weight:700; box-shadow:0 2px 10px rgba(0,0,0,.28), inset 0 0 0 1px rgba(255,255,255,.12); transition:filter .12s, transform .12s; }
+.xui-capsule:hover{ filter:brightness(1.07); }.xui-capsule[data-dragging="true"]{ cursor:grabbing; filter:brightness(1.12); transform:scale(.97); }.xui-capsule[hidden]{ display:none; }.xui-capicon{ display:flex; align-items:center; justify-content:center; line-height:1; }.xui-capicon svg{ width:1.15em; height:1.15em; display:block; }.xui-float-dl{ position:fixed; z-index:4; width:calc(36 * var(--u)); height:calc(36 * var(--u)); border-radius:999px; border:none; cursor:pointer; background:rgba(15,20,25,.64); backdrop-filter:blur(8px); color:#fff; line-height:1; display:flex; align-items:center; justify-content:center; box-shadow:inset 0 0 0 1px rgba(255,255,255,.18), 0 1px 3px rgba(0,0,0,.35); padding:0; transition:background .15s; }
+.xui-float-dl[hidden]{ display:none; }.xui-float-dl svg{ width:1.1em; height:1.1em; display:block; }.xui-float-dl[data-state="busy"]{ background:rgba(15,20,25,.86); }.xui-float-dl[data-state="done"]{ background:#00ba7c; }.xui-float-dl[data-state="fail"]{ background:#f4212e; }.xui-panel{ position:fixed; display:flex; flex-direction:column; width:clamp(480px,56vw,560px); height:min(80vh,760px); background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:14px; box-shadow:0 18px 50px rgba(0,0,0,.42); overflow:hidden; z-index:2; font-size:calc(13px * var(--xui-ui-gs, 1)); }
+.xui-panel[hidden]{ display:none; }.xui-phead{ flex:0 0 auto; display:flex; align-items:center; gap:8px; padding:10px 12px; border-bottom:1px solid var(--line); background:var(--bg); }.xui-title{ font-size:1.08em; font-weight:700; white-space:nowrap; }.xui-title small{ margin-left:4px; color:var(--muted); font-weight:400; font-size:.7em; }.xui-searchwrap{ flex:1 1 auto; min-width:70px; display:flex; justify-content:flex-end; }.xui-search{ width:100%; max-width:200px; padding:6px 10px; border-radius:9px; border:1px solid var(--line); background:var(--field); color:var(--fg); font-size:.9em; outline:none; }
+.xui-search:focus{ border-color:var(--accent); }.xui-close{ flex:0 0 auto; display:flex; align-items:center; justify-content:center; width:calc(30 * var(--u)); height:calc(30 * var(--u)); border:none; border-radius:999px; background:transparent; color:var(--muted); font-size:1.2em; line-height:1; cursor:pointer; padding:0; }.xui-close:hover{ background:var(--field); color:var(--fg); }.xui-nav{ flex:0 0 auto; display:flex; gap:4px; padding:8px 10px; overflow-x:auto; overflow-y:hidden; border-bottom:1px solid var(--line); background:var(--field); }.xui-navitem{ position:relative; display:flex; align-items:center; gap:5px; flex:0 0 auto; padding:6px 10px 8px; border-radius:8px; border:1px solid transparent; background:transparent; color:var(--muted); font-size:.9em; white-space:nowrap; cursor:pointer; }.xui-navitem:hover{ background:rgba(29,155,240,.10); }
+.xui-navitem[data-active="true"]{ background:transparent; color:var(--fg); border-color:transparent; font-weight:700; border-radius:0; }.xui-navitem[data-active="true"]::after{ content:""; position:absolute; left:8px; right:8px; bottom:0; height:2px; border-radius:2px; background:var(--accent); }.xui-navicon{ opacity:.85; }.xui-navbadge, .xui-catbadge{ color:var(--accent); font-size:.72em; font-weight:600; }.xui-content{ flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:14px 16px 28px; }.xui-cat[hidden]{ display:none; }
+.xui-cathead{ display:flex; align-items:baseline; gap:8px; margin:0 0 4px; font-size:1.1em; font-weight:700; }.xui-catdesc{ margin:0 0 12px; color:var(--muted); font-size:.85em; }.xui-sub{ margin:16px 0 4px; color:var(--muted); font-size:.78em; font-weight:700; letter-spacing:.04em; }.xui-sub[hidden]{ display:none; }.xui-row{ position:relative; display:flex; align-items:center; gap:14px; padding:10px 0 10px 12px; border-bottom:1px solid var(--line); }.xui-row:last-child{ border-bottom:none; }
+.xui-row[hidden]{ display:none; }.xui-row::before{ content:""; position:absolute; left:0; top:8px; bottom:8px; width:2px; border-radius:2px; background:transparent; }.xui-row.xui-changed::before{ background:var(--accent); }.xui-row.xui-hit, .xui-note.xui-hit{ background:rgba(29,155,240,.08); border-radius:8px; }.xui-row-block{ display:block; }.xui-blockhead{ display:flex; align-items:flex-start; gap:12px; }
+.xui-label{ flex:1 1 auto; min-width:0; }.xui-ltext{ font-size:1em; }.xui-ldesc{ margin-top:2px; color:var(--muted); font-size:.82em; }.xui-diagval{ margin-top:6px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; font:calc(11 * var(--u))/1.5 ui-monospace,SFMono-Regular,Consolas,monospace; color:var(--muted); word-break:break-word; }.xui-ctl{ flex:0 0 auto; display:flex; align-items:center; gap:8px; }.xui-switch{ position:relative; display:inline-flex; width:calc(40 * var(--u)); height:calc(22 * var(--u)); flex:0 0 auto; }
+.xui-switch input{ position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }.xui-switch .xui-track{ position:absolute; inset:0; border-radius:999px; background:var(--line); transition:background .15s; pointer-events:none; }.xui-switch .xui-track::after{ content:""; position:absolute; top:calc(2 * var(--u)); left:calc(2 * var(--u)); width:calc(18 * var(--u)); height:calc(18 * var(--u)); border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.35); transition:transform .15s; }.xui-switch input:checked + .xui-track{ background:var(--accent); }.xui-switch input:checked + .xui-track::after{ transform:translateX(calc(18 * var(--u))); }.xui-switch input:focus-visible + .xui-track{ outline:2px solid var(--accent); outline-offset:2px; }
+.xui-switch input:disabled + .xui-track{ opacity:.5; }.xui-range{ flex:0 0 140px; min-width:96px; accent-color:var(--accent); }.xui-range:disabled{ opacity:.45; }.xui-out{ flex:0 0 58px; text-align:right; color:var(--muted); font-size:.86em; font-variant-numeric:tabular-nums; }.xui-row.xui-region .xui-range{ flex-basis:120px; }.xui-row.xui-region .xui-out{ flex-basis:96px; }
+.xui-text{ width:200px; max-width:100%; padding:6px 10px; border-radius:8px; border:1px solid var(--line); background:var(--field); color:var(--fg); font-size:.92em; outline:none; }.xui-text:focus{ border-color:var(--accent); }.xui-css{ width:100%; height:160px; margin-top:8px; padding:10px; border-radius:8px; border:1px solid var(--line); background:var(--field); color:var(--fg); font-size:.86em; font-family:ui-monospace,Consolas,"Courier New",monospace; line-height:1.5; resize:vertical; outline:none; }.xui-css:focus{ border-color:var(--accent); }.xui-seg{ display:inline-flex; border:1px solid var(--line); border-radius:9px; overflow:hidden; background:var(--field); }.xui-segbtn{ border:none; background:transparent; color:var(--muted); font-size:.85em; padding:6px 10px; cursor:pointer; white-space:nowrap; }
+.xui-segbtn + .xui-segbtn{ border-left:1px solid var(--line); }.xui-segbtn:hover{ color:var(--fg); }.xui-segbtn[data-active="true"]{ background:var(--accent); color:#fff; font-weight:600; }.xui-chips{ display:flex; flex-wrap:wrap; gap:6px; margin-top:2px; }.xui-chip{ border:1px solid var(--line); background:var(--field); color:var(--muted); border-radius:999px; padding:5px 11px; font-size:.82em; cursor:pointer; white-space:nowrap; transition:color .12s, border-color .12s, background .12s; }.xui-chip:hover{ color:var(--fg); border-color:var(--accent); }
+.xui-chip[data-active="true"]{ background:rgba(29,155,240,.12); border-color:var(--accent); color:var(--accent); font-weight:600; }.xui-empty{ margin:8px 0 12px; padding:18px 14px; border:1px dashed var(--line); border-radius:12px; color:var(--muted); font-size:.88em; text-align:center; display:flex; flex-direction:column; align-items:center; gap:10px; }.xui-empty[hidden]{ display:none; }.xui-revert{ border:none; background:transparent; color:var(--muted); font-size:1.1em; line-height:1; cursor:pointer; padding:2px 4px; border-radius:6px; opacity:0; transition:opacity .12s; }.xui-row:hover .xui-revert, .xui-revert:focus-visible{ opacity:1; }.xui-revert:hover{ background:var(--field); color:var(--accent); }
+.xui-row:not(.xui-changed) .xui-revert{ display:none; }@media (hover: none){ .xui-row.xui-changed .xui-revert{ opacity:1; } }.xui-btn{ border:1px solid var(--line); background:var(--field); color:var(--fg); border-radius:9px; padding:6px 12px; font-size:.88em; cursor:pointer; }.xui-btn:hover{ border-color:var(--accent); }.xui-btn.xui-danger{ color:var(--danger); border-color:rgba(244,33,46,.45); }.xui-btn.xui-danger:hover{ background:rgba(244,33,46,.08); }
+.xui-actions{ display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }.xui-note{ margin:12px 0 0; padding:10px 12px; border:1px dashed var(--line); border-radius:10px; color:var(--muted); font-size:.84em; }.xui-note[hidden]{ display:none; }.xui-pfoot{ flex:0 0 auto; display:flex; align-items:center; gap:8px; padding:10px 12px; border-top:1px solid var(--line); background:var(--bg); flex-wrap:wrap; }.xui-footright{ margin-left:auto; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }.xui-saved{ color:var(--muted); font-size:.76em; white-space:nowrap; }
+.xui-keys{ color:var(--muted); font-size:.72em; white-space:nowrap; }.xui-toast{ position:fixed; left:50%; bottom:28px; transform:translate(-50%,8px); background:var(--fg); color:var(--bg); padding:9px 14px; border-radius:9px; font-size:calc(12.5 * var(--u)); box-shadow:0 8px 24px rgba(0,0,0,.35); opacity:0; transition:opacity .2s, transform .2s; pointer-events:none; z-index:4; }.xui-toast.show{ opacity:1; transform:translate(-50%,0); }.xui-hlsinfo{ position:fixed; left:50%; bottom:24px; transform:translateX(-50%); width:min(560px,calc(100vw - 24px)); background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:12px; box-shadow:0 14px 40px rgba(0,0,0,.42); padding:14px 16px; z-index:5; font-size:calc(13px * var(--xui-ui-gs,1)); }.xui-hlstitle{ font-weight:700; margin-bottom:6px; }.xui-hlsdesc{ color:var(--muted); font-size:.85em; margin-bottom:8px; line-height:1.45; }
+.xui-hlsrow{ display:flex; gap:8px; align-items:center; }.xui-hlsurl{ flex:1 1 auto; min-width:0; padding:6px 10px; border-radius:8px; border:1px solid var(--line); background:var(--field); color:var(--fg); font-size:.85em; outline:none; }@media (max-width:560px){  .xui-panel{ width:calc(100vw - 12px); height:calc(100vh - 80px); border-radius:12px; }  .xui-content{ padding:12px 14px 24px; }  .xui-row{ flex-direction:column; align-items:stretch; gap:8px; padding-left:10px; }
+  .xui-ctl{ width:100%; }  .xui-range, .xui-row.xui-region .xui-range{ flex:1 1 auto; }  .xui-text{ width:100%; }  .xui-footright{ width:100%; justify-content:flex-end; }}
+`;
   let styleEl = null;
   let lastCss = null;
   const fullCss = () => CSS_BASE + (settings.customCss ? `\n/* ==== 用户自定义 CSS ==== */\n${settings.customCss}` : '');
@@ -325,9 +171,11 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     if (!styleEl || !styleEl.isConnected) {
       styleEl = document.getElementById('xui-style');
       if (!styleEl) {
+        const parent = document.head || document.documentElement;
+        if (!parent) return;
         styleEl = document.createElement('style');
         styleEl.id = 'xui-style';
-        (document.head || document.documentElement).appendChild(styleEl);
+        parent.appendChild(styleEl);
         lastCss = null; // 新建 style 时重置缓存，避免样式内容为空
       }
     }
@@ -371,9 +219,13 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
         let node = pc.parentElement, depth = 0;
         while (node && node !== document.body && node !== document.documentElement && depth < 8) {
           if (node.id === 'react-root' || node.id === 'layers' || (node.matches && node.matches('main[role="main"]'))) break;
-          if (node.classList) node.classList.add('xui-wide-host');
+          if (node.classList && !node.classList.contains('xui-wide-host')) node.classList.add('xui-wide-host');
           node = node.parentElement; depth++;
         }
+      }
+      for (const sc of document.querySelectorAll('[data-testid="sidebarColumn"]')) {
+        const p = sc.parentElement;
+        if (p && p !== document.body && p !== document.documentElement && p.classList && !p.classList.contains('xui-sidebar-host')) p.classList.add('xui-sidebar-host');
       }
     } catch (e) { /* ignore */ }
   }
@@ -507,8 +359,8 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       'xui-no-border': settings.noTimelineBorder,
     };
     for (const k of Object.keys(cls)) toggleClassCached(root, k, cls[k]);
-    markWideAncestors();
     applyColumnWidth(colPx);
+    toggleClassCached(root, 'xui-video-floor', colPx >= 750 && viewportH() >= 620);
     updateColDiag();
   }
   // 拖动滑块流畅化：rAF 合并预览 + 300ms 去抖保存 + 120ms 诊断节流
@@ -550,6 +402,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     const colPx = currentColPx();
     setVarCached(root.style, '--xui-col', String(colPx));
     applyColumnWidth(colPx);
+    toggleClassCached(root, 'xui-video-floor', colPx >= 750 && viewportH() >= 620);
     if (wrap) wrap.style.setProperty('--xui-ui-gs', String(Math.max(0.85, Math.min(1.5, r.gs))));
   }
   function previewApply() {
@@ -575,7 +428,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
         for (const prop of props) root.style.removeProperty(prop);
       }
     } catch (e) { /* ignore */ }
-    attempt(() => { for (const n of document.querySelectorAll('.xui-wide-host')) n.classList.remove('xui-wide-host'); });
+    attempt(() => { for (const n of document.querySelectorAll('.xui-wide-host, .xui-sidebar-host')) n.classList.remove('xui-wide-host', 'xui-sidebar-host'); });
     attempt(() => resetInjected());
     lastVars = {}; lastClass = {};
     attempt(() => { if (styleEl) styleEl.textContent = ''; lastCss = null; });
@@ -620,18 +473,25 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   }
   // ④ 网络旁听与下载
   const PROMO_LABELS = /^(ad|promoted|sponsored|推广|广告|贊助|贊助內容)$/i;
+  const PROMO_TEXT_RE = /(^Ad from |^Promoted by |^Sponsored by |^(ad|promoted|sponsored)$|^推广[:：]?$|^广告[:：]?$)/i;
   const MEDIA_SEL = '[data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"]';
   function isPromoted(article) {
     try {
-      const nr = article.querySelector('[data-testid="User-Name"]');
-      if (nr) for (const sp of nr.querySelectorAll('span, div')) {
-        if (sp.closest && sp.closest('a[href], [data-testid="tweetText"]')) continue;
-        const t = (sp.textContent || '').trim(); if (t && t.length <= 12 && PROMO_LABELS.test(t)) return true;
+      const check = (scope) => {
+        for (const sp of scope.querySelectorAll('span, div')) {
+          if (sp.closest && sp.closest('a[href], [data-testid="tweetText"]')) continue;
+          const t = (sp.textContent || '').trim();
+          if (t && t.length <= 48 && (PROMO_LABELS.test(t) || PROMO_TEXT_RE.test(t))) return true;
+        }
+        return false;
+      };
+      for (const sc of article.querySelectorAll('[data-testid="User-Name"], [data-testid="socialContext"]')) {
+        if (check(sc)) return true;
       }
       for (const sp of article.querySelectorAll('span')) {
         if (sp.childElementCount || (sp.closest && sp.closest('[data-testid="tweetText"]'))) continue;
         const s = (sp.textContent || '').trim();
-        if (s.length && s.length <= 48 && /(^Ad from |^Promoted by |^Sponsored by |^(ad|promoted|sponsored)$|^推广[:：]?$|^广告[:：]?$)/i.test(s)) return true;
+        if (s.length && s.length <= 48 && PROMO_TEXT_RE.test(s)) return true;
       }
     } catch (e) { /* ignore */ }
     return false;
@@ -655,8 +515,11 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     if (!/^https:\/\/(pbs|video)\.twimg\.com\//i.test(url)) return url;
     return /[?&]name=[^&]*/.test(url) ? url.replace(/([?&])name=[^&]*/, '$1name=orig') : url + (url.indexOf('?') >= 0 ? '&' : '?') + 'name=orig';
   }
+  const isM3u8Url = (u) => /\.m3u8(?:[?#]|$)/i.test(String(u || ''));
   function extFromUrl(u, kind) {
-    const s = String(u || ''), m = s.match(/[?&]format=(\w+)/) || s.match(/\.(jpg|jpeg|png|webp|gif)(?:[?#]|$)/i);
+    const s = String(u || '');
+    if (isM3u8Url(s) || /[?&]format=m3u8/i.test(s)) return 'm3u8';
+    const m = s.match(/[?&]format=(\w+)/) || s.match(/\.(jpg|jpeg|png|webp|gif)(?:[?#]|$)/i);
     return m ? m[1].toLowerCase() : (kind === 'video' ? 'mp4' : 'jpg');
   }
   function videoSrc(v) {
@@ -674,7 +537,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     try {
       if (box.matches && box.matches('[data-testid="tweetPhoto"]')) { const img = box.querySelector('img'); if (img && img.src) return { kind: 'image', url: origImage(img.src) }; }
       const v = box.querySelector('video'), u = v ? videoSrc(v) : null;
-      if (u) return { kind: 'video', url: u };
+      if (u) return { kind: isM3u8Url(u) ? 'hls' : 'video', url: u };
     } catch (e) { /* ignore */ }
     return null;
   }
@@ -695,10 +558,19 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     try {
       for (const box of ownPhotos(article)) { const img = box.querySelector('img'); if (img && img.src) push('image', origImage(img.src)); }
       const videoBoxes = [];
-      for (const box of ownMediaBoxes(article)) { const v = box.querySelector('video'); if (!v) continue; videoBoxes.push(box); const u = videoSrc(v); if (u) push('video', u); }
+      for (const box of ownMediaBoxes(article)) {
+        const v = box.querySelector('video'); if (!v) continue;
+        videoBoxes.push(box);
+        const u = videoSrc(v);
+        if (u && !isM3u8Url(u)) push('video', u);
+      }
       if (settings.videoDownload && videoBoxes.length) {
         const meta = tweetMeta(article);
-        for (const box of videoBoxes) { const v = box.querySelector('video'); if (v && videoSrc(v)) continue; const cv = resolveVideoFromCache(meta.id, posterFor(box)); if (cv && cv.kind === 'mp4') push('video', cv.url); }
+        for (const box of videoBoxes) {
+          const v = box.querySelector('video'), u = v ? videoSrc(v) : null;
+          if (u && !isM3u8Url(u)) continue;
+          const cv = resolveVideoFromCache(meta.id, posterFor(box)); if (cv && cv.kind === 'mp4') push('video', cv.url);
+        }
       }
     } catch (e) { /* ignore */ }
     return out;
@@ -746,25 +618,33 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     const m = String(u || '').match(/(?:ext_tw_video_thumb|amplify_video_thumb|tweet_video_thumb|amplify_video)\/(\d+)/);
     return m ? m[1] : '';
   };
+  const isDigits = (s) => {
+    if (typeof s !== 'string' || !s.length) return false;
+    for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); if (c < 48 || c > 57) return false; }
+    return true;
+  };
   function walkGraphql(root, ctxId) {
-    const stack = [[root, ctxId]];
-    while (stack.length) {
-      const [node, inherited] = stack.pop();
+    const nodeStack = [root], idStack = [ctxId];
+    while (nodeStack.length) {
+      const node = nodeStack.pop(), inherited = idStack.pop();
       if (!node || typeof node !== 'object') continue;
-      if (Array.isArray(node)) { for (let i = node.length - 1; i >= 0; i--) stack.push([node[i], inherited]); continue; }
+      if (Array.isArray(node)) {
+        for (let i = node.length - 1; i >= 0; i--) { nodeStack.push(node[i]); idStack.push(inherited); }
+        continue;
+      }
       let id = inherited;
-      if (typeof node.rest_id === 'string' && /^\d+$/.test(node.rest_id)) id = node.rest_id;
-      if (node.legacy && typeof node.legacy.id_str === 'string' && /^\d+$/.test(node.legacy.id_str)) id = node.legacy.id_str;
+      if (typeof node.rest_id === 'string' && isDigits(node.rest_id)) id = node.rest_id;
+      if (node.legacy && typeof node.legacy.id_str === 'string' && isDigits(node.legacy.id_str)) id = node.legacy.id_str;
       if (node.video_info && Array.isArray(node.video_info.variants)) {
-        const mediaId = mediaNumFromUrl(node.media_url_https) || (/^\d+$/.test(String(node.id_str || '')) ? String(node.id_str) : '');
+        const mediaId = mediaNumFromUrl(node.media_url_https) || (isDigits(node.id_str) ? node.id_str : '');
         addVideoVariants(id, node.media_key || node.mediaKey, pickBestVariant(node.video_info.variants), mediaId);
       }
-      for (const k of Object.keys(node)) if (!GRAPHQL_SKIP_KEYS.has(k)) stack.push([node[k], id]);
+      for (const k of Object.keys(node)) if (!GRAPHQL_SKIP_KEYS.has(k)) { nodeStack.push(node[k]); idStack.push(id); }
     }
   }
-  function ingestGraphqlObject(obj) { if (settings.videoDownload) attempt(() => walkGraphql(obj, null)); }
+  function ingestGraphqlObject(obj) { if (settings.videoDownload && !settings.paused) attempt(() => walkGraphql(obj, null)); }
   function ingestGraphql(text) {
-    if (!settings.videoDownload || typeof text !== 'string' || !text) return;
+    if (settings.paused || !settings.videoDownload || typeof text !== 'string' || !text) return;
     try {
       const t = text.charAt(0) === '\ufeff' ? text.slice(1) : text;
       if (t.charAt(0) !== '{' && t.charAt(0) !== '[') return;
@@ -789,6 +669,12 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     return only;
   }
   const isGraphqlUrl = (u) => typeof u === 'string' && u.indexOf('/graphql/') >= 0;
+  const NON_MEDIA_OPS = new Set(['UserByScreenName', 'UserByRestId', 'Viewer']);
+  function graphqlOpName(url) {
+    const s = String(url || '');
+    const m = s.match(/\/graphql\/[^/]+\/([^/?#]+)/) || s.match(/[?&]operationName=([^&#]+)/);
+    return m ? decodeURIComponent(m[1]) : '';
+  }
   // 一次性安装网络旁听钩子（幂等）：只读 GraphQL 响应、不改原请求/返回
   function installNetHooks() {
     let pw = window;
@@ -796,11 +682,12 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     const of = pw.fetch;
     if (isFn(of) && !of.__xuiHooked) {
       const nf = function (a0) {
-        if (!settings.videoDownload) return of.apply(this, arguments);
+        if (settings.paused || !settings.videoDownload) return of.apply(this, arguments);
         let url = '';
         try { url = typeof a0 === 'string' ? a0 : (a0 ? (a0.url || a0.href || '') : ''); } catch (e) { /* ignore */ }
+        if (!isGraphqlUrl(url) || NON_MEDIA_OPS.has(graphqlOpName(url))) return of.apply(this, arguments);
         const p = of.apply(this, arguments);
-        if (!isGraphqlUrl(url) || !p || !isFn(p.then)) return p;
+        if (!p || !isFn(p.then)) return p;
         return p.then((resp) => {
           try {
             if (!resp || resp.status !== 200 || !isFn(resp.clone)) return resp;
@@ -819,7 +706,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       const proto = X.prototype, oOpen = proto.open, oSend = proto.send;
       proto.open = function (method, url) { attempt(() => { this.__xuiUrl = url; }); return oOpen.apply(this, arguments); };
       proto.send = function () {
-        if (settings.videoDownload) {
+        if (settings.videoDownload && !settings.paused) {
           const self = this;
           attempt(() => self.addEventListener('load', () => attempt(() => {
             if (self.status !== 200) return;
@@ -864,16 +751,70 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     btn.setAttribute('data-state', state);
     btn.__xuiStateTimer = setTimeout(() => { btn.removeAttribute('data-state'); btn.__xuiStateTimer = 0; }, state === 'busy' ? 8000 : 1200);
   }
+  const FLOAT_HIDE_MS = 180;
+  let activeBox = null, activeArt = null, floatHideTimer = 0;
+  function cancelFloatHide() { if (floatHideTimer) { clearTimeout(floatHideTimer); floatHideTimer = 0; } }
+  function hideFloatDl() {
+    cancelFloatHide(); activeBox = null; activeArt = null;
+    try { if (el.floatDl) el.floatDl.hidden = true; } catch (e) { /* ignore */ }
+  }
+  function scheduleFloatHide() {
+    cancelFloatHide();
+    floatHideTimer = setTimeout(() => { floatHideTimer = 0; hideFloatDl(); }, FLOAT_HIDE_MS);
+  }
+  function isFloatEvent(e) {
+    try {
+      if (el.floatDl && e && e.target === el.floatDl) return true;
+      const path = e && e.composedPath ? e.composedPath() : null;
+      return !!(path && el.floatDl && path.indexOf(el.floatDl) >= 0);
+    } catch (err) { return false; }
+  }
+  function mediaHitFromTarget(t) {
+    if (!t || !t.closest) return null;
+    const hit = t.closest(MEDIA_SEL);
+    if (!hit) return null;
+    if (hit.closest('[data-testid="card.wrapper"], div[role="link"]')) return null;
+    const art = hit.closest('article');
+    if (!art) return null;
+    let box = hit, outer = box.parentElement && box.parentElement.closest ? box.parentElement.closest(MEDIA_SEL) : null;
+    while (outer && art.contains(outer)) { box = outer; outer = box.parentElement && box.parentElement.closest ? box.parentElement.closest(MEDIA_SEL) : null; }
+    return { box, art };
+  }
+  function onMediaPointerOver(e) {
+    if (settings.paused || !settings.downloadButtons || document.fullscreenElement) { if (activeBox) hideFloatDl(); return; }
+    cancelFloatHide();
+    if (isFloatEvent(e)) return;
+    const hit = mediaHitFromTarget(e.target); if (!hit) return;
+    const rect = hit.box.getBoundingClientRect();
+    if (!(rect.width > 20 && rect.height > 20)) return;
+    try { ensureHost(); } catch (err) { /* ignore */ }
+    const btn = el.floatDl; if (!btn) return;
+    activeBox = hit.box; activeArt = hit.art;
+    btn.hidden = false;
+    const bw = btn.offsetWidth || 36;
+    btn.style.left = Math.max(4, Math.round(rect.right - bw - 8)) + 'px';
+    btn.style.top = Math.max(4, Math.round(rect.top + 8)) + 'px';
+  }
+  function onMediaPointerOut(e) {
+    if (!activeBox) return;
+    const rel = e.relatedTarget;
+    if (rel && activeBox.contains && activeBox.contains(rel)) return;
+    scheduleFloatHide();
+  }
   function downloadOne(box, article, btn) {
     try {
       const meta = tweetMeta(article), boxes = ownMediaBoxes(article);
       let idx = boxes.indexOf(box) + 1; if (idx <= 0) idx = 1;
       const info = boxUrl(box);
+      const cached = resolveVideoFromCache(meta.id, posterFor(box));
       if (!info) {
-        const cv = resolveVideoFromCache(meta.id, posterFor(box));
-        if (cv && cv.kind === 'mp4') { triggerDownload(cv.url, buildName(meta, idx, 'mp4'), (s) => setBtnState(btn, s)); return; }
-        if (cv && cv.kind === 'hls') { showHlsInfo(cv.url); return; }
+        if (cached && cached.kind === 'mp4') { triggerDownload(cached.url, buildName(meta, idx, 'mp4'), (s) => setBtnState(btn, s)); return; }
+        if (cached && cached.kind === 'hls') { showHlsInfo(cached.url); return; }
         setBtnState(btn, 'fail'); toast('无法解析该媒体地址（可能是流式视频）：请稍候重试，或先点开推文详情让脚本读取直链'); return;
+      }
+      if (info.kind === 'hls' || isM3u8Url(info.url)) {
+        if (cached && cached.kind === 'mp4') { triggerDownload(cached.url, buildName(meta, idx, 'mp4'), (s) => setBtnState(btn, s)); return; }
+        showHlsInfo(info.url); return;
       }
       triggerDownload(info.url, buildName(meta, idx, extFromUrl(info.url, info.kind)), (s) => setBtnState(btn, s));
     } catch (e) { setBtnState(btn, 'fail'); toast('下载失败：' + e); }
@@ -886,7 +827,10 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     try {
       const media = extractMedia(article);
       if (!media.length) {
-        if (hasVideo(article)) { const cv0 = resolveVideoFromCache(tweetMeta(article).id); if (cv0 && cv0.kind === 'hls') { showHlsInfo(cv0.url); return; } }
+        if (hasVideo(article)) {
+          const cv0 = resolveVideoFromCache(tweetMeta(article).id); if (cv0 && cv0.kind === 'hls') { showHlsInfo(cv0.url); return; }
+          for (const b of ownMediaBoxes(article)) { const bi = boxUrl(b); if (bi && (bi.kind === 'hls' || isM3u8Url(bi.url))) { showHlsInfo(bi.url); return; } }
+        }
         toast('本条推文没有可下载媒体'); return;
       }
       const meta = tweetMeta(article), hasVideoItem = media.some((m) => m.kind === 'video');
@@ -925,8 +869,26 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   }
   function tweetLink(art) {
     try {
-      const a = art.querySelector('[data-testid="User-Name"] a[href*="/status/"]') || art.querySelector('a[href*="/status/"]');
-      if (a) { const href = a.getAttribute('href') || ''; if (/\/status\/\d+/.test(href)) return cleanUrl(href); }
+      let a = null;
+      for (const te of art.querySelectorAll('time')) {
+        const link = te.closest ? te.closest('a[href]') : null;
+        if (!link) continue;
+        if (link.closest('[data-testid="card.wrapper"], div[role="link"]')) continue;
+        if (insideQuoteOrCard(link)) continue;
+        a = link; break;
+      }
+      if (!a) {
+        for (const cand of art.querySelectorAll('a[href*="/status/"]')) {
+          if (cand.closest('[data-testid="card.wrapper"], div[role="link"]')) continue;
+          if (insideQuoteOrCard(cand)) continue;
+          a = cand; break;
+        }
+      }
+      if (a) {
+        let href = a.getAttribute('href') || '';
+        href = href.replace(/\/?(?:photo|video|analytics)\/\d+/g, '');
+        if (/\/status\/\d+/.test(href)) return cleanUrl(href);
+      }
       const m = tweetMeta(art); return cleanUrl(`${location.origin}/${m.user}/status/${m.id}`);
     } catch (e) { return String((typeof location !== 'undefined' && location.href) || ''); }
   }
@@ -936,14 +898,13 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     const quoted = body ? body.split(/\n+/).map((l) => '> ' + l).join('\n') : '';
     return `${quoted ? quoted + '\n' : ''}> — @${tweetMeta(art).user} (${url})`;
   }
-  // 注入按钮的统一点击委托：dl-btn / dl-all / copy / shot / mg-more
+  // 注入按钮的统一点击委托：dl-all / copy / shot / mg-more
   function handleInjectedClick(btn, e) {
     const cl = btn.classList;
-    if (!cl.contains('xui-mg-more') && !cl.contains('xui-dl-btn') && !cl.contains('xui-dl-all') && !cl.contains('xui-copy-btn') && !cl.contains('xui-shot-btn')) return false;
+    if (!cl.contains('xui-mg-more') && !cl.contains('xui-dl-all') && !cl.contains('xui-copy-btn') && !cl.contains('xui-shot-btn')) return false;
     e.preventDefault(); e.stopPropagation();
     const art = btn.closest('article');
     if (cl.contains('xui-mg-more')) { const container = btn.closest('.xui-mg'); if (container) { container.setAttribute('data-expanded', '1'); btn.remove(); } }
-    else if (cl.contains('xui-dl-btn')) { const box = btn.closest(MEDIA_SEL) || btn.parentElement; if (art && box) downloadOne(box, art, btn); }
     else if (cl.contains('xui-dl-all')) { if (art) downloadAll(art); }
     else if (cl.contains('xui-copy-btn')) { if (art) { const url = tweetLink(art); if (e.shiftKey) copyText(tweetQuote(art, url), '已复制 Markdown 引用'); else copyText(url, '已复制链接'); } }
     else if (art) shareTweetScreenshot(art, { downloadOnly: !!(e && e.shiftKey), btn });
@@ -967,6 +928,10 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     try {
       if (!art || !art.isConnected) return;
       const group = actionGroup(art); if (!group) return;
+      if (!group.classList.contains('xui-act-group')) group.classList.add('xui-act-group');
+      const sig = `${settings.copyButtons ? 1 : 0}|${settings.screenshotButton ? 1 : 0}|${settings.downloadButtons ? 1 : 0}`;
+      if (art.dataset.xuiActSig === sig && art.__xuiActGroup === group) return;
+      art.dataset.xuiActSig = sig; art.__xuiActGroup = group;
       if (settings.copyButtons) { if (!group.querySelector('.xui-copy-btn')) ensureActionTray(group).appendChild(makeOwnButton(COPY_ICON, '复制链接（Shift+单击复制 Markdown 引用）', 'xui-copy-btn')); }
       else removeAll(art, '.xui-copy-btn');
       if (settings.screenshotButton) { if (!group.querySelector('.xui-shot-btn')) ensureActionTray(group).appendChild(makeOwnButton(SHOT_ICON, '一键复制推文截图（Shift+单击保存 PNG）', 'xui-shot-btn')); }
@@ -979,22 +944,13 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       cleanupEmptyTray(group);
     } catch (e) { /* ignore */ }
   }
-  function syncActionButtons(arts) { try { for (const art of (arts || document.querySelectorAll('article[data-testid="tweet"]'))) syncActionButtonForArticle(art); } catch (e) { /* ignore */ } }
-  // 单媒体下载按钮：首次注入前只判一次 computed position static 才加 .xui-dl-anchor
-  function addDownloadButtonToBox(box) {
-    try {
-      if (!box || !box.isConnected) return;
-      if (box.closest && box.closest('[data-testid="card.wrapper"], div[role="link"]')) return;
-      if (!(box.closest && box.closest('article')) || box.querySelector(':scope > .xui-dl-btn')) return;
-      if (!box.__xuiAnchorChecked) {
-        box.__xuiAnchorChecked = true;
-        try { if (window.getComputedStyle(box).position === 'static') box.classList.add('xui-dl-anchor'); } catch (e) { /* ignore */ }
-      }
-      box.appendChild(makeOwnButton(DL_ICON, '下载此媒体', 'xui-dl-btn'));
-    } catch (e) { /* ignore */ }
-  }
-  const removeMediaButtons = () => removeAll(document, '.xui-dl-btn, .xui-dl-all');
-  const removeDownloadButtons = () => removeAll(document, '.xui-dl-btn, .xui-dl-all, .xui-copy-btn, .xui-shot-btn, .xui-act-tray');
+  const removeMediaButtons = () => { removeAll(document, '.xui-dl-all'); hideFloatDl(); };
+  const removeDownloadButtons = () => {
+    removeAll(document, '.xui-dl-all, .xui-copy-btn, .xui-shot-btn, .xui-act-tray');
+    attempt(() => { for (const g of document.querySelectorAll('.xui-act-group')) g.classList.remove('xui-act-group'); });
+    attempt(() => { for (const a of document.querySelectorAll('article[data-testid="tweet"]')) delete a.dataset.xuiActSig; });
+    hideFloatDl();
+  };
   // 多图九宫格：仅 3 张及以上重排；>9 折叠 +N；混排/异常结构降级回原生
   function mediaGroupFor(art) {
     const photos = ownPhotos(art); if (!photos.length) return null;
@@ -1010,63 +966,79 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     if (!container) return;
     container.classList.remove('xui-mg');
     for (const a of ['data-n', 'data-cols', 'data-rows', 'data-scheme', 'data-expanded', 'data-xui-mg-sig']) container.removeAttribute(a);
-    for (const c of container.querySelectorAll('.xui-mg-extra, .xui-mg-other')) c.classList.remove('xui-mg-extra', 'xui-mg-other');
+    for (const c of container.querySelectorAll('.xui-mg-extra')) c.classList.remove('xui-mg-extra');
     for (const b of container.querySelectorAll('.xui-mg-more')) b.remove();
   }
   function clearMediaGrid() {
     try {
       for (const c of document.querySelectorAll('.xui-mg')) clearGridOn(c);
-      for (const c of document.querySelectorAll('.xui-mg-extra, .xui-mg-other')) c.classList.remove('xui-mg-extra', 'xui-mg-other');
+      for (const c of document.querySelectorAll('.xui-mg-extra')) c.classList.remove('xui-mg-extra');
       for (const b of document.querySelectorAll('.xui-mg-more')) b.remove();
     } catch (e) { /* ignore */ }
   }
-  // 宽列多图缩略图自动升清：240x240 / 360x360 / small → medium（含引号闭合的 background-image）
+  // 宽列多图缩略图自动升清：预加载成功后再替换，失败保留原图
   const LOW_QUALITY_RE = /([?&]name=)(?:240x240|360x360|small)(?=[&"')]|$)/i;
+  const upgradedEls = typeof WeakSet === 'function' ? new WeakSet() : null;
+  const loadedUpgradeUrls = new Set(), upgradeWaiters = new Map();
+  function swapWhenLoaded(url, swap) {
+    if (loadedUpgradeUrls.has(url)) { attempt(() => swap(url)); return; }
+    let arr = upgradeWaiters.get(url);
+    if (!arr) {
+      arr = []; upgradeWaiters.set(url, arr);
+      const im = new Image();
+      im.onload = () => { loadedUpgradeUrls.add(url); upgradeWaiters.delete(url); for (const fn of arr) attempt(() => fn(url)); };
+      im.onerror = () => { upgradeWaiters.delete(url); };
+      try { im.src = url; } catch (e) { upgradeWaiters.delete(url); }
+    }
+    arr.push(swap);
+  }
   function upgradePhotoQuality(box) {
     if (!box || !box.querySelectorAll) return;
-    for (const img of box.querySelectorAll('img[src*="pbs.twimg.com/media/"]')) { const s = img.getAttribute('src') || ''; if (LOW_QUALITY_RE.test(s)) img.setAttribute('src', s.replace(LOW_QUALITY_RE, '$1medium')); }
-    for (const d of box.querySelectorAll('div[style*="pbs.twimg.com/media/"]')) { const bg = d.style && d.style.backgroundImage; if (bg && LOW_QUALITY_RE.test(bg)) d.style.backgroundImage = bg.replace(LOW_QUALITY_RE, '$1medium'); }
+    for (const img of box.querySelectorAll('img[src*="pbs.twimg.com/media/"]')) {
+      if (upgradedEls && upgradedEls.has(img)) continue;
+      const s = img.getAttribute('src') || '';
+      if (!LOW_QUALITY_RE.test(s)) continue;
+      if (upgradedEls) upgradedEls.add(img);
+      swapWhenLoaded(s.replace(LOW_QUALITY_RE, '$1medium'), (u) => { if (img.isConnected) img.setAttribute('src', u); });
+    }
+    for (const d of box.querySelectorAll('div[style*="pbs.twimg.com/media/"]')) {
+      if (upgradedEls && upgradedEls.has(d)) continue;
+      const bg = d.style && d.style.backgroundImage;
+      if (!bg || !LOW_QUALITY_RE.test(bg)) continue;
+      if (upgradedEls) upgradedEls.add(d);
+      const m = bg.match(/https?:\/\/[^"')]+/), raw = m ? m[0] : '', nu = raw ? raw.replace(LOW_QUALITY_RE, '$1medium') : ''; if (!nu) continue; swapWhenLoaded(nu, (u) => { if (d.isConnected) d.style.backgroundImage = bg.replace(raw, u); });
+    }
   }
   function applyMediaGridForArticle(art, scheme) {
     try {
       if (!art || !art.isConnected) return;
       const group = mediaGroupFor(art);
-      if (!group) { for (const c of art.querySelectorAll('.xui-mg')) clearGridOn(c); return; }
-      const container = group.container, boxes = group.boxes;
+      const container = group ? group.container : null, boxes = group ? group.boxes : [];
+      for (const c of art.querySelectorAll('.xui-mg')) if (c !== container) clearGridOn(c);
+      if (!group) return;
       if (!container || container === art || container.tagName === 'ARTICLE' || !container.isConnected || !container.childElementCount) { clearGridOn(container); return; }
+      const n = boxes.length;
       if (container.querySelector('[data-testid="videoPlayer"], [data-testid="videoComponent"], video')) { clearGridOn(container); return; }
+      if (container.children.length !== n) { clearGridOn(container); return; }
       const cells = [], seen = new Set();
       for (const b of boxes) {
-        let n = b; while (n && n.parentElement && n.parentElement !== container) n = n.parentElement;
-        const cell = n && n.parentElement === container ? n : null;
+        let nd = b; while (nd && nd.parentElement && nd.parentElement !== container) nd = nd.parentElement;
+        const cell = nd && nd.parentElement === container ? nd : null;
         if (cell && !seen.has(cell)) { seen.add(cell); cells.push(cell); }
       }
-      const n = boxes.length;
       if (cells.length !== n || !cells.length || n < 3) { clearGridOn(container); return; }
-      for (const b of boxes) upgradePhotoQuality(b);
       const sig = `${n}:${scheme}`;
       if (container.classList.contains('xui-mg') && container.getAttribute('data-xui-mg-sig') === sig) {
         const extrasHas = container.querySelectorAll('.xui-mg-extra').length, extrasOk = n > 9 ? extrasHas === n - 9 : extrasHas === 0;
         const moreOk = n > 9 ? (container.getAttribute('data-expanded') === '1' || !!container.querySelector('.xui-mg-more')) : !container.querySelector('.xui-mg-more');
-        if (extrasOk && moreOk) return;
+        if (extrasOk && moreOk) { for (const b of boxes) upgradePhotoQuality(b); return; }
       }
+      for (const b of boxes) upgradePhotoQuality(b);
       if (container.getAttribute('data-n') !== String(n)) { container.removeAttribute('data-expanded'); for (const b of container.querySelectorAll('.xui-mg-more')) b.remove(); }
       container.classList.add('xui-mg');
       container.setAttribute('data-n', String(n)); container.setAttribute('data-cols', n >= 5 ? '3' : '2');
       if (n === 3 || n === 4) container.setAttribute('data-rows', '2'); else container.removeAttribute('data-rows');
       container.setAttribute('data-scheme', scheme); container.setAttribute('data-xui-mg-sig', sig);
-      // 非图片直接子元素：有文本/语义/媒体则保留，其余不参与网格
-      for (const ch of Array.from(container.children)) {
-        const hasPhoto = !!(ch.querySelector && (ch.matches('[data-testid="tweetPhoto"]') || ch.querySelector('[data-testid="tweetPhoto"]')));
-        if (hasPhoto) { ch.classList.remove('xui-mg-other'); continue; }
-        let protect = false;
-        try {
-          if ((ch.textContent || '').trim()) protect = true;
-          else if (ch.matches && ch.matches('[aria-label], [title], [role], button, a')) protect = true;
-          else if (ch.querySelector && (ch.querySelector('[aria-label], [title], [role], button, a') || ch.querySelector('img, video, [data-testid]'))) protect = true;
-        } catch (e) { /* ignore */ }
-        ch.classList.toggle('xui-mg-other', !protect);
-      }
       const ninth = cells[8];
       cells.forEach((cell, i) => { cell.classList.toggle('xui-mg-extra', n > 9 && i >= 9); });
       if (n > 9) {
@@ -1086,7 +1058,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     if (settings.paused) return;
     const t = e.target;
     try {
-      const own = t && t.closest ? t.closest('.xui-dl-btn, .xui-dl-all, .xui-copy-btn, .xui-shot-btn, .xui-mg-more') : null;
+      const own = t && t.closest ? t.closest('.xui-dl-all, .xui-copy-btn, .xui-shot-btn, .xui-mg-more') : null;
       if (own && handleInjectedClick(own, e)) return;
     } catch (err) { /* ignore */ }
     try {
@@ -1115,7 +1087,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   // 默认停在 Following（实验）/ 首页（/ 或 /home）
   let didDefaultFollowing = false;
   function maybeDefaultFollowing() {
-    if (!settings.defaultFollowing || didDefaultFollowing || !/^\/(home)?\/?$/.test(location.pathname || '')) return;
+    if (settings.paused || !settings.defaultFollowing || didDefaultFollowing || !/^\/(home)?\/?$/.test(location.pathname || '')) return;
     try {
       for (const tab of document.querySelectorAll('[role="tablist"] [role="tab"]')) {
         if (/^(Following|正在关注)$/i.test((tab.textContent || '').trim())) {
@@ -1127,9 +1099,10 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   }
   function markPromo(art) {
     try {
-      const promo = isPromoted(art);
-      if (promo) art.setAttribute('data-xui-promoted', '1'); else art.removeAttribute('data-xui-promoted');
-      if (promo && hasVideo(art)) art.setAttribute('data-xui-has-video', '1'); else art.removeAttribute('data-xui-has-video');
+      const promo = isPromoted(art), hasP = art.getAttribute('data-xui-promoted') === '1';
+      if (promo !== hasP) { if (promo) art.setAttribute('data-xui-promoted', '1'); else art.removeAttribute('data-xui-promoted'); }
+      const wantV = promo && hasVideo(art), hasV = art.getAttribute('data-xui-has-video') === '1';
+      if (wantV !== hasV) { if (wantV) art.setAttribute('data-xui-has-video', '1'); else art.removeAttribute('data-xui-has-video'); }
     } catch (e) { /* ignore */ }
   }
   // 统一动态扫描：一次 article 查询复用于推广 / 下载按钮 / 操作栏 / 九宫格
@@ -1140,7 +1113,6 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     try {
       if (settings.hidePromoted || settings.hideAdVideoPosts || settings.blockAdVideoLinks) for (const art of arts) markPromo(art);
       if (settings.downloadButtons) {
-        for (const b of ownMediaIn(document, MEDIA_SEL)) addDownloadButtonToBox(b);
         for (const art of arts) syncActionButtonForArticle(art);
       } else {
         removeMediaButtons();
@@ -1173,7 +1145,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   function readStat(article, selector) {
     try {
       const el = article && article.querySelector ? article.querySelector(selector) : null; if (!el) return '';
-      const t = (el.innerText || el.textContent || '').trim(); if (t) return t;
+      const t = (el.textContent || el.innerText || '').trim(); if (t) return t;
       const m = String(el.getAttribute('aria-label') || '').trim().match(/([\d.,]+[KkMm万亿]?)/); return m ? m[1] : '';
     } catch (e) { return ''; }
   }
@@ -1212,7 +1184,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       const av = article.querySelector('[data-testid="Tweet-User-Avatar"] img') || article.querySelector('img[src*="profile_images"]');
       if (av) data.avatarUrl = String(av.getAttribute('src') || av.src || '').replace(/_normal(?=\.|\?|$)/i, '_400x400');
       const tc = Array.from(article.querySelectorAll('[data-testid="tweetText"]'));
-      const mainTextEl = tc.find((el) => !insideQuoteOrCard(el)) || tc[0] || null;
+      const mainTextEl = tc.find((el) => !insideQuoteOrCard(el)) || null;
       if (mainTextEl) data.text = textWithEmoji(mainTextEl);
       const seen = new Set();
       for (const box of ownPhotos(article)) {
@@ -1247,38 +1219,64 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   }
   // 中英文混排 + \n + 长词/URL 折行的 Canvas 文本换行
   const CJK_RE = /[\u1100-\u11ff\u2e80-\u303f\u3040-\u30ff\u3100-\u312f\u31a0-\u31bf\u3200-\u4dbf\u4e00-\u9fff\ua000-\ua4cf\uac00-\ud7af\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef]/;
+  function fitCardText(ctx, text, maxWidth) {
+    try {
+      const s = String(text == null ? '' : text);
+      if (!s || !ctx || !isFn(ctx.measureText)) return s;
+      if (ctx.measureText(s).width <= maxWidth) return s;
+      const chars = Array.from(s); let lo = 0, hi = chars.length;
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (ctx.measureText(chars.slice(0, mid).join('') + '…').width <= maxWidth) lo = mid; else hi = mid - 1;
+      }
+      return chars.slice(0, lo).join('') + '…';
+    } catch (e) { return String(text == null ? '' : text); }
+  }
   function wrapCardLines(ctx, text, maxWidth, maxLines) {
     const limit = typeof maxLines === 'number' && maxLines > 0 ? maxLines : 40;
+    const mw = typeof maxWidth === 'number' && maxWidth > 0 ? maxWidth : 560;
     const measure = (s) => { try { const w = ctx.measureText(s).width; return typeof w === 'number' && isFinite(w) ? w : s.length * 8; } catch (e) { return s.length * 8; } };
     const splitLong = (token) => {
-      const pieces = []; let cur = '';
-      for (let i = 0; i < token.length; i++) { const ch = token.charAt(i); if (cur && measure(cur + ch) > maxWidth) { pieces.push(cur); cur = ch; } else cur += ch; }
+      const pieces = []; let cur = '', width = 0;
+      for (const ch of Array.from(token)) {
+        const w = measure(ch);
+        if (cur && width + w > mw) { pieces.push(cur); cur = ch; width = w; }
+        else { cur += ch; width += w; }
+      }
       if (cur) pieces.push(cur);
       return pieces;
     };
     let lines = [];
     try {
       if (!ctx || !isFn(ctx.measureText)) return [''];
-      const mw = typeof maxWidth === 'number' && maxWidth > 0 ? maxWidth : 560;
       const src = String(text == null ? '' : text).replace(/\r\n?/g, '\n').replace(/\t/g, '    ');
       for (const para of src.split('\n')) {
         if (!para) { lines.push(''); continue; }
-        const toks = []; let buf = '';
-        for (let i = 0; i < para.length; i++) {
-          const ch = para.charAt(i);
-          if (/\s/.test(ch)) { if (buf) { toks.push(buf); buf = ''; } while (i + 1 < para.length && /\s/.test(para.charAt(i + 1))) i++; toks.push(' '); continue; }
+        const chars = Array.from(para), toks = []; let buf = '';
+        for (let i = 0; i < chars.length; i++) {
+          const ch = chars[i];
+          if (/\s/.test(ch)) { if (buf) { toks.push(buf); buf = ''; } while (i + 1 < chars.length && /\s/.test(chars[i + 1])) i++; toks.push(' '); continue; }
           if (CJK_RE.test(ch)) { if (buf) { toks.push(buf); buf = ''; } toks.push(ch); continue; }
           buf += ch;
         }
         if (buf) toks.push(buf);
-        let line = '';
+        let line = '', lineW = 0;
         for (const tok of toks) {
-          if (tok === ' ') { if (!line) continue; if (measure(line + ' ') <= mw) line += ' '; else { lines.push(line); line = ''; } continue; }
-          if (measure(line + tok) <= mw) { line += tok; continue; }
-          if (line) { lines.push(line); line = ''; }
-          if (measure(tok) <= mw) { line = tok; continue; }
+          if (tok === ' ') {
+            if (!line) continue;
+            const sw = measure(' ');
+            if (lineW + sw <= mw) { line += ' '; lineW += sw; } else { lines.push(line); line = ''; lineW = 0; }
+            continue;
+          }
+          const tw = measure(tok);
+          if (lineW + tw <= mw) { line += tok; lineW += tw; continue; }
+          if (line) { lines.push(line); line = ''; lineW = 0; }
+          if (tw <= mw) { line = tok; lineW = tw; continue; }
           const pieces = splitLong(tok);
-          for (let q = 0; q < pieces.length; q++) { if (q < pieces.length - 1) lines.push(pieces[q]); else line = pieces[q]; }
+          for (let q = 0; q < pieces.length; q++) {
+            if (q < pieces.length - 1) lines.push(pieces[q]);
+            else { line = pieces[q]; lineW = measure(line); }
+          }
         }
         lines.push(line);
       }
@@ -1286,9 +1284,14 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     if (!lines.length) lines = [''];
     try {
       if (lines.length > limit) {
-        lines = lines.slice(0, limit); let last = lines[limit - 1] || '';
-        while (last.length > 0 && ctx && isFn(ctx.measureText) && ctx.measureText(last + '…').width > maxWidth) last = last.slice(0, -1);
-        lines[limit - 1] = last + '…';
+        lines = lines.slice(0, limit);
+        const last = lines[limit - 1] || '';
+        const chars = Array.from(last); let lo = 0, hi = chars.length;
+        while (lo < hi) {
+          const mid = (lo + hi + 1) >> 1;
+          if (ctx.measureText(chars.slice(0, mid).join('') + '…').width <= mw) lo = mid; else hi = mid - 1;
+        }
+        lines[limit - 1] = chars.slice(0, lo).join('') + '…';
       }
     } catch (e2) { /* ignore */ }
     return lines;
@@ -1350,12 +1353,6 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     const iw = img.naturalWidth || img.width || 0, ih = img.naturalHeight || img.height || 0; if (!iw || !ih) return;
     ctx.save(); roundRectPath(ctx, x, y, w, h, radius || 0); ctx.clip();
     const k = Math.max(w / iw, h / ih), dw = iw * k, dh = ih * k; ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh); ctx.restore();
-  }
-  function fitCardText(ctx, text, maxWidth) {
-    try {
-      const s = String(text == null ? '' : text); if (!s || ctx.measureText(s).width <= maxWidth) return s;
-      let out = s; while (out.length > 0 && ctx.measureText(out + '…').width > maxWidth) out = out.slice(0, -1); return out + '…';
-    } catch (e) { return String(text == null ? '' : text); }
   }
   // 纯 Canvas 2D 绘制，2x Retina
   function renderTweetCardCanvas(data, loadedMedia) {
@@ -1489,14 +1486,14 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   // ⑥ DOM 增量引擎
   let scanning = false, domObserver = null, pendingAddedRaf = 0, processingIncremental = false, queueOverflowed = false;
   let domObservedTargets = [];
-  const pendingAdded = new Set(), PENDING_LIMIT = 200;
+  const pendingAdded = new Set(), overflowArts = new Set(), PENDING_LIMIT = 1000;
   function tick() {
     if (document.hidden || scanning) return;
     scanning = true;
     try { measureNavWidth(); ensureStyle(); ensureHost(); apply(); scanDynamic(); setupDomObserver(); } finally { scanning = false; }
   }
   // O(1) 判断脚本自身注入的节点（避免自激循环）
-  const OWN_CLASSES = ['xui-act-tray', 'xui-dl-btn', 'xui-copy-btn', 'xui-shot-btn', 'xui-dl-all', 'xui-mg-more', 'xui-mg-extra', 'xui-mg-other'];
+  const OWN_CLASSES = ['xui-act-tray', 'xui-copy-btn', 'xui-shot-btn', 'xui-dl-all'];
   function isOwnInjectedNode(node) {
     try {
       if (!node || node.nodeType !== 1) return false;
@@ -1512,12 +1509,27 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     pendingAddedRaf = raf(flushAddedNodes);
   }
   // 增量处理新增节点：Set 去重 + 只处理新增 article / 媒体，零全页扫描、零滚动期布局读
+  const COMBINED_QUERY = '[data-testid="primaryColumn"], header[role="banner"], [role="tablist"], article[data-testid="tweet"], ' + MEDIA_SEL;
   function flushAddedNodes() {
     pendingAddedRaf = 0;
     if (processingIncremental) return;
-    if (settings.paused) { pendingAdded.clear(); queueOverflowed = false; return; }
+    if (settings.paused) { pendingAdded.clear(); overflowArts.clear(); queueOverflowed = false; return; }
     const overflow = queueOverflowed; queueOverflowed = false;
-    if (overflow) { pendingAdded.clear(); processingIncremental = true; try { markWideAncestors(); scanDynamic(); } catch (e) { /* ignore */ } finally { processingIncremental = false; } return; }
+    if (overflow) {
+      pendingAdded.clear();
+      const arts = Array.from(overflowArts); overflowArts.clear();
+      processingIncremental = true;
+      try {
+        for (const art of arts) {
+          if (!art || !art.isConnected) continue;
+          if (settings.hidePromoted || settings.hideAdVideoPosts || settings.blockAdVideoLinks) markPromo(art);
+          delete art.dataset.xuiActSig;
+          syncActionButtonForArticle(art);
+          if (settings.mediaGrid) applyMediaGridForArticle(art, settings.mediaScheme || 'grid');
+        }
+      } catch (e) { /* ignore */ } finally { processingIncremental = false; }
+      return;
+    }
     const nodes = Array.from(pendingAdded); pendingAdded.clear();
     if (!nodes.length) return;
     processingIncremental = true;
@@ -1526,13 +1538,23 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       for (const n of nodes) {
         try {
           if (!n || n.nodeType !== 1 || !n.isConnected || isOwnInjectedNode(n)) continue;
-          if (!sawPrimary && ((n.matches && n.matches('[data-testid="primaryColumn"]')) || (n.querySelector && n.querySelector('[data-testid="primaryColumn"]')))) sawPrimary = true;
-          if (!sawBanner && ((n.matches && n.matches('header[role="banner"]')) || (n.querySelector && n.querySelector('header[role="banner"]')))) sawBanner = true;
-          if (!sawTablist && ((n.matches && n.matches('[role="tablist"]')) || (n.querySelector && n.querySelector('[role="tablist"]')))) sawTablist = true;
+          if (!sawPrimary && n.matches && n.matches('[data-testid="primaryColumn"]')) sawPrimary = true;
+          if (!sawBanner && n.matches && n.matches('header[role="banner"]')) sawBanner = true;
+          if (!sawTablist && n.closest && n.closest('[role="tablist"]')) sawTablist = true;
+          if (!sawTablist && n.matches && n.matches('[role="tablist"]')) sawTablist = true;
           const parentArt = n.closest && n.closest('article[data-testid="tweet"]'); if (parentArt) arts.add(parentArt);
           if (n.matches && n.matches('article[data-testid="tweet"]')) arts.add(n);
           if (n.matches && n.matches(MEDIA_SEL)) boxes.add(n);
-          if (n.querySelectorAll) { for (const a of n.querySelectorAll('article[data-testid="tweet"]')) arts.add(a); for (const b of n.querySelectorAll(MEDIA_SEL)) boxes.add(b); }
+          if (n.querySelectorAll) {
+            const found = n.querySelectorAll(COMBINED_QUERY);
+            for (const f of found) {
+              if (f.matches('[data-testid="primaryColumn"]')) sawPrimary = true;
+              else if (f.matches('header[role="banner"]')) sawBanner = true;
+              else if (f.matches('[role="tablist"]')) sawTablist = true;
+              else if (f.matches('article[data-testid="tweet"]')) arts.add(f);
+              else if (f.matches(MEDIA_SEL)) boxes.add(f);
+            }
+          }
         } catch (e) { /* ignore */ }
       }
       if (sawPrimary) attempt(() => markWideAncestors());
@@ -1541,7 +1563,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       for (const b of boxes) attempt(() => { const a = b.closest && b.closest('article'); if (a) arts.add(a); });
       if (!arts.size && !boxes.size) return;
       if (settings.hidePromoted || settings.hideAdVideoPosts || settings.blockAdVideoLinks) for (const art of arts) markPromo(art);
-      if (settings.downloadButtons) for (const art of arts) for (const b of ownMediaBoxes(art)) addDownloadButtonToBox(b);
+      for (const art of arts) delete art.dataset.xuiActSig;
       for (const art of arts) syncActionButtonForArticle(art);
       if (settings.mediaGrid) for (const art of arts) applyMediaGridForArticle(art, settings.mediaScheme || 'grid');
     } finally { processingIncremental = false; }
@@ -1553,16 +1575,27 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       const list = m.addedNodes; if (!list || !list.length) continue;
       for (const nd of list) { if (!nd || nd.nodeType !== 1 || isOwnInjectedNode(nd)) continue; pendingAdded.add(nd); addedAny = true; }
     }
-    if (pendingAdded.size > PENDING_LIMIT) { pendingAdded.clear(); queueOverflowed = true; addedAny = true; }
+    if (pendingAdded.size > PENDING_LIMIT) {
+      for (const n of pendingAdded) {
+        if (!n || !n.isConnected) continue;
+        try {
+          const a = (n.matches && n.matches('article[data-testid="tweet"]')) ? n : (n.closest && n.closest('article[data-testid="tweet"]'));
+          if (a && a.isConnected) overflowArts.add(a);
+          if (n.querySelectorAll) for (const sub of n.querySelectorAll('article[data-testid="tweet"]')) overflowArts.add(sub);
+        } catch (e) { /* ignore */ }
+      }
+      pendingAdded.clear(); queueOverflowed = true; addedAny = true;
+    }
     if (addedAny) scheduleIncrementalFlush();
   }
-  // 同时观察 #react-root 与 #layers；disconnect 前先 takeRecords
+  // 只观察 #react-root / #layers（body 仅在前两者不存在时作唯一兜底）
   function setupDomObserver() {
     try {
       if (typeof MutationObserver === 'undefined') return;
       const desired = [], rr = document.getElementById('react-root'), ly = document.getElementById('layers'), main = document.querySelector('main[role="main"]');
       if (rr) desired.push(rr); else if (main) desired.push(main);
-      if (ly) desired.push(ly); else { try { if (document.body) desired.push(document.body); } catch (e) { /* ignore */ } }
+      if (ly && desired.indexOf(ly) < 0) desired.push(ly);
+      if (!desired.length && document.body) desired.push(document.body);
       if (!desired.length) return;
       if (domObserver && desired.length === domObservedTargets.length && desired.every((t, i) => t === domObservedTargets[i])) return;
       if (!domObserver) domObserver = new MutationObserver(handleDomMutations);
@@ -1722,6 +1755,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     c.className = 'xui-root'; c.setAttribute('data-theme', 'light');
     c.innerHTML = `<style>${UI_CSS}</style>` +
       `<button class="xui-capsule" type="button" title="X 界面设置（可拖动）" aria-label="X 界面设置"><span class="xui-capicon">${GEAR_ICON}</span><span>设置</span></button>` +
+      `<button class="xui-float-dl" type="button" title="下载此媒体" aria-label="下载此媒体" hidden>${DL_ICON}</button>` +
       `<section class="xui-panel" role="dialog" aria-label="X 界面设置" hidden>` +
         `<header class="xui-phead"><div class="xui-title">X 界面优化<small>v${VERSION}</small></div><div class="xui-searchwrap"><input type="search" class="xui-search" placeholder="搜索设置项"></div><button class="xui-close" type="button" title="关闭" aria-label="关闭">\u00d7</button></header>` +
         `<nav class="xui-nav">${navHtml()}</nav>` +
@@ -1851,7 +1885,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   const isFocused = (node) => attempt(() => (shadow && shadow.activeElement === node) || (wrap && wrap.activeElement === node), false);
   function fmtVal(f, v) { return f.fmt === 'percent' ? Math.round(v) + '%' : f.fmt === 'px' ? Math.round(v) + 'px' : f.fmt === 'lh' ? Number(v).toFixed(2) : String(v); }
   const isChanged = (f) => (f.kind === 'region' ? settings.overrides[f.key] != null : settings[f.key] !== DEFAULTS[f.key]);
-  function revertField(f) { if (f.kind === 'region') settings.overrides[f.key] = null; else settings[f.key] = JSON.parse(JSON.stringify(DEFAULTS[f.key])); persistApply(); }
+  function revertField(f) { if (f.kind === 'region') settings.overrides[f.key] = null; else settings[f.key] = JSON.parse(JSON.stringify(DEFAULTS[f.key])); persistApply(f.key); }
   const rowEntryOf = (target) => { const row = target && target.closest ? target.closest('.xui-row') : null; return row ? rowByEl.get(row) : null; };
   // ---- 单一事件委托：click / input / change 全部挂在 wrap（Shadow DOM 根）----
   function onWrapClick(e) {
@@ -1875,11 +1909,11 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     const rev = t.closest('.xui-revert');
     if (rev) { const entry = rowEntryOf(rev); if (entry && entry.item) revertField(entry.item); return; }
     const seg = t.closest('.xui-segbtn');
-    if (seg) { const entry = rowEntryOf(seg); if (entry && entry.item) { settings[entry.item.key] = seg.getAttribute('data-val'); persistApply(); } return; }
+    if (seg) { const entry = rowEntryOf(seg); if (entry && entry.item) { settings[entry.item.key] = seg.getAttribute('data-val'); persistApply(entry.item.key); } return; }
     const chip = t.closest('.xui-chip');
     if (chip) {
       const entry = rowEntryOf(chip);
-      if (entry && entry.item) { const f = entry.item, v = parseFloat(chip.getAttribute('data-val')); if (isFinite(v)) { settings[f.key] = uiNum(v, f.min == null ? 0 : f.min, f.max == null ? 1e9 : f.max, DEFAULTS[f.key], f.step); persistApply(); } }
+      if (entry && entry.item) { const f = entry.item, v = parseFloat(chip.getAttribute('data-val')); if (isFinite(v)) { settings[f.key] = uiNum(v, f.min == null ? 0 : f.min, f.max == null ? 1e9 : f.max, DEFAULTS[f.key], f.step); persistApply(f.key); } }
       return;
     }
     const act = t.closest('[data-action]');
@@ -1907,11 +1941,11 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     const f = entry.item;
     if (t.classList.contains('xui-ov')) {
       const base = f.key === 'modal' ? 100 : settings.fontScale;
-      settings.overrides[f.key] = t.checked ? uiNum(settings.overrides[f.key] != null ? settings.overrides[f.key] : base, 85, 150, base, 5) : null; persistApply(); return;
+      settings.overrides[f.key] = t.checked ? uiNum(settings.overrides[f.key] != null ? settings.overrides[f.key] : base, 85, 150, base, 5) : null; persistApply(f.key); return;
     }
-    if (t.classList.contains('xui-ovrange')) { const base = f.key === 'modal' ? 100 : settings.fontScale; settings.overrides[f.key] = uiNum(t.value, 85, 150, base, 5); persistApply(); return; }
-    if (t.classList.contains('xui-range')) { settings[f.key] = uiNum(t.value, f.min, f.max, DEFAULTS[f.key], f.step); persistApply(); return; }
-    if (f.kind === 'switch') { if (f.key === 'paused') { setPaused(!!t.checked); return; } settings[f.key] = !!t.checked; persistApply(); }
+    if (t.classList.contains('xui-ovrange')) { const base = f.key === 'modal' ? 100 : settings.fontScale; settings.overrides[f.key] = uiNum(t.value, 85, 150, base, 5); persistApply(f.key); return; }
+    if (t.classList.contains('xui-range')) { settings[f.key] = uiNum(t.value, f.min, f.max, DEFAULTS[f.key], f.step); persistApply(f.key); return; }
+    if (f.kind === 'switch') { if (f.key === 'paused') { setPaused(!!t.checked); return; } settings[f.key] = !!t.checked; persistApply(f.key); }
   }
   function handleAction(a) {
     if (a === 'resetAll') resetAll();
@@ -1924,6 +1958,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     el.activeCat = id; if (settings.lastCat !== id) { settings.lastCat = id; save(); }
     for (const c of CATS) { if (el.cats[c.id]) el.cats[c.id].hidden = c.id !== id; if (el.navItems[c.id]) el.navItems[c.id].setAttribute('data-active', c.id === id ? 'true' : 'false'); }
     updateResetLabel();
+    attempt(() => updateColDiag());
   }
   function updateResetLabel() {
     if (!el.footReset) return;
@@ -1985,11 +2020,14 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     for (const s of el.subs) { let any = false; for (const row of s.rows) if (!row.hidden) { any = true; break; } s.sub.hidden = searching ? !any : false; }
     if (el.empty) el.empty.hidden = !(searching && totalHits === 0);
     updateBadges(searching ? 'search' : 'changed');
+    attempt(() => updateColDiag());
   }
-  function persistApply() {
+  const CSS_ONLY_KEYS = new Set(['fontScale', 'lineHeight', 'colWidth', 'bold', 'timeline', 'sidebar', 'notifications', 'modal']);
+  function persistApply(key) {
     save();
     if (settings.paused) attempt(() => teardownPaused()); else apply();
-    syncUi(); filterSettings(); scanDynamic();
+    syncUi(); filterSettings();
+    if (!key || !CSS_ONLY_KEYS.has(key)) scanDynamic();
   }
   function resetCategory(catId) {
     const cat = CATS.find((c) => c.id === catId), keys = FIELDS.filter((f) => f.cat === catId);
@@ -2051,7 +2089,11 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   }
   function mountUi() {
     if (!wrap) return;
-    for (const [k, sel] of [['gear', '.xui-capsule'], ['panel', '.xui-panel'], ['close', '.xui-close'], ['search', '.xui-search'], ['empty', '.xui-empty'], ['footReset', '.xui-reset-cat'], ['file', '.xui-file']]) el[k] = wrap.querySelector(sel);
+    for (const [k, sel] of [['gear', '.xui-capsule'], ['floatDl', '.xui-float-dl'], ['panel', '.xui-panel'], ['close', '.xui-close'], ['search', '.xui-search'], ['empty', '.xui-empty'], ['footReset', '.xui-reset-cat'], ['file', '.xui-file']]) el[k] = wrap.querySelector(sel);
+    if (el.floatDl && !el.floatDl.__xuiDlBound) {
+      el.floatDl.__xuiDlBound = true;
+      el.floatDl.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); if (activeBox && activeArt && activeBox.isConnected) downloadOne(activeBox, activeArt, el.floatDl); });
+    }
     el.navItems = {}; el.cats = {}; el.navBadges = {}; el.catBadges = {};
     el.rows = new Map(); el.searchRows = []; el.subs = [];
     for (const btn of wrap.querySelectorAll('.xui-navitem')) {
@@ -2107,14 +2149,17 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     if (dir > 0) { for (const p of COL_PRESETS) if (p > cur) { next = p; break; } }
     else { for (let i = COL_PRESETS.length - 1; i >= 0; i--) if (COL_PRESETS[i] < cur) { next = COL_PRESETS[i]; break; } }
     if (next == null) return;
-    settings.colWidth = next; persistApply(); toast(`时间线宽度 ${next}px`);
+    settings.colWidth = next; persistApply('colWidth'); toast(`时间线宽度 ${next}px`);
   }
   function onKeyDown(e) {
     if (!e || e.isComposing) return; // 输入法组合中不抢键
     const t = (e.composedPath && e.composedPath()[0]) || e.target;
     if (e.key === 'Escape' && el.panel && !el.panel.hidden) {
-      if (t === el.search) { if (el.search.value) { el.search.value = ''; filterSettings(); } e.preventDefault(); e.stopPropagation(); return; }
-      closeSettingsPanel(); return;
+      if (t === el.search) {
+        if (el.search.value) { el.search.value = ''; filterSettings(); } else closeSettingsPanel();
+        e.preventDefault(); e.stopPropagation(); return;
+      }
+      closeSettingsPanel(); e.preventDefault(); e.stopPropagation(); return;
     }
     if (isEditable(t) || !e.altKey || e.ctrlKey || e.metaKey) return; // 输入框内打字不触发快捷键（兼容 Shadow DOM）
     if (e.code === 'Comma' || e.key === ',') { if (el.panel && !el.panel.hidden) closeSettingsPanel(); else openSettingsPanel(); e.preventDefault(); e.stopPropagation(); return; }
@@ -2122,7 +2167,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     if (e.key === ']' || e.code === 'BracketRight') { cycleColPreset(1); e.preventDefault(); e.stopPropagation(); return; }
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       const next = clampNum(settings.fontScale + (e.key === 'ArrowUp' ? 5 : -5), 85, 150, settings.fontScale);
-      if (next !== settings.fontScale) { settings.fontScale = next; persistApply(); }
+      if (next !== settings.fontScale) { settings.fontScale = next; persistApply('fontScale'); }
       e.preventDefault(); e.stopPropagation();
     }
   }
@@ -2151,7 +2196,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   }
   // 显式清理注入物（仅 teardownPaused 或离线测试调用；路由切换不调用）
   function resetInjected() {
-    attempt(() => clearMediaGrid()); attempt(() => removeDownloadButtons());
+    attempt(() => clearMediaGrid()); attempt(() => removeDownloadButtons()); attempt(() => hideFloatDl());
     attempt(() => { if (hlsBox) { hlsBox.remove(); hlsBox = null; } });
   }
   // 路由更新轻量异步：rAF 尾部合并，零合成 resize、不拆注入物、不重置 didDefaultFollowing
@@ -2165,7 +2210,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
         try {
           if (hlsBox) { hlsBox.remove(); hlsBox = null; }
           lastPathname = currentPathname();
-          measureNavWidth(); apply(); refreshTheme(); setupDomObserver(); scanDynamic(); maybeDefaultFollowing();
+          measureNavWidth(); apply(); refreshTheme(); setupDomObserver(); scanDynamic(); if (!settings.paused) maybeDefaultFollowing();
           if (el.panel && !el.panel.hidden) updateColDiag();
         } catch (e) { /* ignore */ }
         if (routeDirty) { routeDirty = false; onRoute(); }
@@ -2177,6 +2222,11 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     attempt(() => installNetHooks());
     document.addEventListener('keydown', onKeyDown, true);
     document.addEventListener('click', onDocumentClickCapture, true);
+    document.addEventListener('pointerover', onMediaPointerOver, { passive: true });
+    document.addEventListener('pointerout', onMediaPointerOut, { passive: true });
+    document.addEventListener('focusin', onMediaPointerOver, { passive: true });
+    document.addEventListener('scroll', () => { if (activeBox) hideFloatDl(); }, { passive: true, capture: true });
+    document.addEventListener('fullscreenchange', () => hideFloatDl(), { passive: true });
     let resizeTimer = 0;
     window.addEventListener('resize', () => {
       attempt(() => { applyFloatingPosition(); positionPanel(); });
