@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X UI Enhancer · 放大字号 + 时间线 + 去噪 + 媒体下载
 // @namespace    zoodle-scripts/x-ui-enhancer
-// @version      0.5.0
+// @version      0.5.1
 // @description  放大 X/Twitter 字号、加宽时间线、行高与加粗、媒体自适应；三大去噪（推广/页面杂物/布局精简）；多图九宫格与媒体下载（流式视频拦截 GraphQL 取 mp4 直链）。右下角胶囊按钮就地展开分类式设置浮层（可拖动/可隐藏/记忆位置），实时生效并持久化，支持导出/导入。
 // @author       zoodle-scripts
 // @match        https://x.com/*
@@ -21,7 +21,7 @@
 // @noframes
 // ==/UserScript==
 /*
- * X UI Enhancer v0.5.0
+ * X UI Enhancer v0.5.1
  * 单文件用户脚本，分层结构：
  *   ① 常量与配置 Schema   ② 样式引擎   ③ 布局与主题   ④ 网络旁听与下载
  *   ⑤ 推文截图引擎        ⑥ DOM 增量引擎   ⑦ 声明式设置面板   ⑧ 路由与启动
@@ -32,7 +32,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '0.5.0';
+  const VERSION = '0.5.1';
   const STORE_KEY = 'xui-settings-v2';
   const CAT_IDS = ['read', 'width', 'denoise', 'media', 'advanced'];
   // ===========================================================================
@@ -122,7 +122,7 @@ article[data-testid="tweet"] .xui-act-group { max-width:none !important; width:1
 /* 行高 / 加粗 */
 [data-testid="tweetText"]{ line-height:var(--xui-lh, 1.5) !important; }html.xui-bold [data-testid="tweetText"]{ font-weight:500 !important; }
 /* 字号缩放只施加到内容叶级，绝不缩放任何滚动/虚拟化容器；防 [dir=auto] 嵌套叠乘 */
-[data-testid="primaryColumn"] [data-testid="tweetText"]:not([data-testid="tweetText"] *, [dir="auto"] [dir="auto"]),[data-testid="primaryColumn"] [data-testid="User-Name"]:not([data-testid="User-Name"] *, [dir="auto"] [dir="auto"]),[data-testid="primaryColumn"] [data-testid="UserDescription"]:not([data-testid="tweetText"] *, [data-testid="UserDescription"] *, [dir="auto"] [dir="auto"]),[data-testid="primaryColumn"] [data-testid="UserName"]:not([dir="auto"] [dir="auto"]),[data-testid="primaryColumn"] [role="tab"]:not([dir="auto"] [dir="auto"]),[data-testid="primaryColumn"] [data-testid="tweetTextarea_0"]:not([dir="auto"] [dir="auto"]),
+[data-testid="primaryColumn"] [data-testid="tweetText"]:not([data-testid="tweetText"] *, [dir="auto"] [dir="auto"]),[data-testid="primaryColumn"] [data-testid="User-Name"]:not([data-testid="User-Name"] *, [dir="auto"] [dir="auto"]),[data-testid="primaryColumn"] [data-testid="UserDescription"]:not([data-testid="tweetText"] *, [data-testid="UserDescription"] *, [dir="auto"] [dir="auto"]),[data-testid="primaryColumn"] [data-testid="UserName"]:not([dir="auto"] [dir="auto"]),[data-testid="primaryColumn"] [data-testid="tweetTextarea_0"]:not([dir="auto"] [dir="auto"]),[data-testid="primaryColumn"] [data-testid="TopBarContainer"] h2,[data-testid="primaryColumn"] [data-testid="UserProfileHeader_Items"],[data-testid="primaryColumn"] a[href$="/followers"]:not([role="tab"], article *),[data-testid="primaryColumn"] a[href$="/following"]:not([role="tab"], article *),[data-testid="primaryColumn"] [data-testid="SearchBox"] input,[data-testid="primaryColumn"] [data-testid="UserCell"] [dir="auto"]:not([data-testid="User-Name"] *, [data-testid="UserDescription"] *, [dir="auto"] [dir="auto"]),[data-testid="primaryColumn"] [data-testid="empty_state_header_text"],[data-testid="primaryColumn"] [data-testid="empty_state_body_text"],[data-testid="primaryColumn"] [role="tab"] span:not([dir="auto"] [dir="auto"], span *),
 [data-testid="primaryColumn"] [data-testid="card.wrapper"] [dir="auto"]:not([data-testid="User-Name"] *, [data-testid="tweetText"] *, [data-testid="socialContext"] *, [dir="auto"] [dir="auto"]),[data-testid="primaryColumn"] [data-testid="notification"] [dir="auto"]:not([data-testid="User-Name"] *, [data-testid="tweetText"] *, [data-testid="socialContext"] *, [dir="auto"] [dir="auto"]),[data-testid="primaryColumn"] article [data-testid="socialContext"]:not([data-testid="socialContext"] *, [dir="auto"] [dir="auto"]){ zoom:var(--xui-fs-main, 1) !important; }header[role="banner"] nav [dir="auto"]:not([dir="auto"] [dir="auto"]),header[role="banner"] nav a[aria-label] div[dir]:not([dir] [dir]){ zoom:var(--xui-gs, 1) !important; }[data-testid="sidebarColumn"] [dir="auto"]:not([dir="auto"] [dir="auto"]){ zoom:var(--xui-fs-sidebar, 1) !important; }
 [role="dialog"] [data-testid="tweetText"]:not([data-testid="primaryColumn"] *, [data-testid="tweetText"] *, [dir="auto"] [dir="auto"]),[role="dialog"] [data-testid="User-Name"]:not([data-testid="primaryColumn"] *, [data-testid="User-Name"] *, [dir="auto"] [dir="auto"]){ zoom:var(--xui-fs-modal, 1) !important; }
 /* 媒体自适应：不侵入 X 媒体 DOM，视频自然填满容器 */
@@ -135,8 +135,8 @@ article[data-testid="tweet"] .xui-act-group { max-width:none !important; width:1
 .xui-mg[data-scheme="compact"] [data-testid="tweetPhoto"] img{ object-fit:cover !important; }.xui-mg[data-scheme="feature"]{ grid-template-columns:repeat(4,minmax(0,1fr)) !important; grid-auto-rows:minmax(0,1fr) !important; aspect-ratio:16/10; }.xui-mg[data-scheme="feature"] > *:first-child{ grid-column:1 / -1 !important; grid-row:span 2 !important; }.xui-mg[data-scheme="feature"] [data-testid="tweetPhoto"] img{ object-fit:cover !important; }.xui-mg .xui-mg-extra{ display:none !important; }.xui-mg[data-expanded="1"] .xui-mg-extra{ display:block !important; }
 .xui-mg[data-expanded="1"]{ aspect-ratio:auto !important; grid-auto-rows:auto !important; max-height:none !important; }.xui-mg[data-expanded="1"] > *{ height:auto !important; }.xui-mg[data-expanded="1"] [data-testid="tweetPhoto"]{ aspect-ratio:1/1; height:auto !important; }.xui-mg[data-expanded="1"] [data-testid="tweetPhoto"] > div{ height:100% !important; }.xui-mg [data-testid="tweetPhoto"] div[style*="background-image"]{ background-size:cover !important; background-position:center !important; }.xui-mg .xui-mg-more{ position:absolute !important; inset:0 !important; display:flex !important; align-items:center; justify-content:center !important; border:none !important; background:rgba(0,0,0,.55) !important; color:#fff !important; font-size:26px !important; font-weight:700 !important; cursor:pointer !important; z-index:3 !important; }
 /* 去噪：页面杂物 / 布局精简 / 推广 */
-html.xui-hide-trends [data-testid="sidebarColumn"]{ display:none !important; }html.xui-hide-trends .xui-sidebar-host{ display:none !important; }html.xui-hide-trends main[role="main"]{ justify-content:center !important; }html.xui-hide-trends [data-testid="primaryColumn"]{ margin-left:auto !important; margin-right:auto !important; }html.xui-hide-trends .xui-wide-host{ flex-grow:1; }html.xui-hide-who [data-testid="sidebarColumn"] [aria-label*="Who to follow"], html.xui-hide-who [data-testid="sidebarColumn"] [aria-label*="推荐"], html.xui-hide-who [data-testid="sidebarColumn"] [aria-label*="You might like"]{ display:none !important; }
-html.xui-hide-views article [data-testid="analytics"], html.xui-hide-views article a[href$="/analytics"]{ display:none !important; }html.xui-hide-grok a[href="/i/grok"], html.xui-hide-grok a[href^="/i/grok"], html.xui-hide-grok [data-testid="grok"], html.xui-hide-grok a[href="/i/calls"], html.xui-hide-grok a[href*="/i/money"]{ display:none !important; }html.xui-hide-search [role="search"]:not([role="dialog"] *), html.xui-hide-search form[role="search"]:not([role="dialog"] *), html.xui-hide-search [data-testid="SearchBox"]:not([role="dialog"] *){ display:none !important; }html.xui-hide-topbar [data-testid="TopBarContainer"]{ position:static !important; }html.xui-no-border [data-testid="primaryColumn"] article, html.xui-no-border [data-testid="primaryColumn"] [data-testid="cellInnerDiv"]{ border-bottom-color:transparent !important; }html.xui-hide-promoted article[data-xui-promoted="1"]{ display:none !important; }
+html.xui-hide-trends:not(.xui-route-search) [data-testid="sidebarColumn"]{ display:none !important; }html.xui-hide-trends:not(.xui-route-search) .xui-sidebar-host{ display:none !important; }html.xui-hide-trends:not(.xui-route-search) main[role="main"]{ justify-content:center !important; }html.xui-hide-trends:not(.xui-route-search) [data-testid="primaryColumn"]{ margin-left:auto !important; margin-right:auto !important; }html.xui-hide-trends .xui-wide-host{ flex-grow:1; }html.xui-hide-who [data-testid="sidebarColumn"] [aria-label*="Who to follow"], html.xui-hide-who [data-testid="sidebarColumn"] [aria-label*="推荐"], html.xui-hide-who [data-testid="sidebarColumn"] [aria-label*="You might like"]{ display:none !important; }
+html.xui-hide-views article [data-testid="analytics"], html.xui-hide-views article a[href$="/analytics"]{ display:none !important; }html.xui-hide-grok a[href="/i/grok"], html.xui-hide-grok a[href^="/i/grok"], html.xui-hide-grok [data-testid="grok"], html.xui-hide-grok a[href="/i/calls"], html.xui-hide-grok a[href*="/i/money"]{ display:none !important; }html.xui-hide-search header[role="banner"] [role="search"], html.xui-hide-search [data-testid="sidebarColumn"] [role="search"], html.xui-hide-search [data-testid="sidebarColumn"] [data-testid="SearchBox"]{ display:none !important; }html.xui-hide-topbar [data-testid="TopBarContainer"]{ position:static !important; }html.xui-no-border [data-testid="primaryColumn"] article, html.xui-no-border [data-testid="primaryColumn"] [data-testid="cellInnerDiv"]{ border-bottom-color:transparent !important; }html.xui-no-border [data-testid="primaryColumn"] [data-testid="cellInnerDiv"] > div { border-bottom-color: transparent !important; }html.xui-hide-promoted article[data-xui-promoted="1"]{ display:none !important; }
 html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ display:none !important; }
 /* 操作栏紧凑托盘 + 统一按钮尺寸与对齐 */
 .xui-act-tray{ display:inline-flex !important; align-items:center !important; align-self:center !important; gap:2px !important; flex-shrink:0 !important; line-height:1 !important; margin-left:2px !important; }.xui-dl-all, .xui-copy-btn, .xui-shot-btn{ display:inline-flex; align-items:center; justify-content:center; align-self:center !important; vertical-align:middle; height:34px; padding:0; margin:0; border:none; border-radius:999px; background:transparent; color:rgb(83, 100, 113) !important; font:inherit; line-height:1; opacity:.9; flex-shrink:0; cursor:pointer; transition:color .12s, background .12s, opacity .12s; }.xui-dl-all{ gap:4px; padding:0 8px; font-size:13px; }.xui-copy-btn, .xui-shot-btn{ width:34px; }.xui-dl-all svg, .xui-copy-btn svg, .xui-shot-btn svg{ width:18.75px; height:18.75px; display:block; flex-shrink:0; }.xui-dl-all:hover, .xui-copy-btn:hover, .xui-shot-btn:hover{ opacity:1; color:#1d9bf0 !important; background:rgba(29,155,240,.12); }
@@ -212,20 +212,23 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     };
     for (const k of Object.keys(vals)) setVarCached(st, k, vals[k]);
   }
-  // 给主列到 main 之间的祖先链打 .xui-wide-host（最多 8 层，只加不删）
+  // 给主列到 main 之间的祖先链打 .xui-wide-host（无深度上限，只加不删；搜索/个人页路由骨架层数不固定）
   function markWideAncestors() {
     try {
       for (const pc of document.querySelectorAll('[data-testid="primaryColumn"]')) {
-        let node = pc.parentElement, depth = 0;
-        while (node && node !== document.body && node !== document.documentElement && depth < 8) {
+        let node = pc.parentElement;
+        while (node && node !== document.body && node !== document.documentElement) {
           if (node.id === 'react-root' || node.id === 'layers' || (node.matches && node.matches('main[role="main"]'))) break;
           if (node.classList && !node.classList.contains('xui-wide-host')) node.classList.add('xui-wide-host');
-          node = node.parentElement; depth++;
+          node = node.parentElement;
         }
       }
       for (const sc of document.querySelectorAll('[data-testid="sidebarColumn"]')) {
         const p = sc.parentElement;
-        if (p && p !== document.body && p !== document.documentElement && p.classList && !p.classList.contains('xui-sidebar-host')) p.classList.add('xui-sidebar-host');
+        if (!p || p === document.body || p === document.documentElement || !p.classList) continue;
+        // 父层若同时包含主列（公共 flex 行），绝不能整层隐藏；只由 CSS 隐藏 sidebarColumn 本身
+        if (p.querySelector('[data-testid="primaryColumn"]')) { p.classList.remove('xui-sidebar-host'); continue; }
+        if (!p.classList.contains('xui-sidebar-host')) p.classList.add('xui-sidebar-host');
       }
     } catch (e) { /* ignore */ }
   }
@@ -356,7 +359,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       'xui-hide-views': settings.hideViewCount, 'xui-hide-promoted': settings.hidePromoted,
       'xui-hide-advideo': settings.hideAdVideoPosts, 'xui-hide-who': settings.hideWhoToFollow,
       'xui-hide-grok': settings.hideGrokCallsMoney, 'xui-hide-search': settings.hideSearchBar,
-      'xui-no-border': settings.noTimelineBorder,
+      'xui-no-border': settings.noTimelineBorder, 'xui-route-search': isSearchRoute(),
     };
     for (const k of Object.keys(cls)) toggleClassCached(root, k, cls[k]);
     applyColumnWidth(colPx);
@@ -497,12 +500,15 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     return false;
   }
   const hasVideo = (a) => attempt(() => !!(a.querySelector('[data-testid="videoPlayer"], [data-testid="videoComponent"], video')), false);
-  // 推文本体媒体框：排除引用推文/外链卡片，并去除媒体框嵌套重复（videoComponent > videoPlayer）
+  // 推文本体媒体框：引用推文/外链卡片仅在 article 内排除；媒体 Tab 格子根不被排除
   function ownMediaIn(node, selector) {
     const out = [];
     if (!node || !node.querySelectorAll) return out;
+    const isArticle = !!(node.matches && node.matches('article[data-testid="tweet"], article'));
+    const docWide = !!(node.querySelector && node.querySelector('article[data-testid="tweet"], article'));
+    const excludeQuote = isArticle || docWide;
     for (const b of node.querySelectorAll(selector)) {
-      if (b.closest('[data-testid="card.wrapper"], div[role="link"]')) continue;
+      if (excludeQuote && b !== node && b.closest('[data-testid="card.wrapper"], div[role="link"]')) continue;
       const outer = b.parentElement && b.parentElement.closest ? b.parentElement.closest(MEDIA_SEL) : null;
       if (!(outer && node.contains && node.contains(outer))) out.push(b);
     }
@@ -544,12 +550,24 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   function tweetMeta(article) {
     let id = '', user = '';
     try {
-      let link = article.querySelector('[data-testid="User-Name"] a[href*="/status/"]');
-      if (!link) for (const c of article.querySelectorAll('a[href*="/status/"]')) { if (!(c.closest && c.closest('[data-testid="card.wrapper"], div[role="link"]'))) { link = c; break; } }
-      const m = link && (link.getAttribute('href') || '').match(/\/status\/(\d+)/); if (m) id = m[1];
-      const un = article.querySelector('[data-testid="User-Name"] a[href^="/"]');
-      if (un) { const uh = un.getAttribute('href') || '', um = uh.match(/^\/([A-Za-z0-9_]+)(?:\/status\/|\/?$)/); user = um ? um[1] : uh.replace(/\//g, '').split('?')[0]; }
-      if (!id) { const pm = String((typeof location !== 'undefined' && location.pathname) || '').match(/\/status\/(\d+)/); if (pm) id = pm[1]; }
+      const root = article || document;
+      const hrefOf = (n) => (n && (n.getAttribute('href') || n.href || '')) || '';
+      const hasUN = !!(root.querySelector && root.querySelector('[data-testid="User-Name"]'));
+      let link = hasUN && root.querySelector('[data-testid="User-Name"] a[href*="/status/"]');
+      if (!link && hasUN && root.querySelectorAll) for (const c of root.querySelectorAll('a[href*="/status/"]')) { if (!(c.closest && c.closest('[data-testid="card.wrapper"], div[role="link"]'))) { link = c; break; } }
+      if (!hasUN) {
+        // 媒体 Tab 格子无 article / User-Name：从格子内或自身/祖先状态链接同时解析 user 与 id
+        if (!link && root.matches && root.matches('a[href*="/status/"]')) link = root;
+        if (!link && root.querySelector) link = root.querySelector('a[href*="/status/"]');
+        if (!link && root.closest) link = root.closest('a[href*="/status/"]');
+        const um = hrefOf(link).match(/\/([A-Za-z0-9_]+)\/status\/(\d+)/);
+        if (um) { user = um[1]; id = um[2]; }
+      } else {
+        const m = hrefOf(link).match(/\/status\/(\d+)/); if (m) id = m[1];
+        const un = root.querySelector('[data-testid="User-Name"] a[href^="/"]');
+        if (un) { const uh = hrefOf(un), um = uh.match(/^\/([A-Za-z0-9_]+)(?:\/status\/|\/?$)/); user = um ? um[1] : uh.replace(/\//g, '').split('?')[0]; }
+        if (!id) { const pm = String((typeof location !== 'undefined' && location.pathname) || '').match(/\/status\/(\d+)/); if (pm) id = pm[1]; }
+      }
     } catch (e) { /* ignore */ }
     return { user: user || 'author', id: id || 'tweet' };
   }
@@ -752,10 +770,10 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     btn.__xuiStateTimer = setTimeout(() => { btn.removeAttribute('data-state'); btn.__xuiStateTimer = 0; }, state === 'busy' ? 8000 : 1200);
   }
   const FLOAT_HIDE_MS = 180;
-  let activeBox = null, activeArt = null, floatHideTimer = 0;
+  let activeBox = null, activeCtx = null, floatHideTimer = 0;
   function cancelFloatHide() { if (floatHideTimer) { clearTimeout(floatHideTimer); floatHideTimer = 0; } }
   function hideFloatDl() {
-    cancelFloatHide(); activeBox = null; activeArt = null;
+    cancelFloatHide(); activeBox = null; activeCtx = null;
     try { if (el.floatDl) el.floatDl.hidden = true; } catch (e) { /* ignore */ }
   }
   function scheduleFloatHide() {
@@ -773,12 +791,22 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     if (!t || !t.closest) return null;
     const hit = t.closest(MEDIA_SEL);
     if (!hit) return null;
-    if (hit.closest('[data-testid="card.wrapper"], div[role="link"]')) return null;
-    const art = hit.closest('article');
-    if (!art) return null;
+    const art = hit.closest('article[data-testid="tweet"]') || hit.closest('article');
+    if (art) {
+      // 仅 article 内部排除引用推文 / 外链卡片
+      if (hit.closest('[data-testid="card.wrapper"], div[role="link"]')) return null;
+      let box = hit, outer = box.parentElement && box.parentElement.closest ? box.parentElement.closest(MEDIA_SEL) : null;
+      while (outer && art.contains(outer)) { box = outer; outer = box.parentElement && box.parentElement.closest ? box.parentElement.closest(MEDIA_SEL) : null; }
+      return { box, art };
+    }
+    // 无 article（用户主页媒体 Tab / 搜索媒体 Tab）：取媒体格稳定单元，要求含状态链接
+    const cell = hit.closest('[data-testid="cellInnerDiv"], li, a[href*="/status/"], div[role="link"]');
+    if (!cell) return null;
+    const isStatus = (cell.matches && cell.matches('a[href*="/status/"]')) || !!(cell.querySelector && cell.querySelector('a[href*="/status/"]')) || !!(hit.closest && hit.closest('a[href*="/status/"]'));
+    if (!isStatus) return null;
     let box = hit, outer = box.parentElement && box.parentElement.closest ? box.parentElement.closest(MEDIA_SEL) : null;
-    while (outer && art.contains(outer)) { box = outer; outer = box.parentElement && box.parentElement.closest ? box.parentElement.closest(MEDIA_SEL) : null; }
-    return { box, art };
+    while (outer && cell.contains(outer)) { box = outer; outer = box.parentElement && box.parentElement.closest ? box.parentElement.closest(MEDIA_SEL) : null; }
+    return { box, art: cell };
   }
   function onMediaPointerOver(e) {
     if (settings.paused || !settings.downloadButtons || document.fullscreenElement) { if (activeBox) hideFloatDl(); return; }
@@ -789,7 +817,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     if (!(rect.width > 20 && rect.height > 20)) return;
     try { ensureHost(); } catch (err) { /* ignore */ }
     const btn = el.floatDl; if (!btn) return;
-    activeBox = hit.box; activeArt = hit.art;
+    activeBox = hit.box; activeCtx = hit.art;
     btn.hidden = false;
     const bw = btn.offsetWidth || 36;
     btn.style.left = Math.max(4, Math.round(rect.right - bw - 8)) + 'px';
@@ -930,7 +958,9 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       const group = actionGroup(art); if (!group) return;
       if (!group.classList.contains('xui-act-group')) group.classList.add('xui-act-group');
       const sig = `${settings.copyButtons ? 1 : 0}|${settings.screenshotButton ? 1 : 0}|${settings.downloadButtons ? 1 : 0}`;
-      if (art.dataset.xuiActSig === sig && art.__xuiActGroup === group) return;
+      if (art.dataset.xuiActSig === sig && art.__xuiActGroup === group &&
+        !(settings.screenshotButton && !group.querySelector('.xui-shot-btn')) &&
+        !(settings.copyButtons && !group.querySelector('.xui-copy-btn'))) return;
       art.dataset.xuiActSig = sig; art.__xuiActGroup = group;
       if (settings.copyButtons) { if (!group.querySelector('.xui-copy-btn')) ensureActionTray(group).appendChild(makeOwnButton(COPY_ICON, '复制链接（Shift+单击复制 Markdown 引用）', 'xui-copy-btn')); }
       else removeAll(art, '.xui-copy-btn');
@@ -1487,6 +1517,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   let scanning = false, domObserver = null, pendingAddedRaf = 0, processingIncremental = false, queueOverflowed = false;
   let domObservedTargets = [];
   const pendingAdded = new Set(), overflowArts = new Set(), PENDING_LIMIT = 1000;
+  let overflowNeedsLayout = false; // 溢出分支需补跑结构同步（measureNavWidth/apply/refreshTheme）
   function tick() {
     if (document.hidden || scanning) return;
     scanning = true;
@@ -1509,13 +1540,15 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     pendingAddedRaf = raf(flushAddedNodes);
   }
   // 增量处理新增节点：Set 去重 + 只处理新增 article / 媒体，零全页扫描、零滚动期布局读
-  const COMBINED_QUERY = '[data-testid="primaryColumn"], header[role="banner"], [role="tablist"], article[data-testid="tweet"], ' + MEDIA_SEL;
+  const COMBINED_QUERY = '[data-testid="primaryColumn"], [data-testid="sidebarColumn"], header[role="banner"], [role="tablist"], [role="group"], article[data-testid="tweet"], ' + MEDIA_SEL;
   function flushAddedNodes() {
     pendingAddedRaf = 0;
     if (processingIncremental) return;
-    if (settings.paused) { pendingAdded.clear(); overflowArts.clear(); queueOverflowed = false; return; }
+    if (domObservedTargets.some((t) => !t.isConnected)) attempt(() => setupDomObserver());
+    if (settings.paused) { pendingAdded.clear(); overflowArts.clear(); overflowNeedsLayout = false; queueOverflowed = false; return; }
     const overflow = queueOverflowed; queueOverflowed = false;
     if (overflow) {
+      const needLayout = overflowNeedsLayout; overflowNeedsLayout = false;
       pendingAdded.clear();
       const arts = Array.from(overflowArts); overflowArts.clear();
       processingIncremental = true;
@@ -1527,6 +1560,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
           syncActionButtonForArticle(art);
           if (settings.mediaGrid) applyMediaGridForArticle(art, settings.mediaScheme || 'grid');
         }
+        if (needLayout) attempt(() => { markWideAncestors(); measureNavWidth(); apply(); refreshTheme(); });
       } catch (e) { /* ignore */ } finally { processingIncremental = false; }
       return;
     }
@@ -1534,11 +1568,12 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     if (!nodes.length) return;
     processingIncremental = true;
     try {
-      const arts = new Set(), boxes = new Set(); let sawPrimary = false, sawBanner = false, sawTablist = false;
+      const arts = new Set(), boxes = new Set(); let sawPrimary = false, sawBanner = false, sawTablist = false, sawSidebar = false;
       for (const n of nodes) {
         try {
           if (!n || n.nodeType !== 1 || !n.isConnected || isOwnInjectedNode(n)) continue;
           if (!sawPrimary && n.matches && n.matches('[data-testid="primaryColumn"]')) sawPrimary = true;
+          if (!sawSidebar && n.matches && n.matches('[data-testid="sidebarColumn"]')) sawSidebar = true;
           if (!sawBanner && n.matches && n.matches('header[role="banner"]')) sawBanner = true;
           if (!sawTablist && n.closest && n.closest('[role="tablist"]')) sawTablist = true;
           if (!sawTablist && n.matches && n.matches('[role="tablist"]')) sawTablist = true;
@@ -1549,15 +1584,17 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
             const found = n.querySelectorAll(COMBINED_QUERY);
             for (const f of found) {
               if (f.matches('[data-testid="primaryColumn"]')) sawPrimary = true;
+              else if (f.matches('[data-testid="sidebarColumn"]')) sawSidebar = true;
               else if (f.matches('header[role="banner"]')) sawBanner = true;
               else if (f.matches('[role="tablist"]')) sawTablist = true;
+              else if (f.matches('[role="group"]')) { const pa = f.closest && f.closest('article[data-testid="tweet"]'); if (pa) arts.add(pa); }
               else if (f.matches('article[data-testid="tweet"]')) arts.add(f);
               else if (f.matches(MEDIA_SEL)) boxes.add(f);
             }
           }
         } catch (e) { /* ignore */ }
       }
-      if (sawPrimary) attempt(() => markWideAncestors());
+      if (sawPrimary || sawSidebar) attempt(() => { markWideAncestors(); apply(); refreshTheme(); });
       if (sawBanner) attempt(() => { measureNavWidth(); apply(); });
       if (sawTablist) attempt(() => maybeDefaultFollowing());
       for (const b of boxes) attempt(() => { const a = b.closest && b.closest('article'); if (a) arts.add(a); });
@@ -1584,7 +1621,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
           if (n.querySelectorAll) for (const sub of n.querySelectorAll('article[data-testid="tweet"]')) overflowArts.add(sub);
         } catch (e) { /* ignore */ }
       }
-      pendingAdded.clear(); queueOverflowed = true; addedAny = true;
+      pendingAdded.clear(); queueOverflowed = true; overflowNeedsLayout = true; addedAny = true;
     }
     if (addedAny) scheduleIncrementalFlush();
   }
@@ -2092,7 +2129,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     for (const [k, sel] of [['gear', '.xui-capsule'], ['floatDl', '.xui-float-dl'], ['panel', '.xui-panel'], ['close', '.xui-close'], ['search', '.xui-search'], ['empty', '.xui-empty'], ['footReset', '.xui-reset-cat'], ['file', '.xui-file']]) el[k] = wrap.querySelector(sel);
     if (el.floatDl && !el.floatDl.__xuiDlBound) {
       el.floatDl.__xuiDlBound = true;
-      el.floatDl.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); if (activeBox && activeArt && activeBox.isConnected) downloadOne(activeBox, activeArt, el.floatDl); });
+      el.floatDl.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); if (activeBox && activeCtx && activeBox.isConnected) downloadOne(activeBox, activeCtx, el.floatDl); });
     }
     el.navItems = {}; el.cats = {}; el.navBadges = {}; el.catBadges = {};
     el.rows = new Map(); el.searchRows = []; el.subs = [];
@@ -2171,23 +2208,30 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       e.preventDefault(); e.stopPropagation();
     }
   }
-  // 记录上次 pathname：同一路径的 replaceState（X 频繁做）不再触发路由处理
-  let lastPathname = '';
-  const currentPathname = () => attempt(() => String((typeof location !== 'undefined' && location.pathname) || ''), '');
+  let lastUrl = '';
+  const currentUrl = () => attempt(() => { const l = typeof location !== 'undefined' ? location : null; return l ? String(l.pathname || '') + String(l.search || '') + String(l.hash || '') : ''; }, '');
+  const isSearchRoute = () => /^\/search(\/|$)/.test((typeof location !== 'undefined' && location.pathname) || '');
   function patchHistory() {
     let target = null;
     try { target = (typeof unsafeWindow !== 'undefined' && unsafeWindow && unsafeWindow.history) || null; } catch (e) { target = null; }
     if (!target) { try { target = window.history; } catch (e) { target = null; } }
     if (!target) return;
-    lastPathname = currentPathname();
+    lastUrl = currentUrl();
     const schedule = isFn(queueMicrotask) ? (cb) => queueMicrotask(cb) : (cb) => setTimeout(cb, 0);
     for (const fn of ['pushState', 'replaceState']) {
       const orig = target[fn]; if (!isFn(orig) || orig.__xuiPatched) continue;
       const patched = function () {
         const r = orig.apply(this, arguments);
         try {
-          // 异步检查 pathname 变化，绝不在 X 自己的调用栈里同步碰 DOM
-          schedule(() => { try { const p = currentPathname(); if (p !== lastPathname) { lastPathname = p; window.dispatchEvent(new Event('xui:locationchange')); } } catch (e) { /* ignore */ } });
+          const rawArg = arguments[2];
+          // 异步检查：arguments[2] 与微任务后的 currentUrl() 都参与判定，绝不在 X 调用栈内同步碰 DOM
+          schedule(() => { try {
+            let argUrl = '';
+            if (typeof rawArg === 'string' && rawArg) { try { const u = new URL(rawArg, location.href); argUrl = u.pathname + u.search + u.hash; } catch (e) { argUrl = ''; } }
+            const cur = currentUrl();
+            const next = (cur && cur !== lastUrl) ? cur : argUrl;
+            if (next && next !== lastUrl) { lastUrl = next; window.dispatchEvent(new Event('xui:locationchange')); }
+          } catch (e) { /* ignore */ } });
         } catch (e) { /* ignore */ }
         return r;
       };
@@ -2199,20 +2243,27 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     attempt(() => clearMediaGrid()); attempt(() => removeDownloadButtons()); attempt(() => hideFloatDl());
     attempt(() => { if (hlsBox) { hlsBox.remove(); hlsBox = null; } });
   }
-  // 路由更新轻量异步：rAF 尾部合并，零合成 resize、不拆注入物、不重置 didDefaultFollowing
-  let routePending = 0, routeDirty = false;
+  // 路由更新轻量异步：rAF 尾部合并 + 最多 2 次延迟复查（异步分包渲染兜底），零合成 resize、不拆注入物
+  let routePending = 0, routeDirty = false, routeRechecks = [];
+  function reconcileRoute() {
+    try {
+      if (hlsBox) { hlsBox.remove(); hlsBox = null; }
+      lastUrl = currentUrl();
+      if (!settings.paused) { const root = document.documentElement; if (root) toggleClassCached(root, 'xui-route-search', isSearchRoute()); attempt(() => markWideAncestors()); }
+      measureNavWidth(); apply(); refreshTheme(); setupDomObserver(); scanDynamic(); if (!settings.paused) maybeDefaultFollowing();
+      if (el.panel && !el.panel.hidden) updateColDiag();
+    } catch (e) { /* ignore */ }
+  }
   function onRoute() {
     try {
       const raf = isFn(window.requestAnimationFrame) ? (fn) => window.requestAnimationFrame(fn) : (fn) => setTimeout(fn, 0);
       if (routePending) { routeDirty = true; return; }
       routePending = raf(() => {
         routePending = 0;
-        try {
-          if (hlsBox) { hlsBox.remove(); hlsBox = null; }
-          lastPathname = currentPathname();
-          measureNavWidth(); apply(); refreshTheme(); setupDomObserver(); scanDynamic(); if (!settings.paused) maybeDefaultFollowing();
-          if (el.panel && !el.panel.hidden) updateColDiag();
-        } catch (e) { /* ignore */ }
+        reconcileRoute();
+        for (const t of routeRechecks) { try { clearTimeout(t); } catch (e) { /* ignore */ } }
+        routeRechecks = [];
+        for (const delay of [150, 400]) routeRechecks.push(setTimeout(() => { try { reconcileRoute(); } catch (e) { /* ignore */ } }, delay));
         if (routeDirty) { routeDirty = false; onRoute(); }
       });
     } catch (e) { /* ignore */ }

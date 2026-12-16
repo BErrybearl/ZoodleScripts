@@ -1,6 +1,6 @@
 'use strict';
 /**
- * x-ui-enhancer 0.5.0 离线测试（jsdom，零外部依赖，不联网）。
+ * x-ui-enhancer 0.5.1 离线测试（jsdom，零外部依赖，不联网）。
  *
  * 覆盖（不模拟完整 X 页面 DOM，只验证可纯逻辑判定的部分）：
  *   1) 元数据完整：@name/@namespace/@version/@author/@match/@run-at/@grant/@updateURL/@downloadURL/@noframes
@@ -76,7 +76,7 @@ function staticChecks() {
   const name = readMetaLine(CODE, 'name') || '';
   eq(/X UI Enhancer/.test(name), true, '@name 含 X UI Enhancer');
   eq(readMeta(CODE, 'namespace'), 'zoodle-scripts/x-ui-enhancer', '@namespace 为中性值 zoodle-scripts/x-ui-enhancer');
-  eq(readMeta(CODE, 'version'), '0.5.0', '@version 为 0.5.0');
+  eq(readMeta(CODE, 'version'), '0.5.1', '@version 为 0.5.1');
   const author = readMetaLine(CODE, 'author') || '';
   ok(author.length > 0, '@author 已声明');
   ok(!/workhub/i.test(author) && author.indexOf('开发') < 0, '@author 不含 WorkHub/个人署名', author);
@@ -98,9 +98,9 @@ function staticChecks() {
 
   // 脚本内版本号与 @version 一致
   const codeVer = (CODE.match(/const\s+VERSION\s*=\s*['"]([^'"]+)['"]/) || [])[1];
-  eq(codeVer, '0.5.0', '脚本内 const VERSION 为 0.5.0');
+  eq(codeVer, '0.5.1', '脚本内 const VERSION 为 0.5.1');
   eq(codeVer, readMeta(CODE, 'version'), '脚本内版本号与 @version 一致');
-  ok(CODE.indexOf('X UI Enhancer v0.5.0') >= 0, '头部注释版本为 v0.5.0');
+  ok(CODE.indexOf('X UI Enhancer v0.5.1') >= 0, '头部注释版本为 v0.5.1');
 
   // 隐私：源码不含个人绝对路径 / WorkHub 字样
   ok(CODE.indexOf('WorkHub') < 0, '源码不含 WorkHub 字样');
@@ -227,8 +227,8 @@ function staticChecks() {
     CODE.indexOf("if (el.floatDl) el.floatDl.hidden = true;") >= 0,
     'v0.5.0：单一浮动下载按钮 .xui-float-dl（悬停显示 / 默认隐藏）');
   ok(CODE.indexOf('height: auto !important; object-fit: contain !important;') < 0, 'v0.2.8：删除全局强制 contain');
-  ok(CODE.indexOf('html.xui-hide-trends main[role="main"]{ justify-content:center !important; }') >= 0,
-    'v0.2.8：隐藏右侧栏后主列居中');
+  ok(CODE.indexOf('html.xui-hide-trends:not(.xui-route-search) main[role="main"]{ justify-content:center !important; }') >= 0,
+    'v0.5.1：搜索路由下 hideTrends 不隐藏右栏且主列不居中');
   ok(CODE.indexOf('html.xui-hide-topbar [data-testid="TopBarContainer"]{ position:static !important; }') >= 0,
     'v0.2.8：hideTopBar 改为 position:static（保留导航）');
   ok(CODE.indexOf('html.xui-hide-grok a[href="/i/grok"], html.xui-hide-grok a[href^="/i/grok"], html.xui-hide-grok [data-testid="grok"]') >= 0,
@@ -274,8 +274,8 @@ function staticChecks() {
   ok(CODE.indexOf('.xui-copy-btn, .xui-shot-btn{') >= 0 && CODE.indexOf('copyButtons: false') >= 0, 'v0.2.8：含 copyButtons 开关与样式');
   ok(CODE.indexOf('const ownMediaBoxes =') >= 0 && CODE.indexOf('ownPhotos =') >= 0,
     'v0.2.8：公共媒体过滤 ownMediaBoxes/ownPhotos');
-  ok(CODE.indexOf("if (b.closest('[data-testid=\"card.wrapper\"], div[role=\"link\"]')) continue;") >= 0,
-    'v0.2.8/3.0：排除引用推文与外链卡片媒体');
+  ok(CODE.indexOf("if (excludeQuote && b !== node && b.closest('[data-testid=\"card.wrapper\"], div[role=\"link\"]')) continue;") >= 0,
+    'v0.5.1：排除引用推文与外链卡片媒体（仅 article 内，媒体 Tab 格子根不排除）');
   ok(CODE.indexOf('const outer = b.parentElement && b.parentElement.closest ? b.parentElement.closest(MEDIA_SEL) : null;') >= 0 &&
     CODE.indexOf('if (!(outer && node.contains && node.contains(outer))) out.push(b);') >= 0,
     'v0.3.0：ownMediaIn 去除媒体框嵌套重复');
@@ -327,11 +327,13 @@ function staticChecks() {
   ok(CODE.indexOf('if (el.boundWrap !== wrap) { wrap.addEventListener(\'click\', onWrapClick);') >= 0 &&
     CODE.indexOf("wrap.addEventListener('input', onWrapInput)") >= 0 && CODE.indexOf("wrap.addEventListener('change', onWrapChange)") >= 0,
     'v0.2.8：mountUi 防重复绑监听（单事件委托）');
-  ok(CODE.indexOf('unsafeWindow.history') >= 0 && CODE.indexOf("let lastPathname = '';") >= 0,
-    'v0.2.8：patchHistory 记录 lastPathname 且优先 unsafeWindow.history');
-  ok(CODE.indexOf('queueMicrotask') >= 0 && CODE.indexOf('p !== lastPathname') >= 0 &&
+  ok(CODE.indexOf('unsafeWindow.history') >= 0 && CODE.indexOf("let lastUrl = '';") >= 0 &&
+    CODE.indexOf('const currentUrl =') >= 0,
+    'v0.5.1：patchHistory 记录 lastUrl(pathname+search+hash) 且优先 unsafeWindow.history');
+  ok(CODE.indexOf('queueMicrotask') >= 0 && CODE.indexOf('arguments[2]') >= 0 &&
+    CODE.indexOf('cur !== lastUrl') >= 0 &&
     CODE.indexOf("window.dispatchEvent(new Event('xui:locationchange'))") >= 0,
-    'v0.2.9：patchHistory 异步检查 pathname 变化后派发 xui:locationchange');
+    'v0.5.1：patchHistory 同时检查 arguments[2] 与微任务后 currentUrl 变化后派发 xui:locationchange');
   ok(CODE.indexOf("if (changed) window.dispatchEvent") < 0, 'v0.2.9：不在 history 调用栈同步派发');
   ok(CODE.indexOf('if (hlsBox) { hlsBox.remove(); hlsBox = null; }') >= 0, 'v0.2.8：resetInjected 关闭旧 hlsBox');
   ok(CODE.indexOf('function previewApply') >= 0 && CODE.indexOf('function scheduleSave') >= 0,
@@ -419,18 +421,22 @@ function staticChecks() {
   ok(CODE.indexOf('xui-inline-video') < 0, 'v0.3.0：删除死类 xui-inline-video');
   ok(CODE.indexOf('默认保持原样 100%；开启后按下方倍率') >= 0 && CODE.indexOf('保持原样 100%') >= 0,
     'v0.3.0：弹窗默认 100% 文案与 syncUi 未开启显示');
-  ok(CODE.indexOf('html.xui-hide-trends .xui-sidebar-host{ display:none !important; }') >= 0 &&
+  ok(CODE.indexOf('html.xui-hide-trends:not(.xui-route-search) .xui-sidebar-host{ display:none !important; }') >= 0 &&
     CODE.indexOf('html.xui-hide-trends .xui-wide-host{ flex-grow:1; }') >= 0 &&
     CODE.indexOf("classList.contains('xui-sidebar-host')") >= 0 &&
     CODE.indexOf('div:has(') < 0,
-    'v0.5.0：隐藏右栏改用 .xui-sidebar-host（不依赖 :has）且 .xui-wide-host flex-grow:1');
+    'v0.5.1：隐藏右栏改用 .xui-sidebar-host（不依赖 :has，搜索路由豁免）且 .xui-wide-host flex-grow:1');
   ok(CODE.indexOf('html.xui-no-border [data-testid="primaryColumn"] article, html.xui-no-border [data-testid="primaryColumn"] [data-testid="cellInnerDiv"]{ border-bottom-color:transparent !important; }') >= 0 &&
+    CODE.indexOf('html.xui-no-border [data-testid="primaryColumn"] [data-testid="cellInnerDiv"] > div { border-bottom-color: transparent !important; }') >= 0 &&
     CODE.indexOf('border-bottom-color: transparent !important; border-color: transparent !important;') < 0,
-    'v0.3.0：noTimelineBorder 仅改 border-bottom-color');
+    'v0.5.1：noTimelineBorder 仅改 border-bottom-color（含 cellInnerDiv > div）');
   ok(CODE.indexOf('html.xui-hide-views article [data-testid="analytics"]') >= 0,
     'v0.3.0：hideViewCount 限定在 article 内');
-  ok(CODE.indexOf('[role="search"]:not([role="dialog"] *)') >= 0,
-    'v0.3.0：hideSearchBar 排除 [role=dialog] 子树');
+  ok(CODE.indexOf('html.xui-hide-search header[role="banner"] [role="search"]') >= 0 &&
+    CODE.indexOf('html.xui-hide-search [data-testid="sidebarColumn"] [role="search"]') >= 0 &&
+    CODE.indexOf('html.xui-hide-search [data-testid="sidebarColumn"] [data-testid="SearchBox"]') >= 0 &&
+    CODE.indexOf('html.xui-hide-search [role="search"]:not([role="dialog"] *)') < 0,
+    'v0.5.1：hideSearchBar 收窄到左导航与右栏搜索框（不误杀 /search 主列搜索框）');
   ok(CODE.indexOf("const kind = row.getAttribute('data-kind');") >= 0 &&
     CODE.indexOf("kind === 'region' ? row.getAttribute('data-region') : kind === 'diag' ? row.getAttribute('data-diag') : row.getAttribute('data-key')") >= 0 &&
     CODE.indexOf('el.rows.set(`${kind}:${key}`, entry); rowByEl.set(row, entry);') >= 0,
@@ -531,7 +537,7 @@ async function main() {
   const api = win.__xuiEnhancer;
   ok(!!api && typeof api === 'object', 'window.__xuiEnhancer 已公开');
   ok(api && Object.isFrozen(api), '公开接口为冻结对象');
-  eq(api && api.version, '0.5.0', '__xuiEnhancer.version 为 0.5.0');
+  eq(api && api.version, '0.5.1', '__xuiEnhancer.version 为 0.5.1');
   for (const fn of ['sanitize', 'clampNum', 'computeColWidth', 'availableColWidth', 'applyMediaGrid', 'safeName', 'buildName', 'origImage', 'extFromUrl']) {
     eq(typeof (api && api[fn]), 'function', '接口函数 ' + fn);
   }
@@ -1236,6 +1242,11 @@ async function main() {
     makeTweet: makeTweet,
   });
 
+  await v051Runtime(api, win, sr, {
+    wait: wait,
+    makeTweet: makeTweet,
+  });
+
   finish(ctx.dom);
 }
 
@@ -1824,7 +1835,7 @@ async function v040Runtime(api, win, sr, h) {
 
   // ① 体积门禁
   const lineCount = RAW_CODE.replace(/\r\n/g, '\n').split('\n').length - (RAW_CODE.endsWith('\n') ? 1 : 0);
-  ok(lineCount > 0 && lineCount <= 2300, 'v0.4.0：脚本行数 ≤ 2300', '实际 ' + lineCount);
+  ok(lineCount > 0 && lineCount <= 2350, 'v0.5.1：脚本行数 ≤ 2350', '实际 ' + lineCount);
 
   // ② 性能微基准
   api.resetVideoCache();
@@ -2035,10 +2046,10 @@ async function v028Runtime(api, win, sr, h) {
   ok(styleText.indexOf('article[data-testid="tweet"] .xui-act-group { max-width:none !important; width:100% !important; }') >= 0 &&
     styleText.indexOf(':has(') < 0,
     'v0.5.0：样式表操作栏 425px 解除改用 .xui-act-group（零 :has）');
-  ok(styleText.indexOf('html.xui-hide-trends .xui-sidebar-host{ display:none !important; }') >= 0,
-    'v0.5.0：样式表隐藏右栏改用 .xui-sidebar-host');
-  ok(styleText.indexOf('html.xui-hide-trends main[role="main"]{ justify-content:center !important; }') >= 0,
-    'v0.2.8：样式表含隐藏右栏后主列居中');
+  ok(styleText.indexOf('html.xui-hide-trends:not(.xui-route-search) .xui-sidebar-host{ display:none !important; }') >= 0,
+    'v0.5.1：样式表隐藏右栏改用 .xui-sidebar-host（搜索路由豁免）');
+  ok(styleText.indexOf('html.xui-hide-trends:not(.xui-route-search) main[role="main"]{ justify-content:center !important; }') >= 0,
+    'v0.5.1：样式表含隐藏右栏后主列居中（搜索路由豁免）');
   ok(styleText.indexOf('html.xui-hide-topbar [data-testid="TopBarContainer"]{ position:static !important; }') >= 0,
     'v0.2.8：样式表 hideTopBar 用 position:static');
   ok(styleText.indexOf('display: none !important; }\nhtml.xui-no-border') < 0, 'v0.2.8：hideTopBar 不再 display:none');
@@ -2718,6 +2729,188 @@ async function v050Runtime(api, win, sr, h) {
   eq(searchNow.value, '', 'v0.5.0：非空搜索框按 Esc 清空搜索');
   searchNow.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, composed: true }));
   eq(panelNow.hidden, true, 'v0.5.0：空搜索框按 Esc 关闭面板');
+}
+
+// ===================== v0.5.1 搜索页 / 用户主页回归 =====================
+async function v051Runtime(api, win, sr, h) {
+  const doc = win.document;
+  const { wait } = h;
+  const htmlRoot = doc.documentElement;
+  const styleText = (doc.getElementById('xui-style') || {}).textContent || '';
+
+  // ① 路由：/search 切词与 Tab 参数（仅 search 变化）也触发 onRoute 并同步 xui-route-search
+  ok(CODE.indexOf('function reconcileRoute') >= 0 && CODE.indexOf('[150, 400]') >= 0,
+    'v0.5.1：onRoute 抽出 reconcileRoute 并安排 150/400ms 两次轻量复查');
+  let routeEv = 0;
+  const onLoc = () => { routeEv += 1; };
+  win.addEventListener('xui:locationchange', onLoc);
+  try {
+    win.history.pushState({}, '', '/search?q=a');
+    await wait(60);
+    eq(win.location.search, '?q=a', 'v0.5.1：测试页面切到 /search?q=a');
+    ok(htmlRoot.classList.contains('xui-route-search'), 'v0.5.1：/search 给 html 打 xui-route-search 类');
+    const ev1 = routeEv;
+    ok(ev1 >= 1, 'v0.5.1：/home -> /search?q=a 触发 xui:locationchange', '事件 ' + ev1);
+    win.history.pushState({}, '', '/search?q=b&f=live');
+    await wait(60);
+    ok(routeEv > ev1, 'v0.5.1：仅 search 变化（/search?q=a -> ?q=b&f=live）也触发 onRoute', show(routeEv));
+    win.history.pushState({}, '', '/home');
+    await wait(60);
+    eq(htmlRoot.classList.contains('xui-route-search'), false, 'v0.5.1：离开 /search 后移除 xui-route-search');
+    await wait(420); // 排空 150/400ms 延迟复查，避免干扰后续
+  } finally { win.removeEventListener('xui:locationchange', onLoc); }
+
+  // ② 超过 8 层祖先嵌套仍全部解除限制；含主列的公共 flex 行绝不打 .xui-sidebar-host
+  const deepMain = doc.createElement('main');
+  deepMain.setAttribute('role', 'main');
+  const deepWraps = [];
+  let cur = deepMain;
+  for (let i = 0; i < 12; i++) {
+    const d = doc.createElement('div');
+    d.className = 'xui-deep-' + i;
+    d.style.setProperty('max-width', '700px');
+    cur.appendChild(d); deepWraps.push(d); cur = d;
+  }
+  const flexRow = doc.createElement('div');
+  flexRow.style.display = 'flex';
+  const deepPc = doc.createElement('div');
+  deepPc.setAttribute('data-testid', 'primaryColumn');
+  const deepSide = doc.createElement('div');
+  deepSide.setAttribute('data-testid', 'sidebarColumn');
+  flexRow.appendChild(deepPc); flexRow.appendChild(deepSide); cur.appendChild(flexRow);
+  doc.body.appendChild(deepMain);
+  api.markWideAncestors();
+  ok(deepWraps.every((d) => d.classList.contains('xui-wide-host')),
+    'v0.5.1：markWideAncestors 不受 8 层限制，12 层祖先全部标记 .xui-wide-host');
+  ok(!flexRow.classList.contains('xui-sidebar-host'),
+    'v0.5.1：含 primaryColumn 的公共 flex 行绝不打 .xui-sidebar-host');
+  ok(!deepMain.classList.contains('xui-wide-host') && !deepMain.classList.contains('xui-sidebar-host'),
+    'v0.5.1：main 自身不被标记');
+  deepMain.remove();
+
+  // ③ /search 下 hideSearchBar 不藏主列搜索框、hideTrends 不藏搜索页筛选栏
+  const srcBanner = doc.createElement('header');
+  srcBanner.setAttribute('role', 'banner');
+  const srcBannerSearch = doc.createElement('div');
+  srcBannerSearch.setAttribute('role', 'search');
+  srcBanner.appendChild(srcBannerSearch); doc.body.appendChild(srcBanner);
+  const srcSide = doc.createElement('div');
+  srcSide.setAttribute('data-testid', 'sidebarColumn');
+  const srcSideSearch = doc.createElement('div');
+  srcSideSearch.setAttribute('role', 'search');
+  srcSide.appendChild(srcSideSearch); doc.body.appendChild(srcSide);
+  const srcMain = doc.createElement('div');
+  srcMain.setAttribute('data-testid', 'primaryColumn');
+  const srcMainBox = doc.createElement('div');
+  srcMainBox.setAttribute('data-testid', 'SearchBox');
+  const srcMainInput = doc.createElement('input');
+  srcMainBox.appendChild(srcMainInput); srcMain.appendChild(srcMainBox); doc.body.appendChild(srcMain);
+  const hideSearchSel = 'html.xui-hide-search header[role="banner"] [role="search"], html.xui-hide-search [data-testid="sidebarColumn"] [role="search"], html.xui-hide-search [data-testid="sidebarColumn"] [data-testid="SearchBox"]';
+  htmlRoot.classList.add('xui-hide-search');
+  try {
+    ok(srcBannerSearch.matches(hideSearchSel), 'v0.5.1：hideSearchBar 仍隐藏左导航搜索框');
+    ok(srcSideSearch.matches(hideSearchSel), 'v0.5.1：hideSearchBar 仍隐藏右侧栏搜索框');
+    ok(!srcMainBox.matches(hideSearchSel) && !srcMainInput.matches(hideSearchSel),
+      'v0.5.1：/search 主列搜索框不被 hideSearchBar 误杀');
+  } finally { htmlRoot.classList.remove('xui-hide-search'); }
+  const trendSel = 'html.xui-hide-trends:not(.xui-route-search) [data-testid="sidebarColumn"]';
+  htmlRoot.classList.add('xui-hide-trends');
+  try {
+    ok(srcSide.matches(trendSel), 'v0.5.1：非 /search 下 hideTrends 仍隐藏右栏');
+    htmlRoot.classList.add('xui-route-search');
+    ok(!srcSide.matches(trendSel), 'v0.5.1：/search 下 hideTrends 不隐藏右侧搜索筛选栏');
+    htmlRoot.classList.remove('xui-route-search');
+  } finally {
+    htmlRoot.classList.remove('xui-hide-trends');
+    srcBanner.remove(); srcSide.remove(); srcMain.remove();
+  }
+  ok(styleText.indexOf('html.xui-no-border [data-testid="primaryColumn"] [data-testid="cellInnerDiv"] > div { border-bottom-color: transparent !important; }') >= 0,
+    'v0.5.1：noTimelineBorder 补上 cellInnerDiv > div 边框色规则');
+
+  // ④ 无 article 的媒体 Tab 格子：悬停显示浮动下载按钮，tweetMeta 解析 user/id，下载命名正确
+  api.resetInjected();
+  const tabCell = doc.createElement('li');
+  const tabLink = doc.createElement('a');
+  tabLink.setAttribute('href', '/alice/status/12345');
+  const tabPhoto = doc.createElement('div');
+  tabPhoto.setAttribute('data-testid', 'tweetPhoto');
+  const tabImg = doc.createElement('img');
+  tabImg.setAttribute('src', 'https://pbs.twimg.com/media/TAB.jpg?name=orig');
+  tabPhoto.appendChild(tabImg); tabLink.appendChild(tabPhoto); tabCell.appendChild(tabLink); doc.body.appendChild(tabCell);
+  const metaCell = api.tweetMeta(tabCell), metaLink = api.tweetMeta(tabLink);
+  eq(metaCell.user, 'alice', 'v0.5.1：媒体 Tab tweetMeta 从状态链接解析 user');
+  eq(metaCell.id, '12345', 'v0.5.1：媒体 Tab tweetMeta 从状态链接解析 id');
+  eq(metaLink.user + '/' + metaLink.id, 'alice/12345', 'v0.5.1：媒体格根自身为状态链接时也能解析');
+  eq(api.ownMediaBoxes(tabCell).length, 1, 'v0.5.1：媒体 Tab 格子 ownMediaBoxes 不被引用卡片排除误杀');
+  tabPhoto.getBoundingClientRect = () => ({ left: 40, top: 80, right: 340, bottom: 280, width: 300, height: 200, x: 40, y: 80 });
+  const floatBtn = sr.querySelector('.xui-float-dl');
+  eq(floatBtn.hidden, true, 'v0.5.1：悬停前浮动按钮隐藏');
+  tabPhoto.dispatchEvent(new win.MouseEvent('pointerover', { bubbles: true }));
+  eq(floatBtn.hidden, false, 'v0.5.1：无 article 的媒体 Tab 格子悬停仍显示 .xui-float-dl');
+  const clickedNames = [];
+  const origAnchorClick = win.HTMLAnchorElement.prototype.click;
+  win.HTMLAnchorElement.prototype.click = function () { clickedNames.push(this.download || ''); };
+  try {
+    floatBtn.click();
+    await wait(10);
+    eq(clickedNames[0], 'alice_12345_1.jpg', 'v0.5.1：媒体 Tab 单图点击浮动按钮按 alice_12345_1.jpg 命名下载');
+  } finally { win.HTMLAnchorElement.prototype.click = origAnchorClick; }
+  doc.dispatchEvent(new win.Event('scroll'));
+  eq(floatBtn.hidden, true, 'v0.5.1：滚动后媒体 Tab 浮动按钮隐藏');
+  tabCell.remove();
+
+  // ⑤ 队列溢出后仍补跑结构同步，新挂载 primaryColumn 补标 .xui-wide-host
+  ok(CODE.indexOf('const COMBINED_QUERY = \'[data-testid="primaryColumn"], [data-testid="sidebarColumn"]') >= 0 &&
+    CODE.indexOf('[role="group"]') >= 0 && CODE.indexOf('overflowNeedsLayout') >= 0,
+    'v0.5.1：COMBINED_QUERY 含 sidebarColumn/role=group，溢出分支置 overflowNeedsLayout');
+  api.tick();
+  const ovMain = doc.createElement('main');
+  ovMain.setAttribute('role', 'main');
+  const ovWrap = doc.createElement('div');
+  const ovPc = doc.createElement('div');
+  ovPc.setAttribute('data-testid', 'primaryColumn');
+  ovWrap.appendChild(ovPc); ovMain.appendChild(ovWrap);
+  doc.body.appendChild(ovMain);
+  const ovDummies = [];
+  for (let i = 0; i < 1010; i++) {
+    const d = doc.createElement('div'); d.className = 'xui-ov-dummy';
+    ovDummies.push(d); doc.body.appendChild(d);
+  }
+  await wait(180);
+  ok(ovWrap.classList.contains('xui-wide-host'), 'v0.5.1：队列溢出后仍补标新 primaryColumn');
+  ovDummies.forEach((d) => { try { d.remove(); } catch (e) { /* ignore */ } });
+  ovMain.remove();
+  await wait(20);
+
+  // ⑥ 搜索页 UserCell / 用户主页 UserProfileHeader_Items 字号规则与 [role=tab] span 覆盖；按钮缓存校验
+  const upStyle = (doc.getElementById('xui-style') || {}).textContent || '';
+  ok(upStyle.indexOf('[data-testid="primaryColumn"] [data-testid="UserProfileHeader_Items"]') >= 0,
+    'v0.5.1：用户主页 UserProfileHeader_Items 纳入 --xui-fs-main');
+  ok(upStyle.indexOf('[data-testid="primaryColumn"] [data-testid="UserCell"] [dir="auto"]:not([data-testid="User-Name"] *, [data-testid="UserDescription"] *, [dir="auto"] [dir="auto"])') >= 0,
+    'v0.5.1：搜索页 UserCell 文本纳入 --xui-fs-main');
+  ok(upStyle.indexOf('[data-testid="primaryColumn"] [data-testid="SearchBox"] input') >= 0 &&
+    upStyle.indexOf('[data-testid="primaryColumn"] [data-testid="TopBarContainer"] h2') >= 0 &&
+    upStyle.indexOf('[data-testid="primaryColumn"] a[href$="/followers"]:not([role="tab"], article *)') >= 0 &&
+    upStyle.indexOf('[data-testid="primaryColumn"] a[href$="/following"]:not([role="tab"], article *)') >= 0 &&
+    upStyle.indexOf('[data-testid="primaryColumn"] [data-testid="empty_state_header_text"]') >= 0 &&
+    upStyle.indexOf('[data-testid="primaryColumn"] [data-testid="empty_state_body_text"]') >= 0,
+    'v0.5.1：搜索框/标题/关注数/空状态文案纳入 --xui-fs-main');
+  ok(upStyle.indexOf('[data-testid="primaryColumn"] [role="tab"] span:not([dir="auto"] [dir="auto"], span *)') >= 0 &&
+    upStyle.indexOf('[data-testid="primaryColumn"] [role="tab"]:not([dir="auto"] [dir="auto"])') < 0,
+    'v0.5.1：Tab 字号 zoom 收窄到内部 span（避免 flex tab 盒溢出与下划线错位）');
+  const cacheArt = doc.createElement('article');
+  cacheArt.setAttribute('data-testid', 'tweet');
+  const cacheGroup = doc.createElement('div');
+  cacheGroup.setAttribute('role', 'group');
+  const cacheReply = doc.createElement('div');
+  cacheReply.setAttribute('data-testid', 'reply');
+  cacheGroup.appendChild(cacheReply); cacheArt.appendChild(cacheGroup); doc.body.appendChild(cacheArt);
+  api.scanNow();
+  ok(!!cacheGroup.querySelector('.xui-shot-btn'), 'v0.5.1：操作栏截图按钮已注入');
+  cacheGroup.querySelector('.xui-shot-btn').remove();
+  api.scanNow();
+  ok(!!cacheGroup.querySelector('.xui-shot-btn'), 'v0.5.1：按钮被原地替换抹掉后缓存校验触发补回');
+  cacheArt.remove();
 }
 
 function finish(dom) {
