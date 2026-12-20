@@ -4,7 +4,7 @@
 // @version      1.5.0
 // @description  通用网页剪藏：一键把文章、社区帖、文档、论坛内容转为本地 Markdown（含完整元数据与图片本地化）。内置站点适配器，可扩展。
 // @author       BErrybearl
-// @license      MIT
+// @license      LicenseRef-MITNC-1.0
 // @homepageURL  https://github.com/BErrybearl/zoodle-scripts/blob/main/universal-clipper/universal-clipper.user.js
 // @supportURL   https://github.com/BErrybearl/zoodle-scripts/issues
 // @updateURL    https://raw.githubusercontent.com/BErrybearl/zoodle-scripts/main/universal-clipper/universal-clipper.user.js

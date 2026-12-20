@@ -46,7 +46,7 @@ flowchart LR
 
     userscripts/
       README.md                    # 本文件：总表、安装、更新约定
-      LICENSE                      # MIT
+      LICENSE                      # MITNC-1.0
       AGENTS.md                    # 协作与开发规则
       package.json                 # 共享离线测试入口（jsdom 固定版本）
       scripts/
@@ -79,7 +79,7 @@ Node.js 版本要求：`^22.22.2 || ^24.15.0 || >=26.0.0`。测试依赖固定�
 
 ## 许可与隐私
 
-以 MIT 许可发布，见 [LICENSE](LICENSE)。
+以 [MITNC-1.0](LICENSE)（MIT + NO CLAUDE License，源码可用）许可发布。
 
 - 仓库只包含脚本、测试与文档，不含个人路径、账号、token、真实配置或剪藏内容。
 - 脚本不调用 AI 服务，不上传剪藏结果；运行态数据只存在于浏览器存储和用户自己导出的文件里。

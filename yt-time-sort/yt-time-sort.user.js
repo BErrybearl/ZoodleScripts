@@ -4,7 +4,7 @@
 // @version      2.1.0
 // @description  在 YouTube / m.youtube 搜索结果与频道内搜索自动按上传日期（新→旧）排序；原生排序参数失效时可用「重排已加载」兜底，附诊断输出。
 // @author       BErrybearl
-// @license      MIT
+// @license      LicenseRef-MITNC-1.0
 // @homepageURL  https://github.com/BErrybearl/zoodle-scripts/tree/main/yt-time-sort
 // @supportURL   https://github.com/BErrybearl/zoodle-scripts/issues
 // @updateURL    https://raw.githubusercontent.com/BErrybearl/zoodle-scripts/main/yt-time-sort/yt-time-sort.user.js
