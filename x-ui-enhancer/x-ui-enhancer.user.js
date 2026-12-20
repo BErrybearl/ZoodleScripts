@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         X UI Enhancer · 放大字号 + 时间线 + 去噪 + 媒体下载
 // @namespace    zoodle-scripts/x-ui-enhancer
-// @version      0.5.4
-// @description  放大 X/Twitter 字号、加宽时间线、行高与加粗、媒体自适应；三大去噪（推广/页面杂物/布局精简）；多图九宫格与媒体下载（流式视频拦截 GraphQL 取 mp4 直链）。右下角胶囊按钮就地展开分类式设置浮层（可拖动/可隐藏/记忆位置），实时生效并持久化，支持导出/导入。
+// @version      0.5.5
+// @description  放大 X/Twitter 字号、加宽时间线、行高与加粗、媒体自适应；三大去噪（推广/页面杂物/布局精简）；多图九宫格与媒体下载（点击下载时按需解析视频直链，零常驻监听）。右下角胶囊按钮就地展开分类式设置浮层（可拖动/可隐藏/记忆位置），实时生效并持久化，支持导出/导入。
 // @author       zoodle-scripts
 // @match        https://x.com/*
 // @match        https://twitter.com/*
@@ -21,17 +21,18 @@
 // @noframes
 // ==/UserScript==
 /*
- * X UI Enhancer v0.5.4
+ * X UI Enhancer v0.5.5
  * 单文件用户脚本，分层结构：
- *   ① 常量与配置 Schema   ② 样式引擎   ③ 布局与主题   ④ 网络旁听与下载
+ *   ① 常量与配置 Schema   ② 样式引擎   ③ 布局与主题   ④ 媒体解析与下载
  *   ⑤ 推文截图引擎        ⑥ DOM 增量引擎   ⑦ 声明式设置面板   ⑧ 路由与启动
  *
  * 隐私与安全：零外部依赖 / CDN，不采集不上报；不使用 WebSocket / eval / 动态构造函数；
- * 网络侧仅被动旁听页面已有的 fetch / XMLHttpRequest（只读含 video_info 的 GraphQL），
- * 仅在用户点击下载 / 截图时向 X 的 CDN 请求该媒体文件本身。
+ * 零常驻监听、零网络挂钩、零后台缓存：平时浏览 X 不包装任何网络 API、不挂性能观察器；
+ * 仅在用户点击下载瞬间按需解析（只读 React Fiber / performance 资源快照），
+ * 并在点击下载 / 截图时向 X 的 CDN 请求该媒体文件本身。
  */
 (function () {
-  'use strict'; const VERSION = '0.5.4'; const STORE_KEY = 'xui-settings-v2';
+  'use strict'; const VERSION = '0.5.5'; const STORE_KEY = 'xui-settings-v2';
   const CAT_IDS = ['read', 'width', 'denoise', 'media', 'advanced'];
   // ===========================================================================
   // ① 常量与配置 Schema
@@ -433,7 +434,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       lastTheme = t; if (wrap.getAttribute('data-theme') !== t) wrap.setAttribute('data-theme', t);
     } catch (e) { /* ignore */ }
   }
-  // ④ 网络旁听与下载
+  // ④ 媒体解析与下载
   const PROMO_LABELS = /^(ad|promoted|sponsored|推广|广告|贊助|贊助內容)$/i;
   const PROMO_TEXT_RE = /(^Ad from |^Promoted by |^Sponsored by |^(ad|promoted|sponsored)$|^推广[:：]?$|^广告[:：]?$)/i;
   const MEDIA_SEL = '[data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"]';
@@ -628,7 +629,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     } catch (e) { /* ignore */ }
     return { user: user || 'author', id: id || 'tweet' };
   }
-  function extractMedia(article) {
+  function extractMedia(article, ctx) {
     const out = [], seen = new Set(), push = (kind, url) => { if (url && !seen.has(url)) { seen.add(url); out.push({ kind, url }); } };
     try {
       for (const box of ownPhotos(article)) { const img = box.querySelector('img'); if (img && img.src) push('image', origImage(img.src)); }
@@ -643,16 +644,12 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
         for (const box of videoBoxes) {
           const v = (box.matches && box.matches('video')) ? box : box.querySelector('video'), u = v ? videoSrc(v) : null;
           if (u && !isM3u8Url(u)) continue;
-          const cv = resolveMediaForBox(meta, box, article); if (cv && cv.kind === 'mp4') push('video', cv.url);
+          const cv = resolveMediaForBox(meta, box, article, ctx); if (cv && cv.kind === 'mp4') push('video', cv.url);
         }
       }
     } catch (e) { /* ignore */ }
     return out;
   }
-  // 视频直链缓存：byTweet 300 / byKey 400 FIFO 上限，pool 200
-  const VIDEO_TWEET_LIMIT = 300, VIDEO_KEY_LIMIT = 400, VIDEO_POOL_LIMIT = 200;
-  const createVideoCache = () => ({ byTweet: {}, byKey: {}, pool: [], tweetOrder: [], keyOrder: [], tweetSeen: new Map(), poolSeen: new Set() });
-  let videoCache = createVideoCache(); const resetVideoCache = () => { videoCache = createVideoCache(); };
   function pickBestVariant(variants) {
     if (!Array.isArray(variants) || !variants.length) return null; let mp4 = null, hls = null;
     for (const v of variants) {
@@ -662,25 +659,6 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       else if (isM3u8 && !hls) hls = { kind: 'hls', url, bitrate: 0 };
     }
     return mp4 || hls;
-  }
-  function addVideoVariants(id, mediaKey, best, mediaId) {
-    if (!best) return; best.mediaId = mediaId || '';
-    if (id) {
-      let list = videoCache.byTweet[id], seen = videoCache.tweetSeen.get(id);
-      if (!list) {
-        list = videoCache.byTweet[id] = []; seen = new Set(); videoCache.tweetSeen.set(id, seen); videoCache.tweetOrder.push(id);
-        while (videoCache.tweetOrder.length > VIDEO_TWEET_LIMIT) { const old = videoCache.tweetOrder.shift(); delete videoCache.byTweet[old]; videoCache.tweetSeen.delete(old); }
-      }
-      if (seen && !seen.has(best.url)) { seen.add(best.url); list.push(best); }
-    }
-    if (mediaKey) {
-      if (!videoCache.byKey[mediaKey]) { videoCache.keyOrder.push(mediaKey); while (videoCache.keyOrder.length > VIDEO_KEY_LIMIT) delete videoCache.byKey[videoCache.keyOrder.shift()]; }
-      videoCache.byKey[mediaKey] = best;
-    }
-    if (!videoCache.poolSeen.has(best.url)) {
-      videoCache.poolSeen.add(best.url); videoCache.pool.push(best);
-      while (videoCache.pool.length > VIDEO_POOL_LIMIT) { const old = videoCache.pool.shift(); if (old) videoCache.poolSeen.delete(old.url); }
-    }
   }
   // 严格白名单：HLS 分片 / 音视频直链只允许 https://video.twimg.com/
   function safeTwUrl(raw, base) {
@@ -699,44 +677,11 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     return m ? m[1] : '';
   }
   const mediaNumFromUrl = (u) => twMediaId(u);
-  // GraphQL 显式迭代栈：跳过不可能含媒体的子树，避免深递归爆栈
-  const GRAPHQL_SKIP_KEYS = new Set(['video_info', 'user_results', 'clientEventInfo', 'ext']);
   const isDigits = (s) => {
     if (typeof s !== 'string' || !s.length) return false;
     for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); if (c < 48 || c > 57) return false; }
     return true;
   };
-  function walkGraphql(root, ctxId) {
-    const nodeStack = [root], idStack = [ctxId];
-    while (nodeStack.length) {
-      const node = nodeStack.pop(), inherited = idStack.pop(); if (!node || typeof node !== 'object') continue;
-      if (Array.isArray(node)) {
-        for (let i = node.length - 1; i >= 0; i--) { nodeStack.push(node[i]); idStack.push(inherited); }
-        continue;
-      }
-      let id = inherited; if (typeof node.rest_id === 'string' && isDigits(node.rest_id)) id = node.rest_id;
-      if (node.legacy && typeof node.legacy.id_str === 'string' && isDigits(node.legacy.id_str)) id = node.legacy.id_str;
-      if (node.video_info && Array.isArray(node.video_info.variants)) {
-        const best = pickBestVariant(node.video_info.variants);
-        const mediaId = mediaNumFromUrl(node.media_url_https) || (best && twMediaId(best.url)) || (isDigits(node.id_str) ? node.id_str : '');
-        addVideoVariants(id, node.media_key || node.mediaKey, best, mediaId);
-      }
-      if (typeof node.string_value === 'string' && node.string_value.indexOf('video_info') >= 0) {
-        try { const parsed = JSON.parse(node.string_value); if (parsed && typeof parsed === 'object') { nodeStack.push(parsed); idStack.push(id); } } catch (e) { /* ignore */ }
-      }
-      for (const k of Object.keys(node)) if (!GRAPHQL_SKIP_KEYS.has(k) && k !== 'string_value') { nodeStack.push(node[k]); idStack.push(id); }
-    }
-  }
-  function ingestGraphqlObject(obj) { if (settings.videoDownload && !settings.paused) attempt(() => walkGraphql(obj, null)); }
-  function ingestGraphql(text) {
-    if (settings.paused || !settings.videoDownload || typeof text !== 'string' || !text) return;
-    try {
-      const t = text.charAt(0) === '\ufeff' ? text.slice(1) : text;
-      if (t.charAt(0) !== '{' && t.charAt(0) !== '[') return;
-      if (t.indexOf('video_info') < 0) return; // 预筛：绝大多数响应不含 video_info
-      ingestGraphqlObject(JSON.parse(t));
-    } catch (e) { /* ignore */ }
-  }
   function pickBestFromList(list) {
     let mp4 = null, hls = null;
     for (const v of list) {
@@ -745,57 +690,73 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     }
     return mp4 || hls || null;
   }
-  function findVideoByMediaId(want) {
-    if (!want) return null;
-    const list = [];
-    for (const tid of Object.keys(videoCache.byTweet)) for (const v of videoCache.byTweet[tid]) if (v && v.mediaId === want) list.push(v);
-    for (const v of videoCache.pool) if (v && v.mediaId === want) list.push(v);
-    return pickBestFromList(list);
-  }
-  function resolveVideoFromCache(id, poster) {
-    if (!settings.videoDownload) return null;
-    const want = mediaNumFromUrl(poster);
-    if (id && videoCache.byTweet[id] && videoCache.byTweet[id].length) {
-      const list = videoCache.byTweet[id], matched = want ? list.filter((v) => v && v.mediaId === want) : [];
-      if (!want) return pickBestFromList(list);
-      if (matched.length) return pickBestFromList(matched);
-      const cross0 = findVideoByMediaId(want); if (cross0) return cross0;
-      return pickBestFromList(list);
+  // ===== 按需视频取链（零常驻：无网络钩子 / 无性能观察器 / 无跨点击缓存） =====
+  const PERF_NOISE_RE = /\.(?:m4s|ts|vtt|jpg|jpeg|png|webp|gif)(?:[?#]|$)/i;
+  const FIBER_SKIP_KEYS = new Set(['return', 'stateNode', '_owner', 'alternate', 'ref',
+    'updateQueue', 'dependencies', 'queue', 'type', 'elementType', 'child', 'sibling',
+    'selfBaseDuration', 'actualDuration']);
+  function bestTwVariant(variants) {
+    if (!Array.isArray(variants) || !variants.length) return null;
+    const okList = [];
+    for (const v of variants) {
+      if (!v || !v.url) continue;
+      const u = safeTwUrl(v.url); if (!u) continue; // 白名单 video.twimg.com/https/443
+      okList.push({ url: u, content_type: v.content_type, bitrate: v.bitrate });
     }
-    // 按 mediaId 跨表回退：消除推文 id 解析偏差导致的漏命中
-    if (want) { const hit = findVideoByMediaId(want); if (hit) return hit; }
-    if (id && id !== 'tweet') return null; // 已知但未缓存的 id：不拿全局 pool 兜底（防串号）
-    let only = null;
-    for (const v of videoCache.pool) { if (!v) continue; if (only && only.url !== v.url) return null; only = v; }
-    return only;
+    return pickBestVariant(okList);
   }
-  // 猫抓式资源层嗅探：从 performance resource 条目回收 video.twimg.com 的 mp4 / m3u8
-  const PERF_MAP_LIMIT = 200, perfMediaMap = new Map(); let perfSeq = 0, perfObserver = null;
-  function ingestPerfEntries(entries) {
-    if (!entries || !entries.length) return;
-    for (const e of Array.from(entries)) {
-      const u = safeTwUrl(e && (e.name || e.url)); if (!u) continue;
-      if (/\.(?:m4s|ts|vtt|jpg|jpeg|png|webp|gif)(?:[?#]|$)/i.test(u)) continue;
-      const kind = (isM3u8Url(u) || /[?&]format=m3u8/i.test(u)) ? 'hls' : ((/\.mp4(?:[?#]|$)/i.test(u) || /[?&]format=mp4/i.test(u)) ? 'mp4' : '');
-      if (!kind) continue;
-      const old = perfMediaMap.get(u);
-      if (old) { old.seq = ++perfSeq; old.ts = Date.now(); continue; }
-      perfMediaMap.set(u, { url: u, kind, mediaId: twMediaId(u), seq: ++perfSeq, ts: Date.now(), claimed: false, claimedBy: '' });
-      while (perfMediaMap.size > PERF_MAP_LIMIT) {
-        let oldestKey = null, oldestSeq = Infinity;
-        for (const [k, v] of perfMediaMap) if (v.seq < oldestSeq) { oldestSeq = v.seq; oldestKey = k; }
-        if (oldestKey == null) break; perfMediaMap.delete(oldestKey);
-      }
+  function ownVideoBoxes(article) {
+    const out = [];
+    for (const b of (article ? ownMediaBoxes(article) : [])) {
+      if ((b.matches && b.matches('video')) || (b.querySelector && b.querySelector('video'))) out.push(b);
     }
+    return out;
   }
-  function installPerfSniffer() {
-    try { if (typeof performance !== 'undefined' && isFn(performance.getEntriesByType)) ingestPerfEntries(performance.getEntriesByType('resource')); } catch (e) { /* ignore */ }
-    if (perfObserver || typeof PerformanceObserver === 'undefined') return;
+  // 只读快照：点击下载那一刻现查浏览器自带的 performance resource 条目，不建常驻表
+  function scanPerfResources() {
+    const out = [];
+    let entries = [];
     try {
-      const cb = (items) => { try { ingestPerfEntries(items && isFn(items.getEntries) ? items.getEntries() : items); } catch (e) { /* ignore */ } };
-      try { perfObserver = new PerformanceObserver(cb); perfObserver.observe({ type: 'resource', buffered: true }); }
-      catch (e) { perfObserver = new PerformanceObserver(cb); perfObserver.observe({ entryTypes: ['resource'] }); }
-    } catch (e) { perfObserver = null; }
+      if (typeof performance === 'undefined' || !isFn(performance.getEntriesByType)) return out;
+      entries = performance.getEntriesByType('resource') || [];
+    } catch (e) { return out; }
+    for (let i = entries.length - 1; i >= 0; i--) { // 倒序：最新在前
+      const e = entries[i];
+      const u = safeTwUrl(e && (e.name || e.url));
+      if (!u || PERF_NOISE_RE.test(u)) continue;
+      const kind = (isM3u8Url(u) || /[?&]format=m3u8/i.test(u)) ? 'hls'
+        : ((/\.mp4(?:[?#]|$)/i.test(u) || /[?&]format=mp4/i.test(u)) ? 'mp4' : '');
+      if (!kind) continue;
+      out.push({ url: u, kind, mediaId: twMediaId(u) });
+    }
+    return out;
+  }
+  function pickFromCandidates(list) {
+    let mp4 = null, hls = null;
+    for (const x of list) {
+      if (x.kind === 'mp4' && !mp4) mp4 = x;
+      else if (x.kind === 'hls' && !hls) hls = x;
+    }
+    const p = mp4 || hls;
+    return p ? { kind: p.kind, url: p.url, bitrate: 0, mediaId: p.mediaId } : null;
+  }
+  function snapshotPerfMedia(wantMediaId, singleVideo, ctx) {
+    const all = ctx && ctx.perfList ? ctx.perfList : scanPerfResources();
+    if (ctx && !ctx.perfList) ctx.perfList = all; // 同一击内多视频框共用一次扫描
+    if (!all.length) return null;
+    if (wantMediaId) {
+      const hit = all.filter((x) => x.mediaId === wantMediaId);
+      return hit.length ? pickFromCandidates(hit) : null; // 有明确 mediaId 却不匹配：绝不跨视频兜底
+    }
+    if (!singleVideo) return null; // 多视频且无 mediaId：不猜
+    const urls = new Set(all.map((x) => x.url));
+    if (urls.size === 1) return pickFromCandidates(all);
+    const ids = new Set(all.map((x) => x.mediaId).filter(Boolean));
+    if (ids.size === 1) { // 同一 mediaId 的多码率/多协议，视为唯一视频
+      const only = ids.values().next().value;
+      return pickFromCandidates(all.filter((x) => x.mediaId === only));
+    }
+    return null;
   }
   function boxMediaId(box) {
     try {
@@ -816,226 +777,144 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     } catch (e) { /* ignore */ }
     return '';
   }
-  function claimPerf(entry, by) { if (entry && !entry.claimed) { entry.claimed = true; entry.claimedBy = by || ''; } }
-  function perfCandidateByMediaId(want, by) {
-    if (!want) return null; const list = [];
-    for (const e of perfMediaMap.values()) if (e && e.mediaId === want) { list.push(e); claimPerf(e, by); }
-    if (!list.length) return null;
-    const mp4 = list.filter((e) => e.kind === 'mp4').sort((a, b) => b.seq - a.seq)[0];
-    const hls = list.filter((e) => e.kind === 'hls').sort((a, b) => b.seq - a.seq)[0];
-    const pick = mp4 || hls; return pick ? { kind: pick.kind, url: pick.url, bitrate: pick.kind === 'mp4' ? 2147483647 : 0, mediaId: pick.mediaId } : null;
-  }
-  function latestUnclaimedPerf(tweetId) {
-    let latest = null, count = 0;
-    for (const e of perfMediaMap.values()) {
-      if (!e || e.claimed) continue; count++;
-      if (!latest || e.seq > latest.seq) latest = e;
-    }
-    return { latest, count, tweetId: tweetId || '' };
-  }
-  // React Fiber / __reactProps$ 零网络兜底：只读扫描 box、内部 video 及 3 层祖先
-  function fiberVideoFallback(box) {
-    if (!settings.videoDownload || settings.paused || !box) return null;
+  // 按需 React Fiber 深挖：box / video / videoPlayer / videoComponent → 祖先链至 article
+  // 只返回与 want(mediaId) 严格匹配的候选；无 mediaId 时仅单视频接受唯一候选
+  function fiberVideoFallback(box, article, poster) {
+    if (!settings.videoDownload || settings.paused) return null;
+    if (!box && !article) return null;
     try {
+      const want = box ? (boxMediaId(box) || mediaNumFromUrl(poster)) : mediaNumFromUrl(poster);
+      const singleVideo = article ? ownVideoBoxes(article).length <= 1 : true;
+      // 1) 收集挂 __reactFiber$ / __reactProps$ 的 DOM 根（去重）
       const roots = [];
-      const pushProps = (n) => {
-        if (!n || (typeof n !== 'object' && typeof n !== 'function')) return;
-        let keys = []; try { keys = Object.keys(n); } catch (e) { keys = []; }
-        for (const k of keys) if (k.indexOf('__reactProps$') === 0 || k.indexOf('__reactFiber$') === 0) roots.push({ node: n[k], fiber: k.indexOf('__reactFiber$') === 0 });
+      const seenDom = typeof WeakSet === 'function' ? new WeakSet() : new Set();
+      const addDom = (el, scope) => {
+        if (!el || el.nodeType !== 1 || seenDom.has(el)) return;
+        seenDom.add(el);
+        let keys = []; try { keys = Object.keys(el); } catch (e) { return; }
+        for (const k of keys) {
+          if (k.indexOf('__reactFiber$') === 0) roots.push({ node: el[k], fiber: true, scope });
+          else if (k.indexOf('__reactProps$') === 0) roots.push({ node: el[k], fiber: false, scope });
+        }
       };
-      const cands = []; if (box && box.nodeType === 1) cands.push(box);
-      if (box && box.querySelectorAll) for (const v of box.querySelectorAll('video')) cands.push(v);
+      addDom(box, 0);
+      if (box && box.querySelectorAll) {
+        for (const v of box.querySelectorAll('video')) addDom(v, 0);
+        for (const n of box.querySelectorAll('[data-testid="videoPlayer"], [data-testid="videoComponent"]')) addDom(n, 0);
+      }
+      if (article) {
+        addDom(article, 1);
+        if (article.querySelectorAll) {
+          for (const n of article.querySelectorAll('[data-testid="videoPlayer"], [data-testid="videoComponent"]')) {
+            if (!inQuotedOrCard(n, article)) addDom(n, 1); // 不采引用推文/外链卡片
+          }
+          for (const te of article.querySelectorAll('time')) {
+            if (!inQuotedOrCard(te, article)) addDom(te.closest && te.closest('a[href*="/status/"]'), 1);
+          }
+        }
+      }
       let anc = box && box.nodeType === 1 ? box : null;
-      for (let i = 0; i < 3 && anc; i++) { anc = anc.parentElement; if (anc && anc.nodeType === 1) cands.push(anc); }
-      for (const n of cands) pushProps(n);
+      for (let i = 0; anc && i < 16; i++) { // 祖先链爬到 article（含）为止，封顶 16 层
+        anc = anc.parentElement; if (!anc) break;
+        addDom(anc, 0);
+        if (anc === article) break;
+      }
       if (!roots.length) return null;
+      // 2) 迭代 DFS：总步数 3000 + WeakSet 防环 + return 链 16 + 值对象深度 12 + 数组/键 200 上限
       const seen = typeof WeakSet === 'function' ? new WeakSet() : new Set();
-      const stack = roots.map((r) => ({ node: r.node, depth: 0, fiber: r.fiber, id: '' }));
-      let steps = 0, best = null;
-      while (stack.length && steps < 1200) {
+      const stack = [];
+      for (const r of roots) stack.push({ node: r.node, fiber: r.fiber, scope: r.scope, depth: 0, ret: 0, id: '' });
+      let steps = 0, best = null, bestScope = 9, loose = null, looseConflict = false;
+      const offer = (pick, mediaId, scope) => {
+        if (!pick || !pick.url) return;
+        if (want) { if (mediaId !== want) return; }          // 有 mediaId：严格等值，引用推文天然被挡
+        else if (!singleVideo) return;                        // 无 mediaId 且多视频：不猜
+        else if (!mediaId) {                                  // 单视频 + 候选无 mediaId：只当唯一候选
+          if (!loose) loose = pick; else if (loose.url !== pick.url) looseConflict = true;
+          return;
+        }
+        const better = !best
+          || (pick.kind === 'mp4' && best.kind !== 'mp4')
+          || (pick.kind === best.kind && (pick.bitrate || 0) > (best.bitrate || 0))
+          || (pick.kind === best.kind && (pick.bitrate || 0) === (best.bitrate || 0) && scope < bestScope);
+        if (better) { best = pick; bestScope = scope; }
+      };
+      while (stack.length && steps < 3000) {
         const it = stack.pop(); steps++;
-        const node = it.node; if (!node || (typeof node !== 'object' && typeof node !== 'function')) continue;
+        const node = it.node;
+        if (!node || (typeof node !== 'object' && typeof node !== 'function')) continue;
         if (seen.has(node)) continue; seen.add(node);
         if (typeof Node !== 'undefined' && node instanceof Node) continue;
-        if (node.nodeType) continue;
+        if (node.nodeType) continue; // 跳过真实 DOM 节点
         let id = it.id;
         if (typeof node.rest_id === 'string' && isDigits(node.rest_id)) id = node.rest_id;
         if (node.legacy && typeof node.legacy.id_str === 'string' && isDigits(node.legacy.id_str)) id = node.legacy.id_str;
-        if (node.video_info && Array.isArray(node.video_info.variants)) {
-          const variants = [];
-          for (const v of node.video_info.variants) { if (!v || !safeTwUrl(v.url)) continue; variants.push(v); }
-          const pick = pickBestVariant(variants);
+        // 2a) video_info.variants / 直接 variants（覆盖 mediaEntity、videoInfo、extended_entities.media）
+        const vlist = node.video_info && node.video_info.variants ? node.video_info.variants
+          : (Array.isArray(node.variants) ? node.variants : null);
+        if (vlist) {
+          const pick = bestTwVariant(vlist);
           if (pick) {
-            const mediaId = twMediaId(node.media_url_https) || twMediaId(pick.url) || '';
-            addVideoVariants(id || '', node.media_key || node.mediaKey, pick, mediaId);
-            if (!best || (pick.kind === 'mp4' && best.kind !== 'mp4') || (pick.kind === best.kind && (pick.bitrate || 0) > (best.bitrate || 0))) best = pick;
+            const mediaId = twMediaId(node.media_url_https) || twMediaId(pick.url)
+              || (isDigits(node.id_str) ? node.id_str : '');
+            offer({ kind: pick.kind, url: pick.url, bitrate: pick.bitrate || 0, mediaId }, mediaId, it.scope);
           }
         }
         if (it.fiber) {
-          if (node.memoizedProps) stack.push({ node: node.memoizedProps, depth: it.depth, fiber: false, id });
-          if (node.pendingProps && node.pendingProps !== node.memoizedProps) stack.push({ node: node.pendingProps, depth: it.depth, fiber: false, id });
-          if (node.return && it.depth < 15) stack.push({ node: node.return, depth: it.depth + 1, fiber: true, id });
+          if (node.memoizedProps) stack.push({ node: node.memoizedProps, fiber: false, scope: it.scope, depth: it.depth, ret: 0, id });
+          if (node.pendingProps && node.pendingProps !== node.memoizedProps) stack.push({ node: node.pendingProps, fiber: false, scope: it.scope, depth: it.depth, ret: 0, id });
+          if (node.memoizedState) stack.push({ node: node.memoizedState, fiber: false, scope: it.scope, depth: it.depth, ret: 0, id });
+          if (node.return && it.ret < 16) stack.push({ node: node.return, fiber: true, scope: it.scope, depth: it.depth, ret: it.ret + 1, id });
           continue;
         }
+        if (it.depth >= 12) continue;
         if (Array.isArray(node)) {
-          for (let i = node.length - 1; i >= 0 && i < 300; i--) stack.push({ node: node[i], depth: it.depth, fiber: false, id });
+          for (let i = node.length - 1, n = 0; i >= 0 && n < 200; i--, n++) stack.push({ node: node[i], fiber: false, scope: it.scope, depth: it.depth + 1, ret: 0, id });
           continue;
         }
-        let keys = []; try { keys = Object.keys(node); } catch (e) { keys = []; }
-        for (let i = keys.length - 1; i >= 0; i--) {
-          const k = keys[i];
-          if (k === 'return' || k === 'stateNode' || k === '_owner' || k === 'alternate' || k === 'ref') continue;
+        let keys = []; try { keys = Object.keys(node); } catch (e) { continue; }
+        for (let i = keys.length - 1, n = 0; i >= 0 && n < 200; i--, n++) {
+          const k = keys[i]; if (FIBER_SKIP_KEYS.has(k)) continue;
           const val = node[k]; if (!val || (typeof val !== 'object' && typeof val !== 'function')) continue;
-          stack.push({ node: val, depth: it.depth, fiber: false, id });
+          stack.push({ node: val, fiber: false, scope: it.scope, depth: it.depth + 1, ret: 0, id });
+        }
+        // 2b) card.legacy.binding_values 的 unified_card 字符串 JSON（预筛 video_info）
+        if (typeof node.string_value === 'string') {
+          const str = node.string_value;
+          if (str.length < 200000 && str.indexOf('video_info') >= 0 && (str.charAt(0) === '{' || str.charAt(0) === '[')) {
+            try { stack.push({ node: JSON.parse(str), fiber: false, scope: it.scope, depth: it.depth + 1, ret: 0, id }); } catch (e) { /* ignore */ }
+          }
         }
       }
-      return best;
+      if (best) return best;
+      if (!want && singleVideo && loose && !looseConflict) return loose;
+      return null;
     } catch (e) { return null; }
   }
-  function resolveMediaForBox(meta, box, article) {
+  function resolveMediaForBox(meta, box, article, ctx) {
     try {
       if (!settings.videoDownload || settings.paused) return null;
       if (!box && !article) return null;
-      const tid = meta && meta.id ? meta.id : '';
+      if (ctx && ctx.memo && box && ctx.memo.has(box)) return ctx.memo.get(box);
       const poster = box ? posterFor(box) : '';
-      const want = box ? (boxMediaId(box) || mediaNumFromUrl(poster)) : '';
-      let best = null;
-      const consider = (cand) => {
-        if (!cand || !cand.url) return;
-        if (!best) { best = cand; return; }
-        if (cand.kind === 'mp4' && best.kind !== 'mp4') { best = cand; return; }
-        if (cand.kind === best.kind && cand.kind === 'mp4' && (cand.bitrate || 0) > (best.bitrate || 0)) best = cand;
-      };
-      const cached = resolveVideoFromCache(tid, poster);
-      consider(cached);
-      if (want) consider(perfCandidateByMediaId(want, tid));
-      if (!cached) {
-        const fb = box ? fiberVideoFallback(box) : null;
-        consider(fb);
-      }
-      // 无媒体 ID 的唯一兜底：仅当推文仅 1 个视频框且全局仅 1 个未认领 perf 条目
-      if (!want && box) {
-        const vboxes = article ? ownMediaBoxes(article).filter((b) => (b.matches && b.matches('video')) || (b.querySelector && b.querySelector('video'))) : [box];
-        if (vboxes.length === 1 && (vboxes[0] === box || article)) {
-          const un = latestUnclaimedPerf(tid);
-          if (un.count === 1 && un.latest) { claimPerf(un.latest, tid); consider({ kind: un.latest.kind, url: un.latest.url, bitrate: un.latest.kind === 'mp4' ? 2147483647 : 0, mediaId: un.latest.mediaId }); }
-        }
-      }
-      return best;
+      const want = box ? (boxMediaId(box) || mediaNumFromUrl(poster)) : mediaNumFromUrl(poster);
+      const singleVideo = article ? ownVideoBoxes(article).length <= 1 : true;
+      const out = (c) => { if (ctx && ctx.memo && box) ctx.memo.set(box, c); return c; };
+      // ① box 内 <video> 直链：非 HLS 且白名单通过 → 直接命中，点击零扫描
+      const info = box ? boxUrl(box) : null;
+      const direct = info && info.kind !== 'image' ? safeMediaUrl(info.url) : '';
+      if (direct && !isM3u8Url(direct)) return out({ kind: 'mp4', url: direct, bitrate: 0, mediaId: want });
+      const cands = [];
+      const push = (c) => { if (c && c.url) cands.push(c); };
+      if (direct && isM3u8Url(direct)) push({ kind: 'hls', url: direct, bitrate: 0, mediaId: want });
+      // ② 按需 Fiber 深挖（仅本次点击）
+      const fb = fiberVideoFallback(box, article, poster);
+      if (fb) push(fb);
+      // ③ 按需 performance 快照（仅本次点击）
+      const perf = snapshotPerfMedia(want, singleVideo, ctx);
+      if (perf) push(perf);
+      return out(pickBestFromList(cands));
     } catch (e) { return null; }
-  }
-  const isGraphqlUrl = (u) => typeof u === 'string' && u.indexOf('/graphql/') >= 0;
-  const NON_MEDIA_OPS = new Set(['UserByScreenName', 'UserByRestId', 'Viewer']);
-  function graphqlOpName(url) {
-    const s = String(url || '');
-    const m = s.match(/\/graphql\/[^/]+\/([^/?#]+)/) || s.match(/[?&]operationName=([^&#]+)/);
-    return m ? decodeURIComponent(m[1]) : '';
-  }
-  function pageWindow() {
-    let pw = window;
-    try { if (typeof unsafeWindow !== 'undefined' && unsafeWindow) pw = unsafeWindow; } catch (e) { /* ignore */ }
-    return pw;
-  }
-  function defineHookProp(obj, key, value) {
-    let ok = false;
-    try { Object.defineProperty(obj, key, { configurable: true, writable: true, value }); ok = obj[key] === value; } catch (e) { ok = false; }
-    if (!ok) attempt(() => { obj[key] = value; });
-  }
-  function hasVideoInfoDeep(obj) {
-    try {
-      const stack = [obj], seen = new Set(); let steps = 0;
-      while (stack.length && steps < 2000) {
-        const n = stack.pop(); steps++; if (!n || typeof n !== 'object') continue;
-        if (seen.has(n)) continue; seen.add(n);
-        if (n.video_info && typeof n.video_info === 'object') return true;
-        if (typeof n.string_value === 'string' && n.string_value.indexOf('video_info') >= 0) return true;
-        if (Array.isArray(n)) { for (let i = n.length - 1; i >= 0 && i < 200; i--) stack.push(n[i]); continue; }
-        const keys = Object.keys(n);
-        for (let i = keys.length - 1; i >= 0 && i < 200; i--) { const v = n[keys[i]]; if (v && typeof v === 'object') stack.push(v); }
-      }
-    } catch (e) { /* ignore */ }
-    return false;
-  }
-  // 一次性安装网络旁听钩子（幂等）：只读 GraphQL 响应、不改原请求/返回
-  function installNetHooks() {
-    const pw = pageWindow();
-    const of = pw.fetch;
-    if (isFn(of) && !of.__xuiHooked) {
-      const nf = function (a0) {
-        if (settings.paused || !settings.videoDownload) return of.apply(this, arguments);
-        let url = '';
-        try { url = typeof a0 === 'string' ? a0 : (a0 ? (a0.url || a0.href || '') : ''); } catch (e) { /* ignore */ }
-        if (!isGraphqlUrl(url) || NON_MEDIA_OPS.has(graphqlOpName(url))) return of.apply(this, arguments);
-        const p = of.apply(this, arguments); if (!p || !isFn(p.then)) return p;
-        return p.then((resp) => {
-          try {
-            if (!resp || resp.status !== 200 || !isFn(resp.clone)) return resp; let ct = '';
-            try { ct = String(resp.headers && resp.headers.get ? (resp.headers.get('content-type') || '') : ''); } catch (e) { /* ignore */ }
-            if (ct && ct.indexOf('json') < 0) return resp;
-            resp.clone().text().then((txt) => ingestGraphql(txt)).catch(() => {});
-          } catch (e) { /* ignore */ }
-          return resp;
-        });
-      }; nf.__xuiHooked = true; attempt(() => { defineHookProp(pw, 'fetch', nf); });
-    }
-    const X = pw.XMLHttpRequest;
-    if (X && X.prototype && !X.prototype.__xuiHooked) {
-      let ok = true;
-      const hooks = [];
-      const proto = X.prototype, oOpen = proto.open, oSend = proto.send;
-      const openFn = function (method, url) { attempt(() => { this.__xuiUrl = url; }); return oOpen.apply(this, arguments); };
-      const sendFn = function () {
-        if (settings.videoDownload && !settings.paused) {
-          const self = this;
-          attempt(() => self.addEventListener('load', () => attempt(() => {
-            if (self.status !== 200) return; const url = self.responseURL || self.__xuiUrl || '';
-            if (!isGraphqlUrl(url)) return;
-            if (self.responseType === '' || self.responseType === 'text') ingestGraphql(self.responseText);
-            else if (self.responseType === 'json' && self.response) ingestGraphqlObject(self.response);
-          }), { once: true }));
-        }
-        return oSend.apply(this, arguments);
-      };
-      hooks.push([proto, 'open', openFn], [proto, 'send', sendFn]);
-      for (const [obj, key, fn] of hooks) {
-        const res = attempt(() => { defineHookProp(obj, key, fn); return obj[key] === fn; }, false);
-        if (!res) ok = false;
-      }
-      if (ok) proto.__xuiHooked = true;
-    }
-    // Response.prototype.json / text 幂等旁听：X 提前缓存原始 fetch 闭包时仍能入缓存
-    const R = pw.Response;
-    if (R && R.prototype && !R.prototype.__xuiRespHooked) {
-      const hookMethod = (name) => {
-        const orig = R.prototype[name]; if (!isFn(orig)) return;
-        const wrapped = function () {
-          const p = orig.apply(this, arguments);
-          if (!settings.videoDownload || settings.paused) return p;
-          if (!p || !isFn(p.then)) return p;
-          try {
-            const url = String(this && this.url || '');
-            const ct = String((this && this.headers && this.headers.get && this.headers.get('content-type')) || '');
-            if (ct && ct.indexOf('json') < 0 && name === 'json') return p;
-            return p.then((val) => {
-              try {
-                const graphql = isGraphqlUrl(url) && !NON_MEDIA_OPS.has(graphqlOpName(url));
-                if (typeof val === 'string') {
-                  if (graphql || val.indexOf('video_info') >= 0) ingestGraphql(val);
-                } else if (val && typeof val === 'object') {
-                  if (graphql || hasVideoInfoDeep(val)) ingestGraphqlObject(val);
-                }
-              } catch (e) { /* ignore */ }
-              return val;
-            });
-          } catch (e) { return p; }
-        };
-        defineHookProp(wrapped, '__xuiRespHooked', true);
-        try { defineHookProp(R.prototype, name, wrapped); } catch (e) { /* ignore */ }
-      };
-      attempt(() => hookMethod('json'));
-      attempt(() => hookMethod('text'));
-      R.prototype.__xuiRespHooked = true;
-    }
   }
   const safeName = (s) => String(s || '').replace(/[\\/:*?"<>|\s]+/g, '_').replace(/^_+|_+$/g, '');
   const fitPrefix = (raw) => (raw ? safeName(raw) + '_' : '');
@@ -1315,7 +1194,8 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       const meta = tweetMeta(article), boxes = ownMediaBoxes(article);
       let idx = boxes.indexOf(box) + 1; if (idx <= 0) idx = 1; const info = boxUrl(box);
       const isVideoBox = !info || info.kind !== 'image';
-      const media = isVideoBox ? resolveMediaForBox(meta, box, article) : null;
+      const ctx = { memo: new Map(), perfList: null };
+      const media = isVideoBox ? resolveMediaForBox(meta, box, article, ctx) : null;
       if (media && media.kind === 'mp4') { triggerDownload(media.url, buildName(meta, idx, 'mp4'), (s) => setBtnState(btn, s)); return; }
       if (media && media.kind === 'hls') { startHlsDownload(media.url, meta, idx, btn); return; }
       if (!info) {
@@ -1334,13 +1214,14 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     if (isDlBusy(article)) { toast('下载进行中，请稍候'); return; }
     try {
       const meta = tweetMeta(article);
-      const media = extractMedia(article);
+      const ctx = { memo: new Map(), perfList: null };
+      const media = extractMedia(article, ctx);
       const hlsSeen = new Set(), hlsTargets = [];
       if (settings.videoDownload) {
         for (const b of ownMediaBoxes(article)) {
           const isVid = (b.matches && b.matches('video')) || !!(b.querySelector && b.querySelector('video')) || !!(b.matches && b.matches('[data-testid="videoPlayer"], [data-testid="videoComponent"]'));
           if (!isVid) continue;
-          const cv = resolveMediaForBox(meta, b, article);
+          const cv = resolveMediaForBox(meta, b, article, ctx);
           if (!cv || !cv.url) continue;
           if (cv.kind === 'mp4') {
             if (!media.some((m) => m.kind === 'video' && m.url === cv.url)) media.push({ kind: 'video', url: cv.url });
@@ -2080,7 +1961,6 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     if (document.hidden || scanning) return; if (activeBox && !activeBox.isConnected) hideFloatDl();
     scanning = true;
     try {
-      const pw0 = pageWindow(); if (pw0 && isFn(pw0.fetch) && !pw0.fetch.__xuiHooked) attempt(() => installNetHooks());
       measureNavWidth(); ensureStyle(); ensureHost(); apply(); scanDynamic(); setupDomObserver();
     } finally { scanning = false; }
   }
@@ -2244,13 +2124,13 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       desc: '多图按张数重排，右上角下载按钮可单独关闭。',
       items: [
         { kind: 'switch', key: 'downloadButtons', label: '显示媒体下载按钮', desc: '悬停图片 / 视频时出现，不干扰原点击与全屏', search: '下载 download 按钮 媒体' },
-        { kind: 'switch', key: 'videoDownload', label: '流式视频直链下载', desc: '拦截 GraphQL 响应取 mp4 直链；仅 m3u8 时给直链+复制', search: '视频 video 流式 blob mse 直链 mp4 m3u8 下载' },
+        { kind: 'switch', key: 'videoDownload', label: '流式视频直链下载', desc: '点击下载时按需解析（React Fiber / performance 资源）；仅 m3u8 时给直链+复制', search: '视频 video 流式 blob mse 直链 mp4 m3u8 下载' },
         { kind: 'switch', key: 'mediaGrid', label: '多图九宫格', desc: '仅 3 张及以上重排；1–2 张保持 X 原生。3 左大右两小 / 4 四宫格 / 5–9 九宫格', search: '九宫格 网格 grid 多图 布局 相册 media' },
         { kind: 'switch', key: 'copyButtons', label: '操作栏复制按钮', desc: '在推文操作栏加一个图标按钮：单击复制纯净链接（去 ?s=&t=），Shift+单击复制 Markdown 引用', search: '复制 copy 链接 分享 markdown 引用 clipboard 按钮' },
         { kind: 'switch', key: 'screenshotButton', label: '推文截图一键分享', desc: '操作栏加截图按钮：单击复制高清 PNG 到剪贴板，Shift+单击直接保存 PNG', search: '截图 分享 screenshot card png 卡片 图片' },
         { kind: 'seg', key: 'mediaScheme', label: '多图方案', desc: '方案 1 九宫格铺满；方案 2 首图大图；方案 3 紧凑封面（1px 小缝隙 + 16:9 横向比例，均 cover 无黑边）', search: '方案 布局 scheme contain cover 裁切 大图 缩略图', options: [{ v: 'grid', label: '九宫格' }, { v: 'feature', label: '大图优先' }, { v: 'compact', label: '紧凑封面' }] },
         { kind: 'text', key: 'filenamePrefix', label: '文件名前缀', placeholder: '可留空（默认无前缀）', desc: '命名：前缀_用户名_推文ID_序号.扩展名', search: '前缀 prefix 文件名 filename 命名' },
-        { kind: 'note', label: '说明', text: '超过 9 张先铺满 9 格，点第 9 格「+N」展开；点图仍走 X 原生大图。流式视频（blob:/MSE）改从 GraphQL 直链下载，仅有 m3u8 时给直链+复制。无法识别的结构保持原样（自动降级）。', search: '媒体 布局 media layout 图片 视频 说明' },
+        { kind: 'note', label: '说明', text: '超过 9 张先铺满 9 格，点第 9 格「+N」展开；点图仍走 X 原生大图。流式视频（blob:/MSE）在点击下载时按需解析（零常驻监听），仅有 m3u8 时给直链+复制。无法识别的结构保持原样（自动降级）。', search: '媒体 布局 media layout 图片 视频 说明' },
       ],
     },
     {
@@ -2789,7 +2669,6 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     try {
       if (settings.paused) { hideFloatDl(); return; }
       hideFloatDl();
-      const pw0 = pageWindow(); if (pw0 && isFn(pw0.fetch) && !pw0.fetch.__xuiHooked) attempt(() => installNetHooks());
       lastUrl = currentUrl(); const root = document.documentElement;
       if (root) toggleClassCached(root, 'xui-route-search', isSearchRoute());
       wideDirty = true; attempt(() => markWideAncestors());
@@ -2812,8 +2691,6 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     } catch (e) { /* ignore */ }
   }
   function start() {
-    attempt(() => installNetHooks());
-    attempt(() => installPerfSniffer());
     measureNavWidth(); ensureStyle(); apply();
     document.addEventListener('keydown', onKeyDown, true);
     document.addEventListener('click', onDocumentClickCapture, true);
@@ -2877,10 +2754,9 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       DEFAULTS: deepCopy(DEFAULTS),
       sanitize, clampNum, computeColWidth, availableColWidth, measureNavWidth, apply, refreshTheme,
       applyMediaGrid, safeName, buildName, origImage, extFromUrl,
-      ingestGraphql, pickBestVariant, resolveVideoFromCache, resetVideoCache,
-      getVideoCache: () => videoCache,
-      twMediaId, safeTwUrl, parseM3u8, pickMasterVariant, downloadHlsMuxed, ingestPerfEntries,
-      getPerfMediaMap: () => perfMediaMap, resolveMediaForBox, fiberVideoFallback, mediaHitFromTarget,
+      pickBestVariant,
+      twMediaId, safeTwUrl, parseM3u8, pickMasterVariant, downloadHlsMuxed,
+      snapshotPerfMedia, scanPerfResources, ownVideoBoxes, resolveMediaForBox, fiberVideoFallback, mediaHitFromTarget,
       scanDynamic, resetInjected, markWideAncestors, applyColumnWidth, collectColDiag,
       onRoute, getRouteTimerCount: () => (routePending ? 1 : 0) + routeRechecks.length,
       previewApply, persistApply, setPaused, teardownPaused,
