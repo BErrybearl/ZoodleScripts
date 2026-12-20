@@ -2,11 +2,10 @@
 
 ## 当前
 
-- 版本：[x-ui-enhancer.user.js](x-ui-enhancer.user.js) 0.5.1（**2,347 行**，≤ 2,350 行门禁）。安装、试用与开发步骤见 [README.md](README.md)。
+- 版本：[x-ui-enhancer.user.js](x-ui-enhancer.user.js) 0.5.2（**2,253 行**，≤ 2,300 行门禁）。安装、试用与开发步骤见 [README.md](README.md)。
 - 已并入 `zoodle-scripts` 公开合集仓（第 3 个脚本，与 universal-clipper / yt-time-sort 同仓），脚本头部带 Raw `@updateURL` / `@downloadURL`，可由脚本管理器自动更新。
-- 0.5.1（6 路 DeepSeek 并发复核 + `pi` 修订）：彻底修复 `/search` 与 `/<handle>` 个人主页部分功能失效——路由比对扩至 `pathname+search+hash` 并加 `reconcileRoute` 异步复查；`markWideAncestors` 取消 8 层截断且防 `.xui-sidebar-host` 误伤含主列公共父行；`/search` 保护筛选栏与主列搜索框；媒体 Tab 无 `article` 格子支持 `.xui-float-dl` 浮动下载；补齐资料头/`UserCell`/搜索框字号与 `[role="tab"] span` 收窄；观察器补 `sidebarColumn`/`[role="group"]` 及溢出布局同步。
-- 0.5.0（7 路 DeepSeek + GLM 并发复核 + `pi` 独立 worktree 修订）：① **媒体零侵入浮动按钮**：彻底删除媒体盒 `:where(...){position:relative}`、`.xui-dl-anchor` 及内部 `.xui-dl-btn` 注入，改用 Shadow DOM 唯一浮动按钮 `.xui-float-dl`（悬停定位、移出/滚动/全屏隐藏），根治视频变窄控件重叠与混排塌陷。② **视频与混排根治**：删除 `<video> max-height:75vh` 黑边规则、宽列单视频保底 `340px` 宽、补齐 `:fullscreen` 外壳与视频规则；删除 `.xui-mg-other`（非纯照片直接降级回原生）、`OWN_CLASSES` 移出 `xui-mg-*`、`upgradePhotoQuality` 改为 `new Image()` 预加载后静默替换。③ **零 `:has()` 与热路径提速**：以 `.xui-act-group` / `.xui-sidebar-host` 彻底消灭 CSS `:has()`，合并多重 `:not()`，消除 `setupDomObserver` 双观察与 `flushAddedNodes` 重复扫描，`persistApply` 按字段分派，`walkGraphql` 并行栈 + 跳过非媒体请求，Canvas 换行 O(L)/O(log L)。④ **9 项边界漏洞清零**（引用推文截图、Unicode 码点防 emoji 乱码、空搜索框 Esc、暂停态网络/路由静默、`.m3u8` 走 HLS、诊断刷新、空文档容错、`tweetLink` 剥离后缀、局部 tablist）。
-- 离线测试：`tests/test-x-ui-enhancer.js` 共 **810** 项断言全绿并接入 `npm test`（全仓 **926/0**，元数据 0 问题）；`tests/headless-colwidth.js`（无头 Edge CDP 1920×1080 真实 X 结构）实测 **PASS**。
+- 0.5.2（6 路 DeepSeek 并发复核 + `pi` 独立 worktree 修订）：① **4 图空白与嵌套修复**：`mediaGroupFor` 命中全量照片纯媒体容器，新增 `.xui-mg-host`/`.xui-mg-col`/`.xui-mg-cell` 清零外层 `padding-bottom` 占位盒并展平 2 列嵌套 flex；② **操作栏按钮对齐**：统一 `20px` 行盒 + `::before` 悬停光晕（不撑高 `[role="group"]`），`SHOT_ICON` 纵向撑满与书签/分享齐平；③ **7 项后台 Bug 修复**：指针移出隐藏顺序、`hideFloatDl` 生命周期与状态清理、后台 MutationObserver 节流、`upgradePhotoQuality` `WeakMap`+8s 超时+500 上限、`exportJson` 4s 释放、`importJson` 同步面板/分类、`routeRechecks` 清理与暂停守卫；④ **性能与精简**：移除 `[role="group"]` 恢复操作栏签名短路、`wideDirty`/`fullCss()` 记忆化、指针与 `hadGrid` 热路径提速，清理死代码并合并重复 helper 至 2,253 行。
+- 离线测试：`tests/test-x-ui-enhancer.js` 共 **846** 项断言全绿并接入 `npm test`（全仓 **962/0**，元数据 0 问题）；`tests/headless-colwidth.js`（无头 Edge CDP 1920×1080 真实 X 结构）实测 **PASS**（含 4 图嵌套 `rightGap=0px`/`bottomGap=0px`、操作栏 `groupH=20px` 中心偏差 `0px`）。
 - 已知限制：流式视频直链依赖旁听到的 GraphQL `video_info.variants`；推广帖识别为启发式；「视频内嵌播放 / 默认停在 Following」为实验项（位于「高级」分类）。
 
 ## 决定与约束
@@ -19,5 +18,5 @@
 
 ## 待办
 
-- 真机验证 v0.5.0：确认竖屏视频面积舒展、控制栏无重叠、无上下黑边、全屏正常；确认视频+图片混排不再空白；确认悬停图片/视频右上角浮动下载按钮丝滑定位与点击下载正常。
+- 真机验证 v0.5.2：确认 4 图不再出现底部大空白与右侧留白；确认操作栏 Grok / 书签 / 分享 / 相机 / `↓ 全部` 居中平齐；确认悬停浮动下载按钮移出必隐、搜索页与个人主页及日常刷流流畅无退化。
 - 稳跑 1–2 周后再决定是否挑装新功能（本地关键词/作者静音、灯箱大图下载）。
