@@ -1,6 +1,6 @@
 'use strict';
 /**
- * x-ui-enhancer 0.5.3 离线测试（jsdom，零外部依赖，不联网）。
+ * x-ui-enhancer 0.5.4 离线测试（jsdom，零外部依赖，不联网）。
  *
  * 覆盖（不模拟完整 X 页面 DOM，只验证可纯逻辑判定的部分）：
  *   1) 元数据完整：@name/@namespace/@version/@author/@match/@run-at/@grant/@updateURL/@downloadURL/@noframes
@@ -76,7 +76,7 @@ function staticChecks() {
   const name = readMetaLine(CODE, 'name') || '';
   eq(/X UI Enhancer/.test(name), true, '@name 含 X UI Enhancer');
   eq(readMeta(CODE, 'namespace'), 'zoodle-scripts/x-ui-enhancer', '@namespace 为中性值 zoodle-scripts/x-ui-enhancer');
-  eq(readMeta(CODE, 'version'), '0.5.3', '@version 为 0.5.3');
+  eq(readMeta(CODE, 'version'), '0.5.4', '@version 为 0.5.4');
   const author = readMetaLine(CODE, 'author') || '';
   ok(author.length > 0, '@author 已声明');
   ok(!/workhub/i.test(author) && author.indexOf('开发') < 0, '@author 不含 WorkHub/个人署名', author);
@@ -98,9 +98,9 @@ function staticChecks() {
 
   // 脚本内版本号与 @version 一致
   const codeVer = (CODE.match(/const\s+VERSION\s*=\s*['"]([^'"]+)['"]/) || [])[1];
-  eq(codeVer, '0.5.3', '脚本内 const VERSION 为 0.5.3');
+  eq(codeVer, '0.5.4', '脚本内 const VERSION 为 0.5.4');
   eq(codeVer, readMeta(CODE, 'version'), '脚本内版本号与 @version 一致');
-  ok(CODE.indexOf('X UI Enhancer v0.5.3') >= 0, '头部注释版本为 v0.5.3');
+  ok(CODE.indexOf('X UI Enhancer v0.5.4') >= 0, '头部注释版本为 v0.5.4');
 
   // 隐私：源码不含个人绝对路径 / WorkHub 字样
   ok(CODE.indexOf('WorkHub') < 0, '源码不含 WorkHub 字样');
@@ -213,8 +213,10 @@ function staticChecks() {
   ok(CODE.indexOf('隐藏后主列可用宽度更大') >= 0, 'v0.2.7：hideTrends 描述补充可用宽度说明');
   ok(/if \(sp\.childElementCount \|\|/.test(CODE), 'v0.2.7：isPromoted 只匹配叶子 span');
   ok(CODE.indexOf('if (!el.panel || el.panel.hidden) return;') >= 0, 'v0.2.7：updateColDiag 面板关闭时跳过测量');
-  const hlsCalls = (CODE.match(/showHlsInfo\((?:cv|cv0|bi|info|cached)\.url\)/g) || []).length;
-  ok(hlsCalls >= 5, 'v0.5.0：downloadAll/downloadOne 纯 HLS 与 m3u8 直链都给复制框', '实际 ' + hlsCalls);
+  ok(CODE.indexOf('function parseM3u8') >= 0 && CODE.indexOf('function pickMasterVariant') >= 0 &&
+    CODE.indexOf('function downloadHlsMuxed') >= 0 && CODE.indexOf('downloadHlsVideoOnly') >= 0 &&
+    CODE.indexOf('function startHlsDownload') >= 0 && CODE.indexOf('function showHlsInfo') >= 0,
+    'v0.5.4：纯 JS HLS 解析与分片下载器、HLS 复制框保留');
 
   // v0.2.8 结构特征（多模型审查 + 真机反馈修复）
   ok(CODE.indexOf('article[data-testid="tweet"] .xui-act-group { max-width:none !important; width:100% !important; }') >= 0 &&
@@ -236,7 +238,7 @@ function staticChecks() {
     CODE.indexOf(':fullscreen [data-testid="videoPlayer"], :-webkit-full-screen [data-testid="videoPlayer"], :fullscreen [data-testid="videoComponent"], :-webkit-full-screen [data-testid="videoComponent"]') >= 0,
     'v0.5.0：视频默认无 75vh 限高，全屏规则覆盖外壳与 <video>');
   ok(CODE.indexOf('function onMediaPointerOver') >= 0 &&
-    CODE.indexOf("document.addEventListener('pointerover', onMediaPointerOver, { passive: true })") >= 0 &&
+    CODE.indexOf("document.addEventListener('pointerover', onMediaPointerOver, { passive: true, capture: true })") >= 0 &&
     CODE.indexOf('btn.hidden = true') >= 0 && CODE.indexOf('FLOAT_BTN_W = 36') >= 0,
     'v0.5.2：单一浮动下载按钮 .xui-float-dl（悬停显示 / 默认隐藏 / 定宽 36）');
   ok(CODE.indexOf('height: auto !important; object-fit: contain !important;') < 0, 'v0.2.8：删除全局强制 contain');
@@ -296,7 +298,7 @@ function staticChecks() {
   ok(CODE.indexOf("art.querySelector('[data-testid=\"reply\"]')") >= 0, 'v0.2.8：优先用 reply 所在 group 定位操作栏');
   ok(CODE.indexOf('const mediaNumFromUrl =') >= 0 && CODE.indexOf('ext_tw_video_thumb|amplify_video_thumb|tweet_video_thumb') >= 0,
     'v0.2.8：视频 poster 媒体 ID 匹配');
-  ok(CODE.indexOf('if (id) return null;') >= 0, 'v0.2.8：已知 id 缓存未命中时不跨推文兜底');
+  ok(CODE.indexOf('if (id && id !== \'tweet\') return null;') >= 0, 'v0.2.8：已知 id 缓存未命中时不跨推文兜底（保留 mediaId 跨表回退）');
   ok(CODE.indexOf('if (settings.paused || !settings.videoDownload) return of.apply(this, arguments);') >= 0 &&
     CODE.indexOf('if (settings.videoDownload && !settings.paused) {') >= 0,
     'v0.5.0：未开视频下载或暂停时 fetch/XHR 直接透传');
@@ -555,7 +557,7 @@ async function main() {
   const api = win.__xuiEnhancer;
   ok(!!api && typeof api === 'object', 'window.__xuiEnhancer 已公开');
   ok(api && Object.isFrozen(api), '公开接口为冻结对象');
-  eq(api && api.version, '0.5.3', '__xuiEnhancer.version 为 0.5.3');
+  eq(api && api.version, '0.5.4', '__xuiEnhancer.version 为 0.5.4');
   for (const fn of ['sanitize', 'clampNum', 'computeColWidth', 'availableColWidth', 'applyMediaGrid', 'safeName', 'buildName', 'origImage', 'extFromUrl']) {
     eq(typeof (api && api[fn]), 'function', '接口函数 ' + fn);
   }
@@ -1272,6 +1274,11 @@ async function main() {
 
   await v053Runtime(api, win, sr, {
     wait: wait,
+  });
+
+  await v054Runtime(api, win, sr, {
+    wait: wait,
+    makeTweet: makeTweet,
   });
 
   finish(ctx.dom);
@@ -2592,14 +2599,15 @@ async function v050Runtime(api, win, sr, h) {
   eq(floatBtn && floatBtn.style.left, '456px', 'v0.5.0：浮动按钮定位 right - 按钮宽(36) - 8');
   eq(floatBtn && floatBtn.style.top, '108px', 'v0.5.0：浮动按钮定位 top + 8');
   hoverBox.dispatchEvent(new win.MouseEvent('pointerout', { bubbles: true, relatedTarget: doc.body }));
-  await wait(230);
+  await wait(340);
   eq(floatBtn && floatBtn.hidden, true, 'v0.5.0：移出媒体框后浮动下载按钮隐藏');
   hoverBox.dispatchEvent(new win.MouseEvent('pointerover', { bubbles: true }));
   hoverBox.dispatchEvent(new win.MouseEvent('pointerout', { bubbles: true, relatedTarget: hoverImg }));
-  await wait(230);
+  await wait(340);
   eq(floatBtn && floatBtn.hidden, false, 'v0.5.0：指针移到媒体框内部子节点时不隐藏');
   doc.dispatchEvent(new win.Event('scroll'));
-  eq(floatBtn && floatBtn.hidden, true, 'v0.5.0：页面滚动时立即隐藏浮动下载按钮');
+  await wait(340);
+  eq(floatBtn && floatBtn.hidden, true, 'v0.5.0：页面滚动时调度隐藏浮动下载按钮');
   hoverArt.remove();
 
   // ② 暂停态：ingestGraphql / onRoute 静默、悬停不显示浮动按钮
@@ -2899,6 +2907,7 @@ async function v051Runtime(api, win, sr, h) {
     eq(clickedNames[0], 'alice_12345_1.jpg', 'v0.5.1：媒体 Tab 单图点击浮动按钮按 alice_12345_1.jpg 命名下载');
   } finally { win.HTMLAnchorElement.prototype.click = origAnchorClick; }
   doc.dispatchEvent(new win.Event('scroll'));
+  await wait(340);
   eq(floatBtn.hidden, true, 'v0.5.1：滚动后媒体 Tab 浮动按钮隐藏');
   tabCell.remove();
 
@@ -3055,7 +3064,7 @@ async function v052Runtime(api, win, sr, h) {
   eq(floatBtn.style.left, '276px', 'v0.5.2：浮层按钮按常量宽 36 定位（320-36-8=276）');
   // 移到非媒体区域：应调度隐藏（不再取消隐藏定时器）
   doc.body.dispatchEvent(new win.MouseEvent('pointerover', { bubbles: true }));
-  await wait(230);
+  await wait(340);
   eq(floatBtn.hidden, true, 'v0.5.2：指针移到非媒体区域后调度隐藏生效');
   // 文档隐藏：隐藏并清理 data-state / 定时器
   hoverBox.dispatchEvent(new win.MouseEvent('pointerover', { bubbles: true }));
@@ -3278,6 +3287,418 @@ async function v053Runtime(api, win, sr, h) {
   api.applyMediaGrid();
   await wait(10);
 }
+
+// ===================== v0.5.4 视频下载四层嗅探 + HLS 下载器回归 =====================
+async function v054Runtime(api, win, sr, h) {
+  const doc = win.document;
+  const { wait } = h;
+
+  function bootWith(setup) {
+    const vc = new VirtualConsole();
+    vc.on('jsdomError', () => {});
+    const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>', {
+      url: 'https://x.com/home',
+      runScripts: 'dangerously',
+      pretendToBeVisual: true,
+      virtualConsole: vc,
+      beforeParse(w) { if (setup) setup(w); },
+    });
+    let threw = null;
+    try { dom.window.eval(CODE); } catch (e) { threw = e; }
+    return { dom, win: dom.window, threw };
+  }
+
+  // ⓪ v0.5.4 新导出接口
+  for (const fn of ['twMediaId', 'safeTwUrl', 'parseM3u8', 'pickMasterVariant', 'downloadHlsMuxed',
+    'ingestPerfEntries', 'getPerfMediaMap', 'resolveMediaForBox', 'fiberVideoFallback', 'mediaHitFromTarget']) {
+    eq(typeof api[fn], 'function', 'v0.5.4 导出接口 ' + fn);
+  }
+  eq(api.safeTwUrl('https://video.twimg.com/a/b.mp4'), 'https://video.twimg.com/a/b.mp4', 'v0.5.4：safeTwUrl 放行 video.twimg.com');
+  eq(api.safeTwUrl('https://video.twimg.com.evil.com/a.mp4'), '', 'v0.5.4：safeTwUrl 拒绝伪造子域');
+  eq(api.safeTwUrl('http://video.twimg.com/a.mp4'), '', 'v0.5.4：safeTwUrl 拒绝非 https');
+  eq(api.safeTwUrl('https://video.twimg.com:8443/a.mp4'), '', 'v0.5.4：safeTwUrl 拒绝非 443 端口');
+  eq(api.twMediaId('https://video.twimg.com/ext_tw_video/123/vid/a.mp4'), '123', 'v0.5.4：twMediaId 提取 ext_tw_video');
+  eq(api.twMediaId('https://video.twimg.com/amplify_video/abc_9/vid/a.mp4'), 'abc_9', 'v0.5.4：twMediaId 提取 base62 媒体段');
+
+  // ① Response.prototype.json / text 旁听 + card_platform / unified_card 字符串 JSON
+  {
+    let oldFetch = null, payloadVariant = null;
+    const env = bootWith((w) => {
+      const mkPayload = (id) => ({ data: { result: { rest_id: id, legacy: { id_str: id,
+        video_info: { variants: [{ bitrate: 500, content_type: 'video/mp4', url: 'https://video.twimg.com/ext_tw_video/' + id + '/vid/a.mp4' }] } } } } });
+      function MockResponse() {
+        this.url = 'https://x.com/i/api/graphql/qid/TweetDetail';
+        this.headers = { get: () => 'application/json' };
+      }
+      MockResponse.prototype.json = function () { return Promise.resolve(mkPayload('4101')); };
+      MockResponse.prototype.text = function () { return Promise.resolve(JSON.stringify(mkPayload('4102'))); };
+      w.Response = MockResponse;
+      w.fetch = function () { return Promise.resolve(new MockResponse()); };
+      oldFetch = w.fetch;
+    });
+    eq(env.threw, null, 'v0.5.4：Response hook 测试 jsdom 装载不抛错');
+    const eapi = env.win.__xuiEnhancer;
+    if (eapi) {
+      eapi.resetVideoCache();
+      // 调用“提前缓存的原 fetch 闭包”，绕开 fetch 包装，只靠 Response.prototype.json 旁听
+      env.win.fetch('https://x.com/i/api/graphql/qid/TweetDetail').then((r) => r.json()).then(() => {});
+      await wait(20);
+      ok(eapi.getVideoCache().pool.some((v) => /4101/.test(v.url)), 'v0.5.4：提前缓存旧 fetch + Response.json 仍入缓存');
+      eapi.resetVideoCache();
+      env.win.fetch('https://x.com/i/api/graphql/qid/TweetDetail').then((r) => r.text()).then(() => {});
+      await wait(20);
+      ok(eapi.getVideoCache().pool.some((v) => /4102/.test(v.url)), 'v0.5.4：Response.text 旁听仍入缓存');
+      // card_platform 不再跳过 + unified_card 字符串 JSON 解析
+      eapi.resetVideoCache();
+      const unified = JSON.stringify({ video_info: { variants: [{ bitrate: 900, content_type: 'video/mp4', url: 'https://video.twimg.com/amplify_video/4202/vid/u.mp4' }] }, media_url_https: 'https://pbs.twimg.com/amplify_video_thumb/4202/img/x.jpg' });
+      const graph = JSON.stringify({ data: { tweet: { rest_id: '4200', legacy: { extended_entities: { media: [{
+        media_key: 'cp_1', media_url_https: 'https://pbs.twimg.com/ext_tw_video_thumb/4201/pu/img/x.jpg',
+        card_platform: { platform: { video_info: { variants: [{ bitrate: 700, content_type: 'video/mp4', url: 'https://video.twimg.com/ext_tw_video/4201/vid/c.mp4' }] } } },
+        card: { legacy: { binding_values: [{ value: { string_value: unified } }] } },
+      }] } } } } });
+      eapi.ingestGraphql(graph);
+      const pool = eapi.getVideoCache().pool;
+      ok(pool.some((v) => /4201/.test(v.url)), 'v0.5.4：card_platform 子树不再被跳过');
+      ok(pool.some((v) => /4202/.test(v.url)), 'v0.5.4：unified_card 字符串化 JSON 被解析');
+      // 清掉残留的 mock 定时器
+      try { env.dom.window.close(); } catch (e) { /* ignore */ }
+    }
+  }
+
+  // ② React Fiber / __reactProps$ 零网络兜底
+  {
+    const art = doc.createElement('article'); art.setAttribute('data-testid', 'tweet');
+    const box = doc.createElement('div'); box.setAttribute('data-testid', 'videoPlayer');
+    const v = doc.createElement('video'); box.appendChild(v); art.appendChild(box); doc.body.appendChild(art);
+    api.resetVideoCache();
+    box.__reactProps$ = { tweet: { rest_id: '5101', legacy: { id_str: '5101' }, video_info: { variants: [
+      { bitrate: 300, content_type: 'video/mp4', url: 'https://video.twimg.com/ext_tw_video/5101/vid/low.mp4' },
+      { bitrate: 2200, content_type: 'video/mp4', url: 'https://video.twimg.com/ext_tw_video/5101/vid/high.mp4' },
+      { bitrate: 100, content_type: 'application/x-mpegURL', url: 'https://video.twimg.com/ext_tw_video/5101/pl/hls.m3u8' },
+      { bitrate: 9999, content_type: 'video/mp4', url: 'https://evil.example.com/x.mp4' },
+    ] }, media_key: 'mk_5101', media_url_https: 'https://pbs.twimg.com/ext_tw_video_thumb/5101/pu/img/x.jpg' } };
+    const f1 = api.fiberVideoFallback(box);
+    eq(f1 && f1.url, 'https://video.twimg.com/ext_tw_video/5101/vid/high.mp4', 'v0.5.4：__reactProps$ 提取最高码率 MP4（过滤非白名单）');
+    ok(api.getVideoCache().byTweet['5101'] && api.getVideoCache().byTweet['5101'].length === 1, 'v0.5.4：Fiber 结果写入 byTweet 缓存');
+    delete box.__reactProps$;
+    api.resetVideoCache();
+    box.__reactFiber$ = {
+      memoizedProps: { nothing: true },
+      return: { memoizedProps: { rest_id: '5102', legacy: { id_str: '5102' }, video_info: { variants: [
+        { bitrate: 1200, content_type: 'video/mp4', url: 'https://video.twimg.com/amplify_video/5102/vid/ret.mp4' },
+      ] } } },
+    };
+    const f2 = api.fiberVideoFallback(box);
+    eq(f2 && f2.url, 'https://video.twimg.com/amplify_video/5102/vid/ret.mp4', 'v0.5.4：__reactFiber$ return 链提取 video_info');
+    delete box.__reactFiber$;
+    art.remove();
+    api.resetVideoCache();
+  }
+
+  // ③ PerformanceObserver / 资源层嗅探（白名单、碎片过滤、按 mediaId 精确匹配不串号）
+  {
+    let poCb = null, poOpts = null;
+    const env = bootWith((w) => {
+      w.PerformanceObserver = function (cb) { poCb = cb; };
+      w.PerformanceObserver.prototype.observe = function (opts) { poOpts = opts; };
+      try {
+        w.performance.getEntriesByType = (t) => (t === 'resource' ? [
+          { name: 'https://video.twimg.com/ext_tw_video/6100/vid/start.mp4' },
+        ] : []);
+      } catch (e) { /* ignore */ }
+    });
+    eq(env.threw, null, 'v0.5.4：资源嗅探 jsdom 装载不抛错');
+    const eapi = env.win.__xuiEnhancer;
+    if (eapi) {
+      ok(poOpts && poOpts.type === 'resource' && poOpts.buffered === true, 'v0.5.4：PerformanceObserver 以 buffered resource 启动');
+      const pmap = eapi.getPerfMediaMap();
+      ok(pmap.has('https://video.twimg.com/ext_tw_video/6100/vid/start.mp4'), 'v0.5.4：启动回溯 performance 资源条目');
+      if (poCb) poCb([{ name: 'https://video.twimg.com/ext_tw_video/6101/vid/live.mp4' },
+        { name: 'https://video.twimg.com/ext_tw_video_thumb/6101/pu/img/x.jpg' },
+        { name: 'https://video.twimg.com/6101/seg.m4s' }, { name: 'https://video.twimg.com/6101/seg.ts' },
+        { name: 'https://video.twimg.com/6101/pl.m3u8' }]);
+      ok(pmap.has('https://video.twimg.com/ext_tw_video/6101/vid/live.mp4'), 'v0.5.4：PerformanceObserver 回调回收 mp4');
+      ok(pmap.has('https://video.twimg.com/6101/pl.m3u8'), 'v0.5.4：PerformanceObserver 回调回收 m3u8');
+      ok(!Array.from(pmap.values()).some((e) => /\.(?:m4s|ts)(?:[?#]|$)/.test(e.url)), 'v0.5.4：忽略 .m4s/.ts 碎片');
+      // 白名单与容量：批量灌入伪造域名与 205 条有效记录
+      const startSize = pmap.size;
+      eapi.ingestPerfEntries([
+        { name: 'https://video.twimg.com.evil.com/x/a.mp4' }, { name: 'http://video.twimg.com/x/b.mp4' },
+        { name: 'https://video.twimg.com:8443/x/c.mp4' }, { name: 'https://example.com/x/d.mp4' },
+      ]);
+      eq(pmap.size, startSize, 'v0.5.4：伪造域名/非 https/非 443 全部拒绝');
+      const many = [];
+      for (let i = 0; i < 205; i++) many.push({ name: 'https://video.twimg.com/ext_tw_video/' + (7000 + i) + '/vid/s.mp4' });
+      eapi.ingestPerfEntries(many);
+      eq(pmap.size, 200, 'v0.5.4：perfMediaMap 容量上限 200');
+      // 按媒体 ID 精确匹配与防串号
+      pmap.clear();
+      eapi.resetVideoCache();
+      eapi.ingestPerfEntries([{ name: 'https://video.twimg.com/ext_tw_video/6201/vid/one.mp4' }]);
+      const art = doc.createElement('article'); art.setAttribute('data-testid', 'tweet');
+      const boxA = doc.createElement('div'); boxA.setAttribute('data-testid', 'videoPlayer');
+      const vA = doc.createElement('video'); vA.setAttribute('poster', 'https://pbs.twimg.com/ext_tw_video_thumb/6201/pu/img/a.jpg'); boxA.appendChild(vA);
+      const boxB = doc.createElement('div'); boxB.setAttribute('data-testid', 'videoPlayer');
+      const vB = doc.createElement('video'); vB.setAttribute('poster', 'https://pbs.twimg.com/ext_tw_video_thumb/6202/pu/img/b.jpg'); boxB.appendChild(vB);
+      art.appendChild(boxA); art.appendChild(boxB); doc.body.appendChild(art);
+      const hitA = eapi.resolveMediaForBox({ id: 't1', user: 'a' }, boxA, art);
+      eq(hitA && hitA.url, 'https://video.twimg.com/ext_tw_video/6201/vid/one.mp4', 'v0.5.4：perf 资源按媒体 ID 精确命中');
+      const hitB = eapi.resolveMediaForBox({ id: 't2', user: 'b' }, boxB, art);
+      eq(hitB, null, 'v0.5.4：媒体 ID 不匹配不串号，且多视频框不做全局兜底');
+      art.remove();
+      pmap.clear(); eapi.resetVideoCache();
+      try { env.dom.window.close(); } catch (e) { /* ignore */ }
+    }
+  }
+
+  // ④ 纯 JS .m3u8 解析与 4 并发分片合并 / 独立音轨 / 失败 abort
+  {
+    const mkHlsEnv = () => {
+      const files = {}, calls = [], aborted = [], progressCalls = [];
+      let maxActive = 0, active = 0, blobCreated = 0, lastBlob = null, anchorClicks = [], stateLog = [];
+      const env = bootWith((w) => {
+        w.URL.createObjectURL = (blob) => { blobCreated += 1; lastBlob = blob; return 'blob:mock-' + blobCreated; };
+        w.URL.revokeObjectURL = () => {};
+        w.HTMLAnchorElement.prototype.click = function () { anchorClicks.push({ href: this.getAttribute('href') || this.href, download: this.download }); };
+        w.GM_download = undefined;
+        w.GM_xmlhttpRequest = function (cfg) {
+          calls.push(cfg.url);
+          const spec = files[cfg.url];
+          let finished = false;
+          active += 1; if (active > maxActive) maxActive = active;
+          const handle = { abort() {
+            if (finished) return; finished = true; clearTimeout(timer); active -= 1; aborted.push(cfg.url);
+            if (typeof cfg.onabort === 'function') cfg.onabort();
+          } };
+          const delay = (spec && spec.delay) || 8;
+          const timer = setTimeout(() => {
+            if (finished) return;
+            if (!spec || spec.error) { finished = true; active -= 1; if (typeof cfg.onerror === 'function') cfg.onerror(new Error('mock error')); return; }
+            finished = true; active -= 1;
+            if (cfg.responseType === 'blob') cfg.onload({ status: 200, response: new w.Blob([spec.text || 'x'], { type: 'application/octet-stream' }) });
+            else if (cfg.responseType === 'arraybuffer') cfg.onload({ status: 200, response: spec.buffer || new w.Uint8Array([1, 2, 3, 4]).buffer });
+            else cfg.onload({ status: 200, responseText: spec.text || '' });
+          }, delay);
+          return handle;
+        };
+      });
+      return { env, files, calls, get aborted() { return aborted; }, get maxActive() { return maxActive; },
+        get blobCreated() { return blobCreated; }, get lastBlob() { return lastBlob; },
+        get anchorClicks() { return anchorClicks; }, get stateLog() { return stateLog; }, progressCalls };
+    };
+
+    const masterUrl = 'https://video.twimg.com/ext_tw_video/123/vid/master.m3u8';
+    const highUrl = 'https://video.twimg.com/ext_tw_video/123/vid/high/pl.m3u8';
+    const masterText = [
+      '#EXTM3U', '#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360', 'low/pl.m3u8',
+      '#EXT-X-STREAM-INF:BANDWIDTH=2500000,RESOLUTION=1280x720', 'high/pl.m3u8',
+      '#EXT-X-STREAM-INF:BANDWIDTH=9000000,RESOLUTION=1920x1080', 'https://evil.example.com/fake.m3u8',
+    ].join('\n');
+    const parsedMaster = api.parseM3u8(masterText, masterUrl);
+    eq(parsedMaster.isMaster, true, 'v0.5.4：parseM3u8 识别 master');
+    eq(parsedMaster.variants.length, 2, 'v0.5.4：parseM3u8 过滤非白名单 variant');
+    const topVariant = api.pickMasterVariant(parsedMaster);
+    eq(topVariant && topVariant.url, highUrl, 'v0.5.4：pickMasterVariant 按码率/分辨率选最高清');
+
+    // 单轨 fMP4：init + 5 分片，4 并发合并 Blob
+    const hEnv = mkHlsEnv();
+    hEnv.files[masterUrl] = { text: masterText, delay: 2 };
+    hEnv.files[highUrl] = { text: ['#EXTM3U', '#EXT-X-MAP:URI="init.mp4"', '#EXTINF:2,', 'seg0.m4s', '#EXTINF:2,', 'seg1.m4s', '#EXTINF:2,', 'seg2.m4s', '#EXTINF:2,', 'seg3.m4s', '#EXTINF:2,', 'seg4.m4s'].join('\n'), delay: 2 };
+    hEnv.files['https://video.twimg.com/ext_tw_video/123/vid/high/init.mp4'] = { buffer: new hEnv.env.win.Uint8Array([1, 1, 1, 1]).buffer, delay: 12 };
+    for (let i = 0; i < 5; i++) hEnv.files['https://video.twimg.com/ext_tw_video/123/vid/high/seg' + i + '.m4s'] = { buffer: new hEnv.env.win.Uint8Array([2, 2, 2, 2]).buffer, delay: 15 };
+    const hApi = hEnv.env.win.__xuiEnhancer;
+    const p1 = hApi.downloadHlsMuxed(masterUrl, { meta: { user: 'alice', id: '123' }, idx: 1, onState: (s) => hEnv.stateLog.push(s) }, (d, t) => hEnv.progressCalls.push([d, t]));
+    const blob1 = await p1;
+    eq(hEnv.maxActive, 4, 'v0.5.4：HLS 分片下载并发上限 4');
+    ok(hEnv.progressCalls.length === 6 && hEnv.progressCalls[hEnv.progressCalls.length - 1][0] === 6 &&
+      hEnv.progressCalls[hEnv.progressCalls.length - 1][1] === 6, 'v0.5.4：HLS 进度回调 d/t 完整');
+    ok(blob1 && hEnv.blobCreated === 1 && blob1.size === 24, 'v0.5.4：init + 5 分片合并为单个 Blob（4×6=24）');
+    ok(hEnv.lastBlob && hEnv.lastBlob.type === 'video/mp4', 'v0.5.4：fMP4 合并 Blob 类型 video/mp4');
+    eq(hEnv.anchorClicks[0] && hEnv.anchorClicks[0].download, 'alice_123_1.mp4', 'v0.5.4：HLS 合并后按 用户名_推文ID_序号.mp4 下载');
+    ok(hEnv.stateLog.indexOf('done') >= 0, 'v0.5.4：HLS 下载完成回调 onState done');
+    try { hEnv.env.dom.window.close(); } catch (e) { /* ignore */ }
+
+    // 独立音轨：抛出 AUDIO_SEPARATE → 弹选择框、不产出无声视频；点「仅下载视频轨」再合并下载
+    const aEnv = mkHlsEnv();
+    const audioMasterUrl = 'https://video.twimg.com/ext_tw_video/124/vid/master.m3u8';
+    const audioVideoUrl = 'https://video.twimg.com/ext_tw_video/124/vid/video.m3u8';
+    aEnv.files[audioMasterUrl] = { text: ['#EXTM3U', '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="en",URI="audio.m3u8"', '#EXT-X-STREAM-INF:BANDWIDTH=1500000,RESOLUTION=1280x720', 'video.m3u8'].join('\n'), delay: 2 };
+    aEnv.files[audioVideoUrl] = { text: ['#EXTM3U', '#EXT-X-MAP:URI="init.mp4"', '#EXTINF:2,', 'v0.m4s'].join('\n'), delay: 2 };
+    aEnv.files['https://video.twimg.com/ext_tw_video/124/vid/init.mp4'] = { buffer: new aEnv.env.win.Uint8Array([5, 5, 5, 5]).buffer, delay: 8 };
+    aEnv.files['https://video.twimg.com/ext_tw_video/124/vid/v0.m4s'] = { buffer: new aEnv.env.win.Uint8Array([6, 6, 6, 6]).buffer, delay: 8 };
+    const aApi = aEnv.env.win.__xuiEnhancer;
+    let sepErr = null;
+    try { await aApi.downloadHlsMuxed(audioMasterUrl, { meta: { user: 'bob', id: '124' }, idx: 1 }); }
+    catch (e) { sepErr = e; }
+    eq(sepErr && sepErr.code, 'AUDIO_SEPARATE', 'v0.5.4：音画分离抛 AUDIO_SEPARATE，不静默合并无声视频');
+    const aDoc = aEnv.env.win.document;
+    const aArt = aDoc.createElement('article'); aArt.setAttribute('data-testid', 'tweet');
+    const aName = aDoc.createElement('div'); aName.setAttribute('data-testid', 'User-Name');
+    const aLink = aDoc.createElement('a'); aLink.setAttribute('href', '/bob/status/124'); aName.appendChild(aLink); aArt.appendChild(aName);
+    const aBox = aDoc.createElement('div'); aBox.setAttribute('data-testid', 'videoPlayer');
+    aBox.getBoundingClientRect = () => ({ left: 10, top: 10, right: 310, bottom: 210, width: 300, height: 200 });
+    const aVid = aDoc.createElement('video'); aVid.setAttribute('src', audioMasterUrl);
+    aBox.appendChild(aVid); aArt.appendChild(aBox); aDoc.body.appendChild(aArt);
+    const aShadow = aDoc.getElementById('xui-host').shadowRoot;
+    const aFloat = aShadow.querySelector('.xui-float-dl');
+    aBox.dispatchEvent(new aEnv.env.win.MouseEvent('pointerover', { bubbles: true }));
+    aFloat.click();
+    await wait(40);
+    const sepBox = aShadow.querySelector('.xui-hlsinfo');
+    ok(!!sepBox && !!sepBox.querySelector('.xui-hlsvideodl'), 'v0.5.4：音画分离弹出选择框（含仅下载视频轨按钮）');
+    eq(aEnv.anchorClicks.length, 0, 'v0.5.4：音画分离不直接产出无声视频下载');
+    eq(sepBox && sepBox.querySelector('.xui-hlsurl') && sepBox.querySelector('.xui-hlsurl').value, audioMasterUrl, 'v0.5.4：选择框展示最高清 master m3u8');
+    if (sepBox && sepBox.querySelector('.xui-hlsvideodl')) sepBox.querySelector('.xui-hlsvideodl').click();
+    await wait(80);
+    ok(aEnv.anchorClicks.length === 1 && aEnv.anchorClicks[0].download === 'bob_124_1.mp4', 'v0.5.4：点击仅下载视频轨后再拉分片合并下载');
+    try { aEnv.env.dom.window.close(); } catch (e) { /* ignore */ }
+
+    // 失败 abort 回收：一个分片失败时中止其余在途请求，不产出 Blob/下载
+    const fEnv = mkHlsEnv();
+    const failPl = 'https://video.twimg.com/ext_tw_video/125/vid/pl.m3u8';
+    fEnv.files[failPl] = { text: ['#EXTM3U', '#EXTINF:2,', 's0.m4s', '#EXTINF:2,', 's1.m4s', '#EXTINF:2,', 's2.m4s', '#EXTINF:2,', 's3.m4s', '#EXTINF:2,', 's4.m4s'].join('\n'), delay: 2 };
+    fEnv.files['https://video.twimg.com/ext_tw_video/125/vid/s0.m4s'] = { error: true, delay: 4 };
+    for (let i = 1; i < 5; i++) fEnv.files['https://video.twimg.com/ext_tw_video/125/vid/s' + i + '.m4s'] = { buffer: new fEnv.env.win.Uint8Array([3, 3]).buffer, delay: 120 };
+    const fApi = fEnv.env.win.__xuiEnhancer;
+    let failErr = null;
+    try { await fApi.downloadHlsMuxed(failPl, { meta: { user: 'c', id: '125' }, idx: 1 }); }
+    catch (e) { failErr = e; }
+    ok(!!failErr, 'v0.5.4：HLS 分片失败 Promise 拒绝');
+    await wait(20);
+    ok(fEnv.aborted.length >= 1, 'v0.5.4：分片失败自动 abort 其余在途请求');
+    eq(fEnv.blobCreated, 0, 'v0.5.4：分片失败不创建 Blob');
+    eq(fEnv.anchorClicks.length, 0, 'v0.5.4：分片失败不触发下载');
+    try { fEnv.env.dom.window.close(); } catch (e) { /* ignore */ }
+  }
+
+  // ⑤ triggerDownload：GM_download 失败自动降级 GM_xmlhttpRequest blob；成功时不重复触发
+  {
+    const mkDlEnv = (dlBehavior) => {
+      const log = { states: [], xhr: [], blobs: 0, anchors: [], downloadCalls: [] };
+      const env = bootWith((w) => {
+        w.URL.createObjectURL = () => { log.blobs += 1; return 'blob:dl-' + log.blobs; };
+        w.URL.revokeObjectURL = () => {};
+        w.HTMLAnchorElement.prototype.click = function () { log.anchors.push({ href: this.getAttribute('href') || this.href, download: this.download }); };
+        w.GM_download = function (cfg) {
+          log.downloadCalls.push(cfg);
+          if (dlBehavior === 'throw') throw new Error('sync');
+          setTimeout(() => {
+            if (dlBehavior === 'ok') { if (typeof cfg.onload === 'function') cfg.onload(); }
+            else if (dlBehavior === 'error') { if (typeof cfg.onerror === 'function') cfg.onerror({ error: 'net' }); }
+          }, 1);
+        };
+        w.GM_xmlhttpRequest = function (cfg) {
+          log.xhr.push(cfg);
+          setTimeout(() => {
+            if (cfg.responseType === 'blob') {
+              const blob = new w.Blob([new w.Uint8Array([9, 8, 7])], { type: 'image/jpeg' });
+              cfg.onload({ status: 200, response: blob });
+            }
+          }, 2);
+        };
+      });
+      return { env, log };
+    };
+    const mkPhotoArt = (w, url) => {
+      const d = w.document;
+      const art = d.createElement('article'); art.setAttribute('data-testid', 'tweet');
+      const un = d.createElement('div'); un.setAttribute('data-testid', 'User-Name');
+      const a = d.createElement('a'); a.setAttribute('href', '/alice/status/321'); un.appendChild(a); art.appendChild(un);
+      const box = d.createElement('div'); box.setAttribute('data-testid', 'tweetPhoto');
+      box.getBoundingClientRect = () => ({ left: 20, top: 20, right: 320, bottom: 220, width: 300, height: 200 });
+      const img = d.createElement('img'); img.setAttribute('src', url); box.appendChild(img); art.appendChild(box);
+      d.body.appendChild(art); return { art, box };
+    };
+    // GM_download 成功：只走级 1，不调 GM_xmlhttpRequest，不再触发 blob/anchor
+    const okEnv = mkDlEnv('ok');
+    const okApi = okEnv.env.win.__xuiEnhancer;
+    const okPhoto = mkPhotoArt(okEnv.env.win, 'https://pbs.twimg.com/media/OKDL?name=orig');
+    okPhoto.box.dispatchEvent(new okEnv.env.win.MouseEvent('pointerover', { bubbles: true }));
+    const okBtn = okEnv.env.win.document.getElementById('xui-host').shadowRoot.querySelector('.xui-float-dl');
+    okBtn.click();
+    await wait(30);
+    eq(okEnv.log.downloadCalls.length, 1, 'v0.5.4：GM_download 级 1 被调用');
+    eq(okEnv.log.xhr.length, 0, 'v0.5.4：GM_download 成功时不触发 GM_xmlhttpRequest 降级');
+    eq(okEnv.log.blobs + okEnv.log.anchors.length, 0, 'v0.5.4：GM_download 成功时不重复触发 blob/anchor');
+    eq(okEnv.log.states.length, 0, 'v0.5.4：triggerDownload 内部三态由按钮回调驱动（无外部 report 不报错）');
+    try { okEnv.env.dom.window.close(); } catch (e) { /* ignore */ }
+
+    // GM_download 失败 → 级 2 blob → createObjectURL + clickAnchor(obj,true)
+    for (const mode of ['error', 'throw']) {
+      const fb = mkDlEnv(mode);
+      const fbApi = fb.env.win.__xuiEnhancer;
+      const fbPhoto = mkPhotoArt(fb.env.win, 'https://pbs.twimg.com/media/FBDL?name=orig');
+      fbPhoto.box.dispatchEvent(new fb.env.win.MouseEvent('pointerover', { bubbles: true }));
+      const fbBtn = fb.env.win.document.getElementById('xui-host').shadowRoot.querySelector('.xui-float-dl');
+      fbBtn.click();
+      await wait(40);
+      eq(fb.log.xhr.length, 1, 'v0.5.4：GM_download ' + mode + ' 后降级 GM_xmlhttpRequest 一次');
+      ok(fb.log.xhr[0] && fb.log.xhr[0].method === 'GET' && fb.log.xhr[0].responseType === 'blob' && fb.log.xhr[0].timeout === 180000,
+        'v0.5.4：blob 降级使用 GET + responseType blob + 180s 超时');
+      ok(fb.log.xhr[0] && fb.log.xhr[0].url.indexOf('https://pbs.twimg.com/') === 0, 'v0.5.4：blob 降级只向白名单 pbs.twimg.com 发起');
+      eq(fb.log.blobs, 1, 'v0.5.4：blob 成功创建本地 ObjectURL');
+      ok(fb.log.anchors.length === 1 && fb.log.anchors[0].href.indexOf('blob:') === 0 &&
+        fb.log.anchors[0].download === 'alice_321_1.jpg', 'v0.5.4：blob 经 clickAnchor(..., true) 保存为 用户名_推文ID_序号.jpg');
+      try { fb.env.dom.window.close(); } catch (e) { /* ignore */ }
+    }
+  }
+
+  // ⑥ 本体 card.wrapper 视频放行 / 引用卡片视频排除；详情页 tweetMeta 防污染；reconcileRoute 不秒删 hlsBox
+  {
+    const art1 = doc.createElement('article'); art1.setAttribute('data-testid', 'tweet');
+    const card1 = doc.createElement('div'); card1.setAttribute('data-testid', 'card.wrapper');
+    const vp1 = doc.createElement('div'); vp1.setAttribute('data-testid', 'videoPlayer');
+    vp1.appendChild(doc.createElement('video')); card1.appendChild(vp1); art1.appendChild(card1); doc.body.appendChild(art1);
+    eq(api.ownMediaBoxes(art1).length, 1, 'v0.5.4：本体推文 Video/Unified/Amplify Card 视频放行');
+    art1.remove();
+
+    const art2 = doc.createElement('article'); art2.setAttribute('data-testid', 'tweet');
+    const quote2 = doc.createElement('div'); quote2.setAttribute('data-testid', 'quoteTweet');
+    const card2 = doc.createElement('div'); card2.setAttribute('data-testid', 'card.wrapper');
+    const vp2 = doc.createElement('div'); vp2.setAttribute('data-testid', 'videoPlayer');
+    vp2.appendChild(doc.createElement('video')); card2.appendChild(vp2); quote2.appendChild(card2); art2.appendChild(quote2); doc.body.appendChild(art2);
+    eq(api.ownMediaBoxes(art2).length, 0, 'v0.5.4：引用推文卡片视频仍被排除');
+    art2.remove();
+
+    // 详情页 tweetMeta：引用推文链接/正文链接不污染主推文
+    const detail = doc.createElement('article'); detail.setAttribute('data-testid', 'tweet');
+    const quote = doc.createElement('div'); quote.setAttribute('data-testid', 'quoteTweet');
+    const quoteLink = doc.createElement('a'); quoteLink.setAttribute('href', '/bob/status/999');
+    const quoteTime = doc.createElement('time'); quoteLink.appendChild(quoteTime); quote.appendChild(quoteLink); detail.appendChild(quote);
+    const ownLink = doc.createElement('a'); ownLink.setAttribute('href', '/alice/status/123456');
+    const ownTime = doc.createElement('time'); ownLink.appendChild(ownTime); detail.appendChild(ownLink);
+    const text = doc.createElement('div'); text.setAttribute('data-testid', 'tweetText');
+    const textLink = doc.createElement('a'); textLink.setAttribute('href', '/evil/status/888'); text.appendChild(textLink); detail.appendChild(text);
+    doc.body.appendChild(detail);
+    const dm = api.tweetMeta(detail);
+    eq(dm.user + '/' + dm.id, 'alice/123456', 'v0.5.4：详情页 tweetMeta 不被引用推文/正文链接污染');
+    detail.remove();
+
+    // 评论区回复 article 不套用 location.pathname 焦点 id
+    const pc = doc.createElement('div'); pc.setAttribute('data-testid', 'primaryColumn');
+    const focusArt = doc.createElement('article'); focusArt.setAttribute('data-testid', 'tweet');
+    const replyArt = doc.createElement('article'); replyArt.setAttribute('data-testid', 'tweet');
+    pc.appendChild(focusArt); pc.appendChild(replyArt); doc.body.appendChild(pc);
+    const prevUrl = win.location.pathname;
+    win.history.pushState({}, '', '/alice/status/123456');
+    await wait(30);
+    eq(api.tweetMeta(replyArt).id, 'tweet', 'v0.5.4：评论区回复 article 不被 location.pathname 焦点 id 污染');
+    win.history.pushState({}, '', prevUrl || '/home');
+    await wait(450);
+    pc.remove();
+
+    api.showHlsInfo('https://video.twimg.com/x/keep.m3u8');
+    const keepBox = sr.querySelector('.xui-hlsinfo');
+    ok(!!keepBox && keepBox.querySelector('.xui-hlsurl').value === 'https://video.twimg.com/x/keep.m3u8', 'v0.5.4：showHlsInfo 创建 HLS 框');
+    api.onRoute();
+    await wait(480);
+    ok(!!sr.querySelector('.xui-hlsinfo') && sr.querySelector('.xui-hlsinfo').querySelector('.xui-hlsurl').value === 'https://video.twimg.com/x/keep.m3u8',
+      'v0.5.4：reconcileRoute 不再秒删 hlsBox');
+    const closeBtn = sr.querySelector('.xui-hlsinfo .xui-hlsclose');
+    if (closeBtn) closeBtn.click();
+  }
+}
+
 
 function finish(dom) {
   try { dom.window.close(); } catch (e) { /* ignore */ }

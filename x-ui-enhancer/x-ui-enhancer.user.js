@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X UI Enhancer · 放大字号 + 时间线 + 去噪 + 媒体下载
 // @namespace    zoodle-scripts/x-ui-enhancer
-// @version      0.5.3
+// @version      0.5.4
 // @description  放大 X/Twitter 字号、加宽时间线、行高与加粗、媒体自适应；三大去噪（推广/页面杂物/布局精简）；多图九宫格与媒体下载（流式视频拦截 GraphQL 取 mp4 直链）。右下角胶囊按钮就地展开分类式设置浮层（可拖动/可隐藏/记忆位置），实时生效并持久化，支持导出/导入。
 // @author       zoodle-scripts
 // @match        https://x.com/*
@@ -21,7 +21,7 @@
 // @noframes
 // ==/UserScript==
 /*
- * X UI Enhancer v0.5.3
+ * X UI Enhancer v0.5.4
  * 单文件用户脚本，分层结构：
  *   ① 常量与配置 Schema   ② 样式引擎   ③ 布局与主题   ④ 网络旁听与下载
  *   ⑤ 推文截图引擎        ⑥ DOM 增量引擎   ⑦ 声明式设置面板   ⑧ 路由与启动
@@ -31,7 +31,7 @@
  * 仅在用户点击下载 / 截图时向 X 的 CDN 请求该媒体文件本身。
  */
 (function () {
-  'use strict'; const VERSION = '0.5.3'; const STORE_KEY = 'xui-settings-v2';
+  'use strict'; const VERSION = '0.5.4'; const STORE_KEY = 'xui-settings-v2';
   const CAT_IDS = ['read', 'width', 'denoise', 'media', 'advanced'];
   // ===========================================================================
   // ① 常量与配置 Schema
@@ -462,7 +462,13 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   function inQuotedOrCard(b, art) {
     try {
       if (!b || !b.closest) return false;
-      if (b.closest('[data-testid="card.wrapper"]')) return true;
+      const card = b.closest('[data-testid="card.wrapper"]');
+      if (card) {
+        const inQuote = !!card.closest('[data-testid="quoteTweet"]') || !!(art && b.closest('article') !== art);
+        const isVideo = !!(card.querySelector && card.querySelector('[data-testid="videoPlayer"], [data-testid="videoComponent"], video'));
+        if (inQuote || !isVideo) return true;
+        return false; // 本体推文的 Video / Unified / Amplify Card 视频放行
+      }
       const link = b.closest('div[role="link"]');
       if (!link) return false;
       if (art && !(art.contains && art.contains(link))) return false;
@@ -527,21 +533,29 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     } catch (e) { return null; }
   }
   const posterFor = (box) => attempt(() => {
-    if (!box || !box.querySelector) return '';
-    const img = box.querySelector('img[src]');
-    if (img) { const u = img.getAttribute('src') || img.src; if (u) return origImage(u); }
-    const v = box.querySelector('video[poster]');
-    if (v && v.getAttribute('poster')) return origImage(v.getAttribute('poster'));
-    for (const d of box.querySelectorAll('div[style*="background-image"]')) {
+    if (!box) return '';
+    const vids = []; if (box.matches && box.matches('video')) vids.push(box);
+    if (box.querySelectorAll) for (const v of box.querySelectorAll('video[poster]')) vids.push(v);
+    for (const v of vids) { const p = v && v.getAttribute && v.getAttribute('poster'); if (p) return origImage(p); }
+    if (box.querySelectorAll) for (const d of box.querySelectorAll('div[style*="background-image"]')) {
       const m = String(d.getAttribute('style') || '').match(/background-image\s*:\s*url\((['"]?)(.*?)\1\)/i);
       if (m && m[2]) return origImage(m[2]);
     }
-    return '';
+    const imgs = []; if (box.matches && box.matches('img')) imgs.push(box);
+    if (box.querySelectorAll) for (const im of box.querySelectorAll('img[src]')) imgs.push(im);
+    let fallback = '';
+    for (const im of imgs) {
+      const u = im && (im.getAttribute('src') || im.src); if (!u) continue;
+      if (/pbs\.twimg\.com/i.test(u)) return origImage(u);
+      if (!fallback) fallback = u;
+    }
+    return fallback ? origImage(fallback) : '';
   }, '');
   function boxUrl(box) {
     try {
       if (box.matches && box.matches('[data-testid="tweetPhoto"]')) { const img = box.querySelector('img'); if (img && img.src) return { kind: 'image', url: origImage(img.src) }; }
-      const v = box.querySelector('video'), u = v ? videoSrc(v) : null;
+      const v = (box.matches && box.matches('video')) ? box : box.querySelector('video');
+      const u = v ? videoSrc(v) : null;
       if (u) return { kind: isM3u8Url(u) ? 'hls' : 'video', url: u };
     } catch (e) { /* ignore */ }
     return null;
@@ -549,22 +563,67 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   function tweetMeta(article) {
     let id = '', user = '';
     try {
-      const root = article || document; const hrefOf = (n) => (n && (n.getAttribute('href') || n.href || '')) || '';
-      const hasUN = !!(root.querySelector && root.querySelector('[data-testid="User-Name"]'));
-      let link = hasUN && root.querySelector('[data-testid="User-Name"] a[href*="/status/"]');
-      if (!link && hasUN && root.querySelectorAll) for (const c of root.querySelectorAll('a[href*="/status/"]')) { if (!(c.closest && c.closest('[data-testid="card.wrapper"], div[role="link"]'))) { link = c; break; } }
-      if (!hasUN) {
-        // 媒体 Tab 格子无 article / User-Name：从格子内或自身/祖先状态链接同时解析 user 与 id
-        if (!link && root.matches && root.matches('a[href*="/status/"]')) link = root;
-        if (!link && root.querySelector) link = root.querySelector('a[href*="/status/"]');
-        if (!link && root.closest) link = root.closest('a[href*="/status/"]');
-        const um = hrefOf(link).match(/\/([A-Za-z0-9_]+)\/status\/(\d+)/);
-        if (um) { user = um[1]; id = um[2]; }
-      } else {
-        const m = hrefOf(link).match(/\/status\/(\d+)/); if (m) id = m[1];
-        const un = root.querySelector('[data-testid="User-Name"] a[href^="/"]');
-        if (un) { const uh = hrefOf(un), um = uh.match(/^\/([A-Za-z0-9_]+)(?:\/status\/|\/?$)/); user = um ? um[1] : uh.replace(/\//g, '').split('?')[0]; }
-        if (!id) { const pm = String((typeof location !== 'undefined' && location.pathname) || '').match(/\/status\/(\d+)/); if (pm) id = pm[1]; }
+      const root = article || document;
+      const hrefOf = (n) => (n && (n.getAttribute('href') || n.href || '')) || '';
+      const inBad = (n) => !!(n && n.closest && n.closest('[data-testid="quoteTweet"], [data-testid="card.wrapper"], [data-testid="tweetText"]'));
+      const parseLink = (link) => {
+        if (!link) return false; const href = hrefOf(link);
+        const full = href.match(/\/([A-Za-z0-9_]+)\/status\/(\d+)/);
+        if (full) { user = full[1]; id = full[2]; return true; }
+        const only = href.match(/\/status\/(\d+)/); if (only) { id = only[1]; return true; }
+        return false;
+      };
+      // ① 推文内非引用 <time> 的祖先状态链接
+      if (root.querySelectorAll) {
+        for (const te of root.querySelectorAll('time')) {
+          const link = te.closest && te.closest('a[href*="/status/"]');
+          if (!link || inBad(link)) continue;
+          if (link.closest && link.closest('div[role="link"]') && link.closest('div[role="link"]') !== root && link.closest('div[role="link"]').querySelector && link.closest('div[role="link"]').querySelector('[data-testid="tweetText"], [data-testid="User-Name"]')) continue;
+          if (parseLink(link)) break;
+        }
+      }
+      // ② 最外层 User-Name 内的非引用状态链接
+      if (!id && root.querySelectorAll) {
+        let un = null;
+        for (const n of root.querySelectorAll('[data-testid="User-Name"]')) {
+          if (inBad(n)) continue;
+          if (n.parentElement && n.parentElement.closest && n.parentElement.closest('[data-testid="User-Name"]')) continue;
+          un = n; break;
+        }
+        if (un) {
+          let link = null;
+          for (const a of un.querySelectorAll('a[href*="/status/"]')) { if (!inBad(a)) { link = a; break; } }
+          if (link) parseLink(link);
+          if (!user) {
+            const uh = un.querySelector('a[href^="/"]');
+            if (uh) { const h = hrefOf(uh), um = h.match(/^\/([A-Za-z0-9_]+)(?:\/status\/|\/?$)/); user = um ? um[1] : h.replace(/\//g, '').split('?')[0]; }
+          }
+        }
+      }
+      // ③ 其它排除引用 / 卡片 / 正文的状态链接
+      if (!id) {
+        if (root.matches && root.matches('a[href*="/status/"]') && !inBad(root)) parseLink(root);
+        if (!id && root.querySelectorAll) {
+          for (const a of root.querySelectorAll('a[href*="/status/"]')) {
+            if (inBad(a)) continue;
+            if (a.closest && a.closest('div[role="link"]') && a.closest('div[role="link"]').querySelector && a.closest('div[role="link"]').querySelector('[data-testid="tweetText"], [data-testid="User-Name"]')) continue;
+            if (root !== document && a.closest && a.closest('article') && a.closest('article') !== root) continue;
+            if (parseLink(a)) break;
+          }
+        }
+        if (!id && !user && root.closest) { const p = root.closest('a[href*="/status/"]'); if (p && !inBad(p)) parseLink(p); }
+      }
+      // 详情页主焦点才回退 location.pathname，绝不套给评论区回复 article
+      if (!id) {
+        const pm = String((typeof location !== 'undefined' && location.pathname) || '').match(/\/status\/(\d+)/);
+        if (pm) {
+          const rootIsDoc = root === document;
+          const noLinks = !root.querySelector || !root.querySelector('a[href*="/status/"]');
+          const pc = document.querySelector('[data-testid="primaryColumn"]');
+          const first = pc && pc.querySelector('article[data-testid="tweet"], article');
+          const isFocus = !rootIsDoc && !!article && noLinks && (!first || first === article);
+          if (rootIsDoc || isFocus) id = pm[1];
+        }
       }
     } catch (e) { /* ignore */ }
     return { user: user || 'author', id: id || 'tweet' };
@@ -575,14 +634,16 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       for (const box of ownPhotos(article)) { const img = box.querySelector('img'); if (img && img.src) push('image', origImage(img.src)); }
       const videoBoxes = [];
       for (const box of ownMediaBoxes(article)) {
-        const v = box.querySelector('video'); if (!v) continue; videoBoxes.push(box); const u = videoSrc(v);
+        const v = (box.matches && box.matches('video')) ? box : box.querySelector('video'); if (!v) continue;
+        videoBoxes.push(box); const u = videoSrc(v);
         if (u && !isM3u8Url(u)) push('video', u);
       }
       if (settings.videoDownload && videoBoxes.length) {
         const meta = tweetMeta(article);
         for (const box of videoBoxes) {
-          const v = box.querySelector('video'), u = v ? videoSrc(v) : null; if (u && !isM3u8Url(u)) continue;
-          const cv = resolveVideoFromCache(meta.id, posterFor(box)); if (cv && cv.kind === 'mp4') push('video', cv.url);
+          const v = (box.matches && box.matches('video')) ? box : box.querySelector('video'), u = v ? videoSrc(v) : null;
+          if (u && !isM3u8Url(u)) continue;
+          const cv = resolveMediaForBox(meta, box, article); if (cv && cv.kind === 'mp4') push('video', cv.url);
         }
       }
     } catch (e) { /* ignore */ }
@@ -621,12 +682,25 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       while (videoCache.pool.length > VIDEO_POOL_LIMIT) { const old = videoCache.pool.shift(); if (old) videoCache.poolSeen.delete(old.url); }
     }
   }
-  // GraphQL 显式迭代栈：跳过不可能含媒体的子树，避免深递归爆栈
-  const GRAPHQL_SKIP_KEYS = new Set(['video_info', 'user_results', 'clientEventInfo', 'ext', 'card_platform']);
-  const mediaNumFromUrl = (u) => {
-    const m = String(u || '').match(/(?:ext_tw_video_thumb|amplify_video_thumb|tweet_video_thumb|amplify_video)\/(\d+)/);
+  // 严格白名单：HLS 分片 / 音视频直链只允许 https://video.twimg.com/
+  function safeTwUrl(raw, base) {
+    try {
+      const s = String(raw == null ? '' : raw).trim(); if (!s) return '';
+      const u = new URL(s, base || 'https://video.twimg.com/');
+      if (u.protocol !== 'https:') return '';
+      if (u.hostname !== 'video.twimg.com') return '';
+      if (u.port && u.port !== '443') return '';
+      if (u.username || u.password) return '';
+      return u.href;
+    } catch (e) { return ''; }
+  }
+  function twMediaId(u) {
+    const m = String(u || '').match(/\/(?:ext_tw_video_thumb|amplify_video_thumb|tweet_video_thumb|ext_tw_video|amplify_video|tweet_video)\/([A-Za-z0-9_]+)/);
     return m ? m[1] : '';
-  };
+  }
+  const mediaNumFromUrl = (u) => twMediaId(u);
+  // GraphQL 显式迭代栈：跳过不可能含媒体的子树，避免深递归爆栈
+  const GRAPHQL_SKIP_KEYS = new Set(['video_info', 'user_results', 'clientEventInfo', 'ext']);
   const isDigits = (s) => {
     if (typeof s !== 'string' || !s.length) return false;
     for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); if (c < 48 || c > 57) return false; }
@@ -643,10 +717,14 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       let id = inherited; if (typeof node.rest_id === 'string' && isDigits(node.rest_id)) id = node.rest_id;
       if (node.legacy && typeof node.legacy.id_str === 'string' && isDigits(node.legacy.id_str)) id = node.legacy.id_str;
       if (node.video_info && Array.isArray(node.video_info.variants)) {
-        const mediaId = mediaNumFromUrl(node.media_url_https) || (isDigits(node.id_str) ? node.id_str : '');
-        addVideoVariants(id, node.media_key || node.mediaKey, pickBestVariant(node.video_info.variants), mediaId);
+        const best = pickBestVariant(node.video_info.variants);
+        const mediaId = mediaNumFromUrl(node.media_url_https) || (best && twMediaId(best.url)) || (isDigits(node.id_str) ? node.id_str : '');
+        addVideoVariants(id, node.media_key || node.mediaKey, best, mediaId);
       }
-      for (const k of Object.keys(node)) if (!GRAPHQL_SKIP_KEYS.has(k)) { nodeStack.push(node[k]); idStack.push(id); }
+      if (typeof node.string_value === 'string' && node.string_value.indexOf('video_info') >= 0) {
+        try { const parsed = JSON.parse(node.string_value); if (parsed && typeof parsed === 'object') { nodeStack.push(parsed); idStack.push(id); } } catch (e) { /* ignore */ }
+      }
+      for (const k of Object.keys(node)) if (!GRAPHQL_SKIP_KEYS.has(k) && k !== 'string_value') { nodeStack.push(node[k]); idStack.push(id); }
     }
   }
   function ingestGraphqlObject(obj) { if (settings.videoDownload && !settings.paused) attempt(() => walkGraphql(obj, null)); }
@@ -659,21 +737,192 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       ingestGraphqlObject(JSON.parse(t));
     } catch (e) { /* ignore */ }
   }
+  function pickBestFromList(list) {
+    let mp4 = null, hls = null;
+    for (const v of list) {
+      if (!v) continue;
+      if (v.kind === 'mp4' && (!mp4 || v.bitrate > mp4.bitrate)) mp4 = v; else if (v.kind === 'hls' && !hls) hls = v;
+    }
+    return mp4 || hls || null;
+  }
+  function findVideoByMediaId(want) {
+    if (!want) return null;
+    const list = [];
+    for (const tid of Object.keys(videoCache.byTweet)) for (const v of videoCache.byTweet[tid]) if (v && v.mediaId === want) list.push(v);
+    for (const v of videoCache.pool) if (v && v.mediaId === want) list.push(v);
+    return pickBestFromList(list);
+  }
   function resolveVideoFromCache(id, poster) {
     if (!settings.videoDownload) return null;
+    const want = mediaNumFromUrl(poster);
     if (id && videoCache.byTweet[id] && videoCache.byTweet[id].length) {
-      const list = videoCache.byTweet[id], want = mediaNumFromUrl(poster), matched = want ? list.filter((v) => v && v.mediaId === want) : [];
-      let mp4 = null, hls = null;
-      for (const v of (matched.length ? matched : list)) {
-        if (!v) continue;
-        if (v.kind === 'mp4' && (!mp4 || v.bitrate > mp4.bitrate)) mp4 = v; else if (v.kind === 'hls' && !hls) hls = v;
-      }
-      return mp4 || hls || null;
+      const list = videoCache.byTweet[id], matched = want ? list.filter((v) => v && v.mediaId === want) : [];
+      if (!want) return pickBestFromList(list);
+      if (matched.length) return pickBestFromList(matched);
+      const cross0 = findVideoByMediaId(want); if (cross0) return cross0;
+      return pickBestFromList(list);
     }
-    if (id) return null; // 已知 id 未命中：绝不拿全局 pool 兜底
+    // 按 mediaId 跨表回退：消除推文 id 解析偏差导致的漏命中
+    if (want) { const hit = findVideoByMediaId(want); if (hit) return hit; }
+    if (id && id !== 'tweet') return null; // 已知但未缓存的 id：不拿全局 pool 兜底（防串号）
     let only = null;
     for (const v of videoCache.pool) { if (!v) continue; if (only && only.url !== v.url) return null; only = v; }
     return only;
+  }
+  // 猫抓式资源层嗅探：从 performance resource 条目回收 video.twimg.com 的 mp4 / m3u8
+  const PERF_MAP_LIMIT = 200, perfMediaMap = new Map(); let perfSeq = 0, perfObserver = null;
+  function ingestPerfEntries(entries) {
+    if (!entries || !entries.length) return;
+    for (const e of Array.from(entries)) {
+      const u = safeTwUrl(e && (e.name || e.url)); if (!u) continue;
+      if (/\.(?:m4s|ts|vtt|jpg|jpeg|png|webp|gif)(?:[?#]|$)/i.test(u)) continue;
+      const kind = (isM3u8Url(u) || /[?&]format=m3u8/i.test(u)) ? 'hls' : ((/\.mp4(?:[?#]|$)/i.test(u) || /[?&]format=mp4/i.test(u)) ? 'mp4' : '');
+      if (!kind) continue;
+      const old = perfMediaMap.get(u);
+      if (old) { old.seq = ++perfSeq; old.ts = Date.now(); continue; }
+      perfMediaMap.set(u, { url: u, kind, mediaId: twMediaId(u), seq: ++perfSeq, ts: Date.now(), claimed: false, claimedBy: '' });
+      while (perfMediaMap.size > PERF_MAP_LIMIT) {
+        let oldestKey = null, oldestSeq = Infinity;
+        for (const [k, v] of perfMediaMap) if (v.seq < oldestSeq) { oldestSeq = v.seq; oldestKey = k; }
+        if (oldestKey == null) break; perfMediaMap.delete(oldestKey);
+      }
+    }
+  }
+  function installPerfSniffer() {
+    try { if (typeof performance !== 'undefined' && isFn(performance.getEntriesByType)) ingestPerfEntries(performance.getEntriesByType('resource')); } catch (e) { /* ignore */ }
+    if (perfObserver || typeof PerformanceObserver === 'undefined') return;
+    try {
+      const cb = (items) => { try { ingestPerfEntries(items && isFn(items.getEntries) ? items.getEntries() : items); } catch (e) { /* ignore */ } };
+      try { perfObserver = new PerformanceObserver(cb); perfObserver.observe({ type: 'resource', buffered: true }); }
+      catch (e) { perfObserver = new PerformanceObserver(cb); perfObserver.observe({ entryTypes: ['resource'] }); }
+    } catch (e) { perfObserver = null; }
+  }
+  function boxMediaId(box) {
+    try {
+      if (!box) return ''; const urls = [];
+      const add = (u) => { if (u) urls.push(String(u)); };
+      if (box.matches && box.matches('video')) { add(box.getAttribute('poster')); add(box.getAttribute('src')); add(box.currentSrc); }
+      if (box.querySelectorAll) {
+        for (const v of box.querySelectorAll('video')) {
+          add(v.getAttribute('poster')); add(v.getAttribute('src')); add(v.currentSrc);
+          for (const s of v.querySelectorAll('source[src]')) add(s.getAttribute('src'));
+        }
+        for (const im of box.querySelectorAll('img[src]')) add(im.getAttribute('src'));
+        for (const d of box.querySelectorAll('div[style*="background-image"]')) {
+          const m = String(d.getAttribute('style') || '').match(/url\((['"]?)(.*?)\1\)/i); if (m) add(m[2]);
+        }
+      }
+      for (const u of urls) { const id = twMediaId(u); if (id) return id; }
+    } catch (e) { /* ignore */ }
+    return '';
+  }
+  function claimPerf(entry, by) { if (entry && !entry.claimed) { entry.claimed = true; entry.claimedBy = by || ''; } }
+  function perfCandidateByMediaId(want, by) {
+    if (!want) return null; const list = [];
+    for (const e of perfMediaMap.values()) if (e && e.mediaId === want) { list.push(e); claimPerf(e, by); }
+    if (!list.length) return null;
+    const mp4 = list.filter((e) => e.kind === 'mp4').sort((a, b) => b.seq - a.seq)[0];
+    const hls = list.filter((e) => e.kind === 'hls').sort((a, b) => b.seq - a.seq)[0];
+    const pick = mp4 || hls; return pick ? { kind: pick.kind, url: pick.url, bitrate: pick.kind === 'mp4' ? 2147483647 : 0, mediaId: pick.mediaId } : null;
+  }
+  function latestUnclaimedPerf(tweetId) {
+    let latest = null, count = 0;
+    for (const e of perfMediaMap.values()) {
+      if (!e || e.claimed) continue; count++;
+      if (!latest || e.seq > latest.seq) latest = e;
+    }
+    return { latest, count, tweetId: tweetId || '' };
+  }
+  // React Fiber / __reactProps$ 零网络兜底：只读扫描 box、内部 video 及 3 层祖先
+  function fiberVideoFallback(box) {
+    if (!settings.videoDownload || settings.paused || !box) return null;
+    try {
+      const roots = [];
+      const pushProps = (n) => {
+        if (!n || (typeof n !== 'object' && typeof n !== 'function')) return;
+        let keys = []; try { keys = Object.keys(n); } catch (e) { keys = []; }
+        for (const k of keys) if (k.indexOf('__reactProps$') === 0 || k.indexOf('__reactFiber$') === 0) roots.push({ node: n[k], fiber: k.indexOf('__reactFiber$') === 0 });
+      };
+      const cands = []; if (box && box.nodeType === 1) cands.push(box);
+      if (box && box.querySelectorAll) for (const v of box.querySelectorAll('video')) cands.push(v);
+      let anc = box && box.nodeType === 1 ? box : null;
+      for (let i = 0; i < 3 && anc; i++) { anc = anc.parentElement; if (anc && anc.nodeType === 1) cands.push(anc); }
+      for (const n of cands) pushProps(n);
+      if (!roots.length) return null;
+      const seen = typeof WeakSet === 'function' ? new WeakSet() : new Set();
+      const stack = roots.map((r) => ({ node: r.node, depth: 0, fiber: r.fiber, id: '' }));
+      let steps = 0, best = null;
+      while (stack.length && steps < 1200) {
+        const it = stack.pop(); steps++;
+        const node = it.node; if (!node || (typeof node !== 'object' && typeof node !== 'function')) continue;
+        if (seen.has(node)) continue; seen.add(node);
+        if (typeof Node !== 'undefined' && node instanceof Node) continue;
+        if (node.nodeType) continue;
+        let id = it.id;
+        if (typeof node.rest_id === 'string' && isDigits(node.rest_id)) id = node.rest_id;
+        if (node.legacy && typeof node.legacy.id_str === 'string' && isDigits(node.legacy.id_str)) id = node.legacy.id_str;
+        if (node.video_info && Array.isArray(node.video_info.variants)) {
+          const variants = [];
+          for (const v of node.video_info.variants) { if (!v || !safeTwUrl(v.url)) continue; variants.push(v); }
+          const pick = pickBestVariant(variants);
+          if (pick) {
+            const mediaId = twMediaId(node.media_url_https) || twMediaId(pick.url) || '';
+            addVideoVariants(id || '', node.media_key || node.mediaKey, pick, mediaId);
+            if (!best || (pick.kind === 'mp4' && best.kind !== 'mp4') || (pick.kind === best.kind && (pick.bitrate || 0) > (best.bitrate || 0))) best = pick;
+          }
+        }
+        if (it.fiber) {
+          if (node.memoizedProps) stack.push({ node: node.memoizedProps, depth: it.depth, fiber: false, id });
+          if (node.pendingProps && node.pendingProps !== node.memoizedProps) stack.push({ node: node.pendingProps, depth: it.depth, fiber: false, id });
+          if (node.return && it.depth < 15) stack.push({ node: node.return, depth: it.depth + 1, fiber: true, id });
+          continue;
+        }
+        if (Array.isArray(node)) {
+          for (let i = node.length - 1; i >= 0 && i < 300; i--) stack.push({ node: node[i], depth: it.depth, fiber: false, id });
+          continue;
+        }
+        let keys = []; try { keys = Object.keys(node); } catch (e) { keys = []; }
+        for (let i = keys.length - 1; i >= 0; i--) {
+          const k = keys[i];
+          if (k === 'return' || k === 'stateNode' || k === '_owner' || k === 'alternate' || k === 'ref') continue;
+          const val = node[k]; if (!val || (typeof val !== 'object' && typeof val !== 'function')) continue;
+          stack.push({ node: val, depth: it.depth, fiber: false, id });
+        }
+      }
+      return best;
+    } catch (e) { return null; }
+  }
+  function resolveMediaForBox(meta, box, article) {
+    try {
+      if (!settings.videoDownload || settings.paused) return null;
+      if (!box && !article) return null;
+      const tid = meta && meta.id ? meta.id : '';
+      const poster = box ? posterFor(box) : '';
+      const want = box ? (boxMediaId(box) || mediaNumFromUrl(poster)) : '';
+      let best = null;
+      const consider = (cand) => {
+        if (!cand || !cand.url) return;
+        if (!best) { best = cand; return; }
+        if (cand.kind === 'mp4' && best.kind !== 'mp4') { best = cand; return; }
+        if (cand.kind === best.kind && cand.kind === 'mp4' && (cand.bitrate || 0) > (best.bitrate || 0)) best = cand;
+      };
+      const cached = resolveVideoFromCache(tid, poster);
+      consider(cached);
+      if (want) consider(perfCandidateByMediaId(want, tid));
+      if (!cached) {
+        const fb = box ? fiberVideoFallback(box) : null;
+        consider(fb);
+      }
+      // 无媒体 ID 的唯一兜底：仅当推文仅 1 个视频框且全局仅 1 个未认领 perf 条目
+      if (!want && box) {
+        const vboxes = article ? ownMediaBoxes(article).filter((b) => (b.matches && b.matches('video')) || (b.querySelector && b.querySelector('video'))) : [box];
+        if (vboxes.length === 1 && (vboxes[0] === box || article)) {
+          const un = latestUnclaimedPerf(tid);
+          if (un.count === 1 && un.latest) { claimPerf(un.latest, tid); consider({ kind: un.latest.kind, url: un.latest.url, bitrate: un.latest.kind === 'mp4' ? 2147483647 : 0, mediaId: un.latest.mediaId }); }
+        }
+      }
+      return best;
+    } catch (e) { return null; }
   }
   const isGraphqlUrl = (u) => typeof u === 'string' && u.indexOf('/graphql/') >= 0;
   const NON_MEDIA_OPS = new Set(['UserByScreenName', 'UserByRestId', 'Viewer']);
@@ -682,10 +931,34 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     const m = s.match(/\/graphql\/[^/]+\/([^/?#]+)/) || s.match(/[?&]operationName=([^&#]+)/);
     return m ? decodeURIComponent(m[1]) : '';
   }
-  // 一次性安装网络旁听钩子（幂等）：只读 GraphQL 响应、不改原请求/返回
-  function installNetHooks() {
+  function pageWindow() {
     let pw = window;
     try { if (typeof unsafeWindow !== 'undefined' && unsafeWindow) pw = unsafeWindow; } catch (e) { /* ignore */ }
+    return pw;
+  }
+  function defineHookProp(obj, key, value) {
+    let ok = false;
+    try { Object.defineProperty(obj, key, { configurable: true, writable: true, value }); ok = obj[key] === value; } catch (e) { ok = false; }
+    if (!ok) attempt(() => { obj[key] = value; });
+  }
+  function hasVideoInfoDeep(obj) {
+    try {
+      const stack = [obj], seen = new Set(); let steps = 0;
+      while (stack.length && steps < 2000) {
+        const n = stack.pop(); steps++; if (!n || typeof n !== 'object') continue;
+        if (seen.has(n)) continue; seen.add(n);
+        if (n.video_info && typeof n.video_info === 'object') return true;
+        if (typeof n.string_value === 'string' && n.string_value.indexOf('video_info') >= 0) return true;
+        if (Array.isArray(n)) { for (let i = n.length - 1; i >= 0 && i < 200; i--) stack.push(n[i]); continue; }
+        const keys = Object.keys(n);
+        for (let i = keys.length - 1; i >= 0 && i < 200; i--) { const v = n[keys[i]]; if (v && typeof v === 'object') stack.push(v); }
+      }
+    } catch (e) { /* ignore */ }
+    return false;
+  }
+  // 一次性安装网络旁听钩子（幂等）：只读 GraphQL 响应、不改原请求/返回
+  function installNetHooks() {
+    const pw = pageWindow();
     const of = pw.fetch;
     if (isFn(of) && !of.__xuiHooked) {
       const nf = function (a0) {
@@ -703,13 +976,15 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
           } catch (e) { /* ignore */ }
           return resp;
         });
-      }; nf.__xuiHooked = true; attempt(() => { pw.fetch = nf; });
+      }; nf.__xuiHooked = true; attempt(() => { defineHookProp(pw, 'fetch', nf); });
     }
     const X = pw.XMLHttpRequest;
     if (X && X.prototype && !X.prototype.__xuiHooked) {
+      let ok = true;
+      const hooks = [];
       const proto = X.prototype, oOpen = proto.open, oSend = proto.send;
-      proto.open = function (method, url) { attempt(() => { this.__xuiUrl = url; }); return oOpen.apply(this, arguments); };
-      proto.send = function () {
+      const openFn = function (method, url) { attempt(() => { this.__xuiUrl = url; }); return oOpen.apply(this, arguments); };
+      const sendFn = function () {
         if (settings.videoDownload && !settings.paused) {
           const self = this;
           attempt(() => self.addEventListener('load', () => attempt(() => {
@@ -720,7 +995,46 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
           }), { once: true }));
         }
         return oSend.apply(this, arguments);
-      }; proto.__xuiHooked = true;
+      };
+      hooks.push([proto, 'open', openFn], [proto, 'send', sendFn]);
+      for (const [obj, key, fn] of hooks) {
+        const res = attempt(() => { defineHookProp(obj, key, fn); return obj[key] === fn; }, false);
+        if (!res) ok = false;
+      }
+      if (ok) proto.__xuiHooked = true;
+    }
+    // Response.prototype.json / text 幂等旁听：X 提前缓存原始 fetch 闭包时仍能入缓存
+    const R = pw.Response;
+    if (R && R.prototype && !R.prototype.__xuiRespHooked) {
+      const hookMethod = (name) => {
+        const orig = R.prototype[name]; if (!isFn(orig)) return;
+        const wrapped = function () {
+          const p = orig.apply(this, arguments);
+          if (!settings.videoDownload || settings.paused) return p;
+          if (!p || !isFn(p.then)) return p;
+          try {
+            const url = String(this && this.url || '');
+            const ct = String((this && this.headers && this.headers.get && this.headers.get('content-type')) || '');
+            if (ct && ct.indexOf('json') < 0 && name === 'json') return p;
+            return p.then((val) => {
+              try {
+                const graphql = isGraphqlUrl(url) && !NON_MEDIA_OPS.has(graphqlOpName(url));
+                if (typeof val === 'string') {
+                  if (graphql || val.indexOf('video_info') >= 0) ingestGraphql(val);
+                } else if (val && typeof val === 'object') {
+                  if (graphql || hasVideoInfoDeep(val)) ingestGraphqlObject(val);
+                }
+              } catch (e) { /* ignore */ }
+              return val;
+            });
+          } catch (e) { return p; }
+        };
+        defineHookProp(wrapped, '__xuiRespHooked', true);
+        try { defineHookProp(R.prototype, name, wrapped); } catch (e) { /* ignore */ }
+      };
+      attempt(() => hookMethod('json'));
+      attempt(() => hookMethod('text'));
+      R.prototype.__xuiRespHooked = true;
     }
   }
   const safeName = (s) => String(s || '').replace(/[\\/:*?"<>|\s]+/g, '_').replace(/^_+|_+$/g, '');
@@ -738,17 +1052,183 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     } catch (e) { /* ignore */ }
   }
   const anchorDownload = (url, name) => clickAnchor(url, name, false);
+  function safeMediaUrl(raw) {
+    try {
+      const u = new URL(String(raw || ''), 'https://x.com');
+      if (u.protocol !== 'https:') return '';
+      if (u.hostname !== 'pbs.twimg.com' && u.hostname !== 'video.twimg.com') return '';
+      if (u.port && u.port !== '443') return '';
+      if (u.username || u.password) return '';
+      return u.href;
+    } catch (e) { return ''; }
+  }
   function triggerDownload(url, name, onState) {
     const report = isFn(onState) ? onState : () => {};
-    try {
-      if (isFn(GM_download)) {
-        let failed = false;
-        const fail = () => { if (!failed) { failed = true; report('fail'); anchorDownload(url, name); } };
-        report('busy'); GM_download({ url, name, saveAs: false, onload: () => report('done'), onerror: fail, ontimeout: fail }); return;
-      }
-    } catch (e) { /* fall through */ }
-    anchorDownload(url, name);
+    const safe = safeMediaUrl(url);
+    const level3 = (reason) => {
+      report('fail');
+      attempt(() => showUrlFallback(url, reason || '下载失败'));
+      attempt(() => toast('下载失败：' + (reason || '未知原因') + '，已弹出直链复制框'));
+    };
+    const level2 = (prevReason) => {
+      if (typeof GM_xmlhttpRequest !== 'function' || !safe) { level3(prevReason || (!safe ? '非白名单媒体地址' : 'GM_xmlhttpRequest 不可用')); return; }
+      let done = false;
+      const fail2 = (reason) => { if (done) return; done = true; level3(reason); };
+      try {
+        report('busy');
+        GM_xmlhttpRequest({
+          method: 'GET', url: safe, responseType: 'blob', timeout: 180000,
+          onload: (res) => {
+            if (done) return;
+            try {
+              const status = res && res.status, blob = res && res.response;
+              if (status && status >= 200 && status < 300 && blob && blob.size > 0) {
+                done = true; const obj = URL.createObjectURL(blob); clickAnchor(obj, name, true); report('done');
+              } else fail2('HTTP ' + ((res && res.status) || 0));
+            } catch (e) { fail2('保存失败：' + e); }
+          },
+          onerror: () => fail2('网络错误'), ontimeout: () => fail2('请求超时'), onabort: () => fail2('请求被取消'),
+        });
+      } catch (e) { fail2('请求异常：' + e); }
+    };
+    if (typeof GM_download === 'function') {
+      let failed = false;
+      const fail = (reason) => { if (failed) return; failed = true; level2(reason && reason.error ? String(reason.error) : (typeof reason === 'string' ? reason : 'GM_download 失败')); };
+      try {
+        report('busy');
+        GM_download({ url, name, saveAs: false, onload: () => report('done'), onerror: fail, ontimeout: fail, onabort: fail });
+        return;
+      } catch (e) { fail('GM_download 异常：' + e); return; }
+    }
+    if (typeof GM_xmlhttpRequest !== 'function') { anchorDownload(url, name); return; }
+    level2('');
   }
+  // ===== 纯 JS HLS .m3u8 解析与 4 并发分片下载器 =====
+  function hlsAttrs(s) {
+    const out = {}, re = /([A-Z0-9-]+)=("[^"]*"|[^,]*)/g; let m;
+    while ((m = re.exec(String(s || '')))) { let v = m[2]; if (v.charAt(0) === '"') v = v.slice(1, -1); out[m[1]] = v; }
+    return out;
+  }
+  function parseM3u8(text, baseUrl) {
+    const out = { isMaster: false, variants: [], media: [], audioSeparate: false, audioUri: '', map: '', key: null, encrypted: false, segments: [], targetDuration: 0 };
+    const lines = String(text || '').replace(/^\ufeff/, '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    let pending = null;
+    for (const line of lines) {
+      if (line.charAt(0) !== '#') {
+        const u = safeTwUrl(line, baseUrl || 'https://video.twimg.com/');
+        if (pending) { if (u) out.variants.push({ url: u, bandwidth: pending.BANDWIDTH || pending.bandwidth || '', resolution: pending.RESOLUTION || pending.resolution || '', codecs: pending.CODECS || pending.codecs || '', attrs: pending }); pending = null; }
+        else if (u) out.segments.push(u);
+        continue;
+      }
+      if (line.indexOf('#EXT-X-STREAM-INF:') === 0) { out.isMaster = true; pending = hlsAttrs(line.slice(line.indexOf(':') + 1)); continue; }
+      if (line.indexOf('#EXT-X-MEDIA:') === 0) {
+        const a = hlsAttrs(line.slice(line.indexOf(':') + 1)); out.media.push(a);
+        if (String(a.TYPE || '').toUpperCase() === 'AUDIO' && a.URI) { out.audioSeparate = true; const au = safeTwUrl(a.URI, baseUrl); if (au) out.audioUri = au; }
+        continue;
+      }
+      if (line.indexOf('#EXT-X-MAP:') === 0) { const a = hlsAttrs(line.slice(line.indexOf(':') + 1)); const mu = safeTwUrl(a.URI, baseUrl); if (mu) out.map = mu; continue; }
+      if (line.indexOf('#EXT-X-KEY:') === 0) { const a = hlsAttrs(line.slice(line.indexOf(':') + 1)); const meth = String(a.METHOD || '').toUpperCase(); if (meth && meth !== 'NONE') out.encrypted = true; out.key = a; continue; }
+      if (line.indexOf('#EXT-X-TARGETDURATION:') === 0) { out.targetDuration = parseFloat(line.slice(line.indexOf(':') + 1)) || 0; continue; }
+    }
+    return out;
+  }
+  function pickMasterVariant(m) {
+    const list = m && Array.isArray(m.variants) ? m.variants : [];
+    let best = null, bestBw = -1, bestArea = -1;
+    for (const v of list) {
+      const bw = parseInt(v.bandwidth || (v.attrs && v.attrs.BANDWIDTH), 10) || 0;
+      const res = String(v.resolution || (v.attrs && v.attrs.RESOLUTION) || ''), rm = res.match(/^(\d+)x(\d+)$/);
+      const area = rm ? (parseInt(rm[1], 10) || 0) * (parseInt(rm[2], 10) || 0) : 0;
+      if (bw > bestBw || (bw === bestBw && area > bestArea)) { bestBw = bw; bestArea = area; best = v; }
+    }
+    return best;
+  }
+  function mapPool(items, limit, worker) {
+    return new Promise((resolve, reject) => {
+      const arr = Array.from(items || []); if (!arr.length) { resolve([]); return; }
+      const results = new Array(arr.length); let next = 0, active = 0, settled = false;
+      const launch = () => {
+        if (settled) return;
+        if (next >= arr.length && active === 0) { settled = true; resolve(results); return; }
+        while (active < Math.max(1, limit || 1) && next < arr.length) {
+          const i = next++; active++;
+          Promise.resolve().then(() => worker(arr[i], i)).then((res) => { results[i] = res; active--; if (!settled) launch(); },
+            (err) => { if (settled) return; settled = true; reject(err); });
+        }
+      };
+      launch();
+    });
+  }
+  function hlsGetText(url) {
+    return new Promise((resolve, reject) => {
+      if (typeof GM_xmlhttpRequest !== 'function') { reject(new Error('GM_xmlhttpRequest 不可用')); return; }
+      const safe = safeTwUrl(url); if (!safe) { reject(new Error('非白名单 m3u8 地址')); return; }
+      let done = false;
+      const bad = (msg) => { if (!done) { done = true; reject(new Error(msg)); } };
+      try {
+        GM_xmlhttpRequest({ method: 'GET', url: safe, responseType: 'text', timeout: 30000,
+          onload: (res) => {
+            if (done) return; const st = res && res.status;
+            const txt = res && typeof res.responseText === 'string' ? res.responseText : (res && typeof res.response === 'string' ? res.response : null);
+            if (st && st >= 200 && st < 300 && typeof txt === 'string') { done = true; resolve(txt); } else bad('HTTP ' + ((res && res.status) || 0));
+          },
+          onerror: () => bad('网络错误'), ontimeout: () => bad('超时'), onabort: () => bad('已取消') });
+      } catch (e) { bad('请求异常：' + e); }
+    });
+  }
+  function hlsGetBuffer(url, active) {
+    return new Promise((resolve, reject) => {
+      if (typeof GM_xmlhttpRequest !== 'function') { reject(new Error('GM_xmlhttpRequest 不可用')); return; }
+      const safe = safeTwUrl(url); if (!safe) { reject(new Error('非白名单分片地址')); return; }
+      let done = false, req = null;
+      const finish = (fn, v) => { if (done) return; done = true; if (active && req) active.delete(req); fn(v); };
+      const bad = (msg) => finish(reject, new Error(msg));
+      try {
+        req = GM_xmlhttpRequest({ method: 'GET', url: safe, responseType: 'arraybuffer', timeout: 180000,
+          onload: (res) => { const st = res && res.status; if (st && st >= 200 && st < 300 && res.response) finish(resolve, res.response); else bad('HTTP ' + ((res && res.status) || 0)); },
+          onerror: () => bad('网络错误'), ontimeout: () => bad('超时'), onabort: () => bad('已取消') });
+        if (active && req) active.add(req);
+      } catch (e) { bad('请求异常：' + e); }
+    });
+  }
+  async function downloadHlsInternal(url, st, onProgress, videoOnly) {
+    const safe = safeTwUrl(url);
+    if (!safe) { const e = new Error('非白名单 m3u8 地址'); e.code = 'BAD_URL'; throw e; }
+    const text = await hlsGetText(safe);
+    const m = parseM3u8(text, safe);
+    if (m.isMaster || m.variants.length) {
+      const v = pickMasterVariant(m);
+      if (!videoOnly && m.audioSeparate) {
+        const e = new Error('HLS 为音画分离流（独立音频轨），不静默产出无声视频'); e.code = 'AUDIO_SEPARATE'; e.masterUrl = safe; e.variant = v; throw e;
+      }
+      if (!v) { const e = new Error('master m3u8 无可用清晰度'); e.code = 'NO_VARIANT'; throw e; }
+      return downloadHlsInternal(v.url, st, onProgress, videoOnly);
+    }
+    if (!videoOnly && m.audioSeparate) {
+      const e = new Error('HLS 为音画分离流（独立音频轨），不静默产出无声视频'); e.code = 'AUDIO_SEPARATE'; e.masterUrl = safe; throw e;
+    }
+    if (m.encrypted) { const e = new Error('HLS 已加密'); e.code = 'ENCRYPTED'; e.masterUrl = safe; throw e; }
+    if (!m.segments.length) { const e = new Error('m3u8 无分片'); e.code = 'NO_SEGS'; throw e; }
+    const jobs = m.map ? [m.map].concat(m.segments) : m.segments.slice();
+    const total = jobs.length, active = new Set(); let done = 0;
+    const abortAll = () => { for (const r of active) if (r && isFn(r.abort)) attempt(() => r.abort()); active.clear(); };
+    const fetchOne = (u) => hlsGetBuffer(u, active).then((buf) => {
+      done++; try { if (isFn(onProgress)) onProgress(done, total); } catch (e) { /* ignore */ }
+      return buf;
+    }, (err) => { abortAll(); throw err; });
+    let parts;
+    try { parts = await mapPool(jobs, 4, fetchOne); }
+    catch (err) { abortAll(); throw err; }
+    const blob = new Blob(parts, { type: m.map ? 'video/mp4' : 'video/mp2t' });
+    const obj = URL.createObjectURL(blob);
+    const meta = st && st.meta ? st.meta : { user: 'video', id: 'hls' };
+    const idx = st && st.idx ? st.idx : 1;
+    clickAnchor(obj, buildName(meta, idx, m.map ? 'mp4' : 'ts'), true);
+    if (st && isFn(st.onState)) attempt(() => st.onState('done'));
+    return blob;
+  }
+  function downloadHlsMuxed(url, st, onProgress) { return downloadHlsInternal(url, st, onProgress, false); }
+  function downloadHlsVideoOnly(url, st, onProgress) { return downloadHlsInternal(url, st, onProgress, true); }
   function setBtnState(btn, state) {
     if (!btn) return;
     if (btn.__xuiStateTimer) { clearTimeout(btn.__xuiStateTimer); btn.__xuiStateTimer = 0; }
@@ -756,7 +1236,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     btn.setAttribute('data-state', state);
     btn.__xuiStateTimer = setTimeout(() => { btn.removeAttribute('data-state'); btn.__xuiStateTimer = 0; }, state === 'busy' ? 8000 : 1200);
   }
-  const FLOAT_HIDE_MS = 180, FLOAT_BTN_W = 36; let activeBox = null, activeCtx = null, floatHideTimer = 0;
+  const FLOAT_HIDE_MS = 300, FLOAT_BTN_W = 36; let activeBox = null, activeCtx = null, floatHideTimer = 0;
   function cancelFloatHide() { if (floatHideTimer) { clearTimeout(floatHideTimer); floatHideTimer = 0; } }
   function hideFloatDl() {
     cancelFloatHide(); const had = !!(activeBox || activeCtx); activeBox = null; activeCtx = null;
@@ -804,30 +1284,46 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     if (!hit) { if (activeBox) scheduleFloatHide(); return; }
     const rect = hit.box.getBoundingClientRect(); if (!(rect.width > 20 && rect.height > 20)) { if (activeBox) scheduleFloatHide(); return; }
     cancelFloatHide();
-    if (activeBox === hit.box && el.floatDl && !el.floatDl.hidden) return;
     try { ensureHost(); } catch (err) { /* ignore */ }
-    const btn = el.floatDl; if (!btn) return; activeBox = hit.box; activeCtx = hit.art;
-    btn.hidden = false; btn.style.left = Math.max(4, Math.round(rect.right - FLOAT_BTN_W - 8)) + 'px';
-    btn.style.top = Math.max(4, Math.round(rect.top + 8)) + 'px';
+    const btn = el.floatDl; if (!btn) return;
+    const bw = btn.offsetWidth || FLOAT_BTN_W, bh = btn.offsetHeight || FLOAT_BTN_W;
+    const vw = viewportW(), vh = viewportH();
+    const left = Math.max(4, Math.min(Math.max(4, vw - bw - 4), Math.round(rect.right - bw - 8)));
+    const top = Math.max(4, Math.min(Math.max(4, vh - bh - 4), Math.round(rect.top + 8)));
+    activeBox = hit.box; activeCtx = hit.art;
+    btn.hidden = false; btn.style.left = left + 'px'; btn.style.top = top + 'px';
   }
   function onMediaPointerOut(e) {
     if (!activeBox) return; const rel = e.relatedTarget;
-    if (rel && activeBox.contains && activeBox.contains(rel)) return; scheduleFloatHide();
+    if (rel && (rel === hostEl || (hostEl && hostEl.contains && hostEl.contains(rel)))) return;
+    if (rel && activeBox.contains && activeBox.contains(rel)) return;
+    scheduleFloatHide();
+  }
+  function startHlsDownload(url, meta, idx, btn) {
+    if (typeof GM_xmlhttpRequest !== 'function') { showHlsInfo(url); return; }
+    const report = (s) => setBtnState(btn, s);
+    report('busy');
+    const st = { meta: meta, idx: idx, onState: report };
+    downloadHlsMuxed(url, st, (d, t) => toast(`HLS 分片 ${d}/${t}`)).then(() => { report('done'); }, (err) => {
+      if (err && err.code === 'AUDIO_SEPARATE') { report(''); showHlsAudioChoice(err.masterUrl || (err.variant && err.variant.url) || url, meta, idx, btn); return; }
+      if (err && err.code === 'ENCRYPTED') { report('fail'); toast('该 HLS 流已加密，无法在脚本内合并下载'); showHlsInfo(url, '该 HLS 流已加密，请复制直链用外部工具下载。'); return; }
+      report('fail'); toast('HLS 下载失败：' + ((err && err.message) || err)); showHlsInfo(url, '自动分片下载失败，可复制直链用外部工具下载。');
+    });
   }
   function downloadOne(box, article, btn) {
     try {
       const meta = tweetMeta(article), boxes = ownMediaBoxes(article);
       let idx = boxes.indexOf(box) + 1; if (idx <= 0) idx = 1; const info = boxUrl(box);
-      const cached = resolveVideoFromCache(meta.id, posterFor(box));
+      const isVideoBox = !info || info.kind !== 'image';
+      const media = isVideoBox ? resolveMediaForBox(meta, box, article) : null;
+      if (media && media.kind === 'mp4') { triggerDownload(media.url, buildName(meta, idx, 'mp4'), (s) => setBtnState(btn, s)); return; }
+      if (media && media.kind === 'hls') { startHlsDownload(media.url, meta, idx, btn); return; }
       if (!info) {
-        if (cached && cached.kind === 'mp4') { triggerDownload(cached.url, buildName(meta, idx, 'mp4'), (s) => setBtnState(btn, s)); return; }
-        if (cached && cached.kind === 'hls') { showHlsInfo(cached.url); return; }
-        setBtnState(btn, 'fail'); toast('无法解析该媒体地址（可能是流式视频）：请稍候重试，或先点开推文详情让脚本读取直链'); return;
+        const vid = (box.matches && box.matches('video')) || !!(box.querySelector && box.querySelector('video'));
+        if (!settings.videoDownload) { setBtnState(btn, 'fail'); toast('视频直链下载已关闭，请在设置中开启「流式视频直链下载」'); return; }
+        setBtnState(btn, 'fail'); toast(vid ? '检测到视频但尚未捕获直链：请先播放视频或打开推文详情后重试' : '无法解析该媒体地址'); return;
       }
-      if (info.kind === 'hls' || isM3u8Url(info.url)) {
-        if (cached && cached.kind === 'mp4') { triggerDownload(cached.url, buildName(meta, idx, 'mp4'), (s) => setBtnState(btn, s)); return; }
-        showHlsInfo(info.url); return;
-      }
+      if (info.kind === 'hls' || isM3u8Url(info.url)) { startHlsDownload(info.url, meta, idx, btn); return; }
       triggerDownload(info.url, buildName(meta, idx, extFromUrl(info.url, info.kind)), (s) => setBtnState(btn, s));
     } catch (e) { setBtnState(btn, 'fail'); toast('下载失败：' + e); }
   }
@@ -837,21 +1333,40 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   function downloadAll(article) {
     if (isDlBusy(article)) { toast('下载进行中，请稍候'); return; }
     try {
+      const meta = tweetMeta(article);
       const media = extractMedia(article);
-      if (!media.length) {
+      const hlsSeen = new Set(), hlsTargets = [];
+      if (settings.videoDownload) {
+        for (const b of ownMediaBoxes(article)) {
+          const isVid = (b.matches && b.matches('video')) || !!(b.querySelector && b.querySelector('video')) || !!(b.matches && b.matches('[data-testid="videoPlayer"], [data-testid="videoComponent"]'));
+          if (!isVid) continue;
+          const cv = resolveMediaForBox(meta, b, article);
+          if (!cv || !cv.url) continue;
+          if (cv.kind === 'mp4') {
+            if (!media.some((m) => m.kind === 'video' && m.url === cv.url)) media.push({ kind: 'video', url: cv.url });
+          } else if (cv.kind === 'hls' && !hlsSeen.has(cv.url)) { hlsSeen.add(cv.url); hlsTargets.push(cv.url); }
+        }
+      }
+      if (!media.length && !hlsTargets.length) {
         if (hasVideo(article)) {
-          const cv0 = resolveVideoFromCache(tweetMeta(article).id); if (cv0 && cv0.kind === 'hls') { showHlsInfo(cv0.url); return; }
-          for (const b of ownMediaBoxes(article)) { const bi = boxUrl(b); if (bi && (bi.kind === 'hls' || isM3u8Url(bi.url))) { showHlsInfo(bi.url); return; } }
+          if (!settings.videoDownload) toast('视频直链下载已关闭，请在设置中开启「流式视频直链下载」');
+          else toast('检测到视频但尚未捕获直链：请先播放视频或打开推文详情后重试');
+          return;
         }
         toast('本条推文没有可下载媒体'); return;
       }
-      const meta = tweetMeta(article), hasVideoItem = media.some((m) => m.kind === 'video');
-      setDlBusy(article, true); setTimeout(() => setDlBusy(article, false), Math.max(800, media.length * 400 + 600));
-      media.forEach((m, i) => setTimeout(() => triggerDownload(m.url, buildName(meta, i + 1, extFromUrl(m.url, m.kind))), i * 400));
-      if (!hasVideoItem && settings.videoDownload && hasVideo(article)) {
-        const cv = resolveVideoFromCache(meta.id);
-        if (cv && cv.kind === 'hls') setTimeout(() => showHlsInfo(cv.url), media.length * 400 + 300);
-      }
+      const total = media.length + hlsTargets.length;
+      setDlBusy(article, true); setTimeout(() => setDlBusy(article, false), Math.max(800, total * 400 + 600));
+      media.forEach((m, i) => setTimeout(() => {
+        const fileName = buildName(meta, i + 1, extFromUrl(m.url, m.kind));
+        triggerDownload(m.url, fileName, (s) => {
+          if (s === 'busy' && i === 0) toast(`开始下载 ${total} 项媒体…`);
+          else if (s === 'fail') toast('下载失败：' + fileName);
+        });
+      }, i * 400));
+      if (hlsTargets.length) setTimeout(() => {
+        hlsTargets.forEach((u, i) => startHlsDownload(u, meta, media.length + i + 1, null));
+      }, media.length * 400 + 300);
     } catch (e) { setDlBusy(article, false); toast('批量下载失败：' + e); }
   }
   const SVG_OPEN = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">';
@@ -1564,7 +2079,10 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   function tick() {
     if (document.hidden || scanning) return; if (activeBox && !activeBox.isConnected) hideFloatDl();
     scanning = true;
-    try { measureNavWidth(); ensureStyle(); ensureHost(); apply(); scanDynamic(); setupDomObserver(); } finally { scanning = false; }
+    try {
+      const pw0 = pageWindow(); if (pw0 && isFn(pw0.fetch) && !pw0.fetch.__xuiHooked) attempt(() => installNetHooks());
+      measureNavWidth(); ensureStyle(); ensureHost(); apply(); scanDynamic(); setupDomObserver();
+    } finally { scanning = false; }
   }
   // O(1) 判断脚本自身注入的节点（避免自激循环）
   const OWN_CLASSES = ['xui-act-tray', 'xui-copy-btn', 'xui-shot-btn', 'xui-dl-all'];
@@ -1816,6 +2334,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   }
   function toast(msg) {
     try {
+      if (!wrap) attempt(ensureHost);
       if (!wrap) return;
       const t = document.createElement('div'); t.className = 'xui-toast'; t.setAttribute('role', 'status'); t.textContent = msg; wrap.appendChild(t);
       requestAnimationFrame(() => t.classList.add('show'));
@@ -1834,18 +2353,48 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     fallbackCopy(txt, msg);
   }
   let hlsBox = null;
-  function showHlsInfo(url) {
+  function ensureHlsBox() {
+    attempt(ensureHost);
+    if (!wrap) return null;
+    if (!hlsBox || !hlsBox.isConnected) { hlsBox = document.createElement('div'); hlsBox.className = 'xui-hlsinfo'; wrap.appendChild(hlsBox); }
+    return hlsBox;
+  }
+  function showHlsInfo(url, desc) {
     try {
-      ensureHost();
-      if (!wrap) { toast('该视频为 HLS 流式，m3u8 直链：' + url); return; }
-      if (!hlsBox || !hlsBox.isConnected) {
-        hlsBox = document.createElement('div'); hlsBox.className = 'xui-hlsinfo';
-        hlsBox.innerHTML = '<div class="xui-hlstitle">该视频是流式（HLS），没有直连 mp4</div><div class="xui-hlsdesc">可用 ffmpeg / Gopeed / N_m3u8DL-RE 等外部工具下载下面的 m3u8；或复制到播放器。</div><div class="xui-hlsrow"><input class="xui-hlsurl" type="text" readonly spellcheck="false"><button class="xui-btn xui-hlscopy" type="button">复制</button><button class="xui-btn xui-hlscmd" type="button">复制 ffmpeg 命令</button><button class="xui-btn xui-hlsclose" type="button">关闭</button></div>';
-        wrap.appendChild(hlsBox);
-      }
-      const inp = hlsBox.querySelector('.xui-hlsurl'); if (inp) { inp.value = url; try { inp.focus(); inp.select(); } catch (e) { /* ignore */ } }
+      const box = ensureHlsBox();
+      if (!box) { toast('该视频为 HLS 流式，m3u8 直链：' + url); return; }
+      box.__xuiMeta = null; box.__xuiIdx = 0; box.__xuiBtn = null;
+      box.innerHTML = '<div class="xui-hlstitle">该视频是流式（HLS），没有直连 mp4</div><div class="xui-hlsdesc">' + esc(desc || '可用 ffmpeg / Gopeed / N_m3u8DL-RE 等外部工具下载下面的 m3u8；或复制到播放器。') + '</div><div class="xui-hlsrow"><input class="xui-hlsurl" type="text" readonly spellcheck="false"><button class="xui-btn xui-hlscopy" type="button">复制</button><button class="xui-btn xui-hlscmd" type="button">复制 ffmpeg 命令</button><button class="xui-btn xui-hlsclose" type="button">关闭</button></div>';
+      const inp = box.querySelector('.xui-hlsurl'); if (inp) { inp.value = url; try { inp.focus(); inp.select(); } catch (e) { /* ignore */ } }
       toast('该视频为 HLS，已给出 m3u8 直链');
     } catch (e) { try { toast('该视频为流式 HLS，m3u8 直链：' + url); } catch (e2) { /* ignore */ } }
+  }
+  function showUrlFallback(url, reason) {
+    try {
+      const box = ensureHlsBox();
+      const safe = safeMediaUrl(url) || '';
+      if (!box) { toast('下载失败：' + (reason || '') + '，直链：' + url); return; }
+      box.__xuiMeta = null; box.__xuiIdx = 0; box.__xuiBtn = null;
+      box.innerHTML = '<div class="xui-hlstitle">下载失败，已保留直链</div><div class="xui-hlsdesc">' + esc(reason || '无法自动保存，请复制直链或手动打开下载。') + '</div><div class="xui-hlsrow"><input class="xui-hlsurl" type="text" readonly spellcheck="false"><button class="xui-btn xui-hlscopy" type="button">复制</button>' + (safe ? '<a class="xui-btn xui-hlsopen" target="_blank" rel="noopener" href="' + esc(safe) + '">打开链接</a>' : '') + '<button class="xui-btn xui-hlsclose" type="button">关闭</button></div>';
+      const inp = box.querySelector('.xui-hlsurl'); if (inp) inp.value = url;
+    } catch (e) { /* ignore */ }
+  }
+  function showHlsAudioChoice(masterUrl, meta, idx, btn) {
+    try {
+      const box = ensureHlsBox();
+      if (!box) { toast('该 HLS 为音画分离流，master：' + masterUrl); return; }
+      box.__xuiMeta = meta; box.__xuiIdx = idx; box.__xuiBtn = btn; box.__xuiUrl = masterUrl;
+      box.innerHTML = '<div class="xui-hlstitle">该视频是音画分离（独立音频轨）</div><div class="xui-hlsdesc">为避免静默产出无声视频，请用下面最高清 master m3u8 配合外部工具下载；也可只下载视频轨（无音频）。</div><div class="xui-hlsrow"><input class="xui-hlsurl" type="text" readonly spellcheck="false"><button class="xui-btn xui-hlscopy" type="button">复制</button><button class="xui-btn xui-hlscmd" type="button">复制 ffmpeg 命令</button><button class="xui-btn xui-hlsvideodl" type="button">仅下载视频轨</button><button class="xui-btn xui-hlsclose" type="button">关闭</button></div>';
+      const inp = box.querySelector('.xui-hlsurl'); if (inp) { inp.value = masterUrl; try { inp.focus(); inp.select(); } catch (e) { /* ignore */ } }
+      toast('HLS 为音画分离流，已给出 master 与选项');
+    } catch (e) { /* ignore */ }
+  }
+  function startHlsVideoOnlyDownload(url, meta, idx, btn) {
+    if (typeof GM_xmlhttpRequest !== 'function') { showHlsInfo(url); return; }
+    const report = (s) => setBtnState(btn, s); report('busy');
+    downloadHlsVideoOnly(url, { meta: meta, idx: idx, onState: report }, (d, t) => toast(`HLS 视频分片 ${d}/${t}`)).then(() => { report('done'); }, (err) => {
+      report('fail'); toast('HLS 视频轨下载失败：' + ((err && err.message) || err)); showHlsInfo(url);
+    });
   }
   const GEAR_MARGIN = 16; let suppressGearClick = false, suppressGearTimer = 0;
   function gearSize() {
@@ -1944,6 +2493,10 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       const inp = hls.querySelector('.xui-hlsurl'), val = inp ? inp.value : '';
       if (t.closest('.xui-hlscopy')) copyText(val, '已复制 m3u8 直链');
       else if (t.closest('.xui-hlscmd')) copyText(`ffmpeg -i "${val}" -c copy output.mp4`, '已复制 ffmpeg 命令');
+      else if (t.closest('.xui-hlsvideodl')) {
+        const u = val || hls.__xuiUrl || ''; const meta = hls.__xuiMeta || { user: 'video', id: 'hls' }, idx = hls.__xuiIdx || 1, btn = hls.__xuiBtn || null;
+        hls.remove(); hlsBox = null; if (u) startHlsVideoOnlyDownload(u, meta, idx, btn);
+      }
       else if (t.closest('.xui-hlsclose')) { hls.remove(); hlsBox = null; } return;
     }
     const rev = t.closest('.xui-revert');
@@ -2114,7 +2667,13 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     for (const [k, sel] of [['gear', '.xui-capsule'], ['floatDl', '.xui-float-dl'], ['panel', '.xui-panel'], ['search', '.xui-search'], ['empty', '.xui-empty'], ['footReset', '.xui-reset-cat'], ['file', '.xui-file']]) el[k] = wrap.querySelector(sel);
     if (el.floatDl && !el.floatDl.__xuiDlBound) {
       el.floatDl.__xuiDlBound = true;
-      el.floatDl.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); if (activeBox && activeCtx && activeBox.isConnected) downloadOne(activeBox, activeCtx, el.floatDl); });
+      el.floatDl.addEventListener('pointerenter', cancelFloatHide);
+      el.floatDl.addEventListener('pointerdown', cancelFloatHide);
+      el.floatDl.addEventListener('click', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        if (activeBox && activeCtx && activeBox.isConnected) downloadOne(activeBox, activeCtx, el.floatDl);
+        else { setBtnState(el.floatDl, 'fail'); toast('下载目标已失效，请重新悬停媒体后重试'); }
+      });
     }
     el.navItems = {}; el.cats = {}; el.navBadges = {}; el.catBadges = {};
     el.rows = new Map(); el.searchRows = []; el.subs = [];
@@ -2230,7 +2789,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     try {
       if (settings.paused) { hideFloatDl(); return; }
       hideFloatDl();
-      if (hlsBox) { hlsBox.remove(); hlsBox = null; }
+      const pw0 = pageWindow(); if (pw0 && isFn(pw0.fetch) && !pw0.fetch.__xuiHooked) attempt(() => installNetHooks());
       lastUrl = currentUrl(); const root = document.documentElement;
       if (root) toggleClassCached(root, 'xui-route-search', isSearchRoute());
       wideDirty = true; attempt(() => markWideAncestors());
@@ -2253,13 +2812,19 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     } catch (e) { /* ignore */ }
   }
   function start() {
-    measureNavWidth(); ensureStyle(); apply(); attempt(() => installNetHooks());
+    attempt(() => installNetHooks());
+    attempt(() => installPerfSniffer());
+    measureNavWidth(); ensureStyle(); apply();
     document.addEventListener('keydown', onKeyDown, true);
     document.addEventListener('click', onDocumentClickCapture, true);
-    document.addEventListener('pointerover', onMediaPointerOver, { passive: true });
+    document.addEventListener('pointerover', onMediaPointerOver, { passive: true, capture: true });
     document.addEventListener('pointerout', onMediaPointerOut, { passive: true });
     document.addEventListener('focusin', onMediaPointerOver, { passive: true });
-    document.addEventListener('scroll', () => { if (activeBox) hideFloatDl(); }, { passive: true, capture: true });
+    document.addEventListener('scroll', (e) => {
+      const t = e && e.target;
+      if (t && hostEl && (t === hostEl || (hostEl.contains && hostEl.contains(t)))) return;
+      if (activeBox) scheduleFloatHide();
+    }, { passive: true, capture: true });
     document.addEventListener('fullscreenchange', () => hideFloatDl(), { passive: true });
     let resizeTimer = 0, resizeRaf = 0;
     window.addEventListener('resize', () => {
@@ -2297,7 +2862,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     try {
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) { hideFloatDl(); return; }
-        try { if (hlsBox && !hlsBox.isConnected) hlsBox = null; } catch (e) { /* ignore */ }
+        try { if (hlsBox && !hlsBox.isConnected) { hlsBox.remove(); hlsBox = null; } } catch (e) { /* ignore */ }
         // 后台期间仅记脏标记，回前台统一补跑一次 tick
         if (hiddenDirty) { hiddenDirty = false; attempt(() => tick()); return; }
         if (!hostEl || !hostEl.isConnected || queueOverflowed) attempt(() => tick());
@@ -2314,6 +2879,8 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       applyMediaGrid, safeName, buildName, origImage, extFromUrl,
       ingestGraphql, pickBestVariant, resolveVideoFromCache, resetVideoCache,
       getVideoCache: () => videoCache,
+      twMediaId, safeTwUrl, parseM3u8, pickMasterVariant, downloadHlsMuxed, ingestPerfEntries,
+      getPerfMediaMap: () => perfMediaMap, resolveMediaForBox, fiberVideoFallback, mediaHitFromTarget,
       scanDynamic, resetInjected, markWideAncestors, applyColumnWidth, collectColDiag,
       onRoute, getRouteTimerCount: () => (routePending ? 1 : 0) + routeRechecks.length,
       previewApply, persistApply, setPaused, teardownPaused,

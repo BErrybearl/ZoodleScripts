@@ -310,7 +310,7 @@
         out.floatGapTop = Math.round((fRect.top - sRect.top) * 100) / 100;
         out.floatWithinBox = fRect.left >= sRect.left - 0.5 && fRect.right <= sRect.right + 0.5 && fRect.top >= sRect.top - 0.5 && fRect.bottom <= sRect.bottom + 0.5;
         singlePhoto.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: document.body }));
-        await wait(260);
+        await wait(360);
         out.floatHiddenAfterOut = floatBtn.hidden;
       }
 
