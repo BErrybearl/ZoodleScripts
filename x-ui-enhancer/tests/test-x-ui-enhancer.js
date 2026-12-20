@@ -1,6 +1,6 @@
 'use strict';
 /**
- * x-ui-enhancer 0.5.1 离线测试（jsdom，零外部依赖，不联网）。
+ * x-ui-enhancer 0.5.2 离线测试（jsdom，零外部依赖，不联网）。
  *
  * 覆盖（不模拟完整 X 页面 DOM，只验证可纯逻辑判定的部分）：
  *   1) 元数据完整：@name/@namespace/@version/@author/@match/@run-at/@grant/@updateURL/@downloadURL/@noframes
@@ -76,7 +76,7 @@ function staticChecks() {
   const name = readMetaLine(CODE, 'name') || '';
   eq(/X UI Enhancer/.test(name), true, '@name 含 X UI Enhancer');
   eq(readMeta(CODE, 'namespace'), 'zoodle-scripts/x-ui-enhancer', '@namespace 为中性值 zoodle-scripts/x-ui-enhancer');
-  eq(readMeta(CODE, 'version'), '0.5.1', '@version 为 0.5.1');
+  eq(readMeta(CODE, 'version'), '0.5.2', '@version 为 0.5.2');
   const author = readMetaLine(CODE, 'author') || '';
   ok(author.length > 0, '@author 已声明');
   ok(!/workhub/i.test(author) && author.indexOf('开发') < 0, '@author 不含 WorkHub/个人署名', author);
@@ -98,9 +98,9 @@ function staticChecks() {
 
   // 脚本内版本号与 @version 一致
   const codeVer = (CODE.match(/const\s+VERSION\s*=\s*['"]([^'"]+)['"]/) || [])[1];
-  eq(codeVer, '0.5.1', '脚本内 const VERSION 为 0.5.1');
+  eq(codeVer, '0.5.2', '脚本内 const VERSION 为 0.5.2');
   eq(codeVer, readMeta(CODE, 'version'), '脚本内版本号与 @version 一致');
-  ok(CODE.indexOf('X UI Enhancer v0.5.1') >= 0, '头部注释版本为 v0.5.1');
+  ok(CODE.indexOf('X UI Enhancer v0.5.2') >= 0, '头部注释版本为 v0.5.2');
 
   // 隐私：源码不含个人绝对路径 / WorkHub 字样
   ok(CODE.indexOf('WorkHub') < 0, '源码不含 WorkHub 字样');
@@ -152,7 +152,7 @@ function staticChecks() {
   ok(CODE.indexOf('.xui-mg') >= 0 && CODE.indexOf('data-scheme') >= 0, '含多图九宫格样式');
   ok(CODE.indexOf('xui-mg-more') >= 0, '含超 9 张「+N」展开');
   ok(CODE.indexOf('background:#000 !important') < 0, 'v0.2.6：九宫格容器不再使用黑底');
-  ok(/data-scheme="grid"[^\n]*object-fit:cover/.test(CODE), 'v0.2.6：默认宫格方案 cover 铺满（无 letterbox）');
+  ok(/\.xui-mg \[data-testid="tweetPhoto"\] img, \.xui-mg \[data-testid="tweetPhoto"\] video\{[^}]*object-fit:cover !important;/.test(CODE), 'v0.5.2：九宫格媒体统一 cover 铺满（无 letterbox）');
   ok(CODE.indexOf('applyColumnWidth') >= 0 && CODE.indexOf("setProperty('width', value, 'important')") < 0,
     'v0.2.9：applyColumnWidth 不再写主列内联样式（纯 CSS !important）');
   ok(CODE.indexOf('data-diag="colWidth"') >= 0 || CODE.indexOf("kind: 'diag'") >= 0, 'v0.2.6：设置面板含列宽诊断读数');
@@ -194,9 +194,9 @@ function staticChecks() {
     'v0.2.7：videoCache byTweet 300 / byKey 400 上限');
   ok(/\.xui-mg\[data-scheme="compact"\]\{ gap:1px !important; border-radius:12px !important; aspect-ratio:16\/9 !important; \}/.test(CODE),
     'v0.2.7：compact 方案更紧凑（gap 1px / 16:9 / 圆角 12px）');
-  ok(CODE.indexOf('.xui-mg[data-scheme="grid"] [data-testid="tweetPhoto"] img{ object-fit:cover !important; }') >= 0 &&
-    CODE.indexOf("{ v: 'grid', label: '九宫格' }") >= 0 && CODE.indexOf("{ v: 'compact', label: '紧凑封面' }") >= 0,
-    'v0.2.7：mediaScheme 三档与 grid=九宫格 cover 语义一致');
+  ok(CODE.indexOf("{ v: 'grid', label: '九宫格' }") >= 0 && CODE.indexOf("{ v: 'compact', label: '紧凑封面' }") >= 0 &&
+    CODE.indexOf("[data-scheme=\"compact\"]{ gap:1px !important;") >= 0,
+    'v0.5.2：mediaScheme 三档与 compact/grid 样式区分保留');
   ok(CODE.indexOf('隐藏后主列可用宽度更大') >= 0, 'v0.2.7：hideTrends 描述补充可用宽度说明');
   ok(/if \(sp\.childElementCount \|\|/.test(CODE), 'v0.2.7：isPromoted 只匹配叶子 span');
   ok(CODE.indexOf('if (!el.panel || el.panel.hidden) return;') >= 0, 'v0.2.7：updateColDiag 面板关闭时跳过测量');
@@ -224,8 +224,8 @@ function staticChecks() {
     'v0.5.0：视频默认无 75vh 限高，全屏规则覆盖外壳与 <video>');
   ok(CODE.indexOf('function onMediaPointerOver') >= 0 &&
     CODE.indexOf("document.addEventListener('pointerover', onMediaPointerOver, { passive: true })") >= 0 &&
-    CODE.indexOf("if (el.floatDl) el.floatDl.hidden = true;") >= 0,
-    'v0.5.0：单一浮动下载按钮 .xui-float-dl（悬停显示 / 默认隐藏）');
+    CODE.indexOf('btn.hidden = true') >= 0 && CODE.indexOf('FLOAT_BTN_W = 36') >= 0,
+    'v0.5.2：单一浮动下载按钮 .xui-float-dl（悬停显示 / 默认隐藏 / 定宽 36）');
   ok(CODE.indexOf('height: auto !important; object-fit: contain !important;') < 0, 'v0.2.8：删除全局强制 contain');
   ok(CODE.indexOf('html.xui-hide-trends:not(.xui-route-search) main[role="main"]{ justify-content:center !important; }') >= 0,
     'v0.5.1：搜索路由下 hideTrends 不隐藏右栏且主列不居中');
@@ -303,21 +303,23 @@ function staticChecks() {
     CODE.indexOf('data-xui-has-video') >= 0 &&
     CODE.indexOf('article.xui-promoted') < 0 && CODE.indexOf("art.classList.add('xui-promoted')") < 0,
     'v0.3.0：推广标记改用 data-xui-promoted / data-xui-has-video 属性');
-  ok(CODE.indexOf('clearGridOn(container); return;') >= 0, 'v0.2.8：宫格早退路径先清旧标记');
-  ok(CODE.indexOf('.xui-mg[data-expanded="1"]{ aspect-ratio:auto !important; grid-auto-rows:auto !important; max-height:none !important; }') >= 0,
-    'v0.2.8：展开后不再压成扁条');
+  ok(CODE.indexOf('clearGridOn(container);') >= 0 && CODE.indexOf('hadGrid.delete(art)') >= 0,
+    'v0.5.2：宫格早退路径先清旧标记与 hadGrid');
+  ok(CODE.indexOf('.xui-mg[data-expanded="1"]{ aspect-ratio:auto !important; max-height:none !important; grid-auto-rows:auto !important; }') >= 0,
+    'v0.5.2：展开后不再压成扁条');
   ok(CODE.indexOf('xui-mg-other') < 0 &&
-    CODE.indexOf('if (container.children.length !== n) { clearGridOn(container); return; }') >= 0,
-    'v0.5.0：取消 .xui-mg-other；容器含非照片子元素直接降级回原生');
-  ok(CODE.indexOf('if (!group) return;') >= 0 &&
-    CODE.indexOf("for (const c of art.querySelectorAll('.xui-mg')) if (c !== container) clearGridOn(c);") >= 0 &&
+    CODE.indexOf('for (const ch of container.children) if (!boxes.some((b) => ch.contains(b)))') >= 0 &&
+    CODE.indexOf('cells.length !== n') >= 0,
+    'v0.5.2：取消 .xui-mg-other；嵌套结构与单图单元校验，含非媒体子项直接降级回原生');
+  ok(CODE.indexOf('if (!group)') >= 0 && CODE.indexOf('if (hadGrid.has(art)) for (const c of art.querySelectorAll(\'.xui-mg\')) if (c !== container) clearGridOn(c);') >= 0 &&
     CODE.indexOf("for (const c of art.querySelectorAll('.xui-mg')) clearGridOn(c);") < 0,
-    'v0.5.0：单图/无分组时主动清理残留 .xui-mg（保留当前容器）');
+    'v0.5.2：无分组/hadGrid 时主动清理残留 .xui-mg（保留当前容器）');
   ok(CODE.indexOf("container.querySelector('[data-testid=\"videoPlayer\"], [data-testid=\"videoComponent\"], video')") >= 0,
     'v0.3.0：图文混排排除 videoPlayer/videoComponent/video');
-  ok(CODE.indexOf('.xui-mg[data-expanded="1"] [data-testid="tweetPhoto"] > div{ height:100% !important; }') >= 0 &&
+  ok(CODE.indexOf('.xui-mg[data-expanded="1"] .xui-mg-cell{ aspect-ratio:1/1 !important; height:auto !important; }') >= 0 &&
+    CODE.indexOf('.xui-mg[data-expanded="1"] [data-testid="tweetPhoto"]{ aspect-ratio:auto !important; height:100% !important; }') >= 0 &&
     CODE.indexOf('div[style*="background-image"]{ background-size:cover !important; background-position:center !important; }') >= 0,
-    'v0.3.0：九宫格展开比例盒与背景图 cover 规则');
+    'v0.5.2：九宫格展开比例盒与背景图 cover 规则');
   ok(/extrasOk = n > 9 \? extrasHas === n - 9 : extrasHas === 0/.test(CODE) && CODE.indexOf('moreOk') >= 0,
     'v0.3.0：九宫格签名早退校验折叠格数量与 +N 存在性');
   ok(CODE.indexOf('lastCss = null;') >= 0, 'v0.2.8：ensureStyle 重建时重置 lastCss');
@@ -455,8 +457,9 @@ function staticChecks() {
     'v0.3.0：previewApply 暂停时仍 syncOutputs');
   ok(CODE.indexOf('function onDocumentClickCapture(e) {\n    if (settings.paused) return;') >= 0,
     'v0.3.0：onDocumentClickCapture 暂停时直接返回');
-  ok(CODE.indexOf('measureNavWidth(); apply(); refreshTheme(); setupDomObserver(); scanDynamic(); if (!settings.paused) maybeDefaultFollowing();') >= 0,
-    'v0.5.0：onRoute rAF 内补 scanDynamic 与受暂停守卫的 maybeDefaultFollowing');
+  ok(CODE.indexOf('if (settings.paused) { hideFloatDl(); return; }') >= 0 &&
+    CODE.indexOf('measureNavWidth(); apply(); refreshTheme(); setupDomObserver(); scanDynamic(); maybeDefaultFollowing();') >= 0,
+    'v0.5.2：reconcileRoute 入口暂停守卫，正常路径补 scanDynamic 与 maybeDefaultFollowing');
   ok(CODE.indexOf('if (sawBanner) attempt(() => { measureNavWidth(); apply(); });') >= 0 &&
     CODE.indexOf('if (sawTablist) attempt(() => maybeDefaultFollowing());') >= 0,
     'v0.3.0：flushAddedNodes 检测新 header/tablist 后补测与默认 Following');
@@ -537,7 +540,7 @@ async function main() {
   const api = win.__xuiEnhancer;
   ok(!!api && typeof api === 'object', 'window.__xuiEnhancer 已公开');
   ok(api && Object.isFrozen(api), '公开接口为冻结对象');
-  eq(api && api.version, '0.5.1', '__xuiEnhancer.version 为 0.5.1');
+  eq(api && api.version, '0.5.2', '__xuiEnhancer.version 为 0.5.2');
   for (const fn of ['sanitize', 'clampNum', 'computeColWidth', 'availableColWidth', 'applyMediaGrid', 'safeName', 'buildName', 'origImage', 'extFromUrl']) {
     eq(typeof (api && api[fn]), 'function', '接口函数 ' + fn);
   }
@@ -1167,8 +1170,8 @@ async function main() {
   api.onRoute();
   eq(api.getRouteTimerCount(), 1, 'v0.3.0：挂起期重复 onRoute 尾部合并（不丢弃）');
   await wait(60);
-  await wait(60);
-  eq(api.getRouteTimerCount(), 0, 'v0.3.0：rAF 与尾部合并执行后无残留任务');
+  await wait(420);
+  eq(api.getRouteTimerCount(), 0, 'v0.5.2：rAF 与 150/400ms 复查执行后无残留任务');
   eq(resizeEvents, 0, 'v0.3.0：onRoute 不派发任何合成 resize 事件');
   api.onRoute(); // 现在不再有 80ms 丢弃窗口，应立即重新排队
   eq(api.getRouteTimerCount(), 1, 'v0.3.0：不再丢弃短时间内的新路由');
@@ -1243,6 +1246,11 @@ async function main() {
   });
 
   await v051Runtime(api, win, sr, {
+    wait: wait,
+    makeTweet: makeTweet,
+  });
+
+  await v052Runtime(api, win, sr, {
     wait: wait,
     makeTweet: makeTweet,
   });
@@ -1835,7 +1843,7 @@ async function v040Runtime(api, win, sr, h) {
 
   // ① 体积门禁
   const lineCount = RAW_CODE.replace(/\r\n/g, '\n').split('\n').length - (RAW_CODE.endsWith('\n') ? 1 : 0);
-  ok(lineCount > 0 && lineCount <= 2350, 'v0.5.1：脚本行数 ≤ 2350', '实际 ' + lineCount);
+  ok(lineCount > 0 && lineCount <= 2300, 'v0.5.2：脚本行数 ≤ 2300', '实际 ' + lineCount);
 
   // ② 性能微基准
   api.resetVideoCache();
@@ -2053,8 +2061,8 @@ async function v028Runtime(api, win, sr, h) {
   ok(styleText.indexOf('html.xui-hide-topbar [data-testid="TopBarContainer"]{ position:static !important; }') >= 0,
     'v0.2.8：样式表 hideTopBar 用 position:static');
   ok(styleText.indexOf('display: none !important; }\nhtml.xui-no-border') < 0, 'v0.2.8：hideTopBar 不再 display:none');
-  ok(styleText.indexOf('.xui-mg[data-expanded="1"] > *{ height:auto !important; }') >= 0,
-    'v0.2.8：展开态格高 auto');
+  ok(styleText.indexOf('.xui-mg[data-expanded="1"] .xui-mg-cell{ aspect-ratio:1/1 !important; height:auto !important; }') >= 0,
+    'v0.5.2：展开态格高 auto');
 
   // ---- (2) 弹窗倍率覆盖落到 --xui-fs-modal（未覆盖为 1，开启后 1.2） ----
   eq(doc.documentElement.style.getPropertyValue('--xui-fs-modal'), '1', 'v0.2.9：未开覆盖时 --xui-fs-modal=1');
@@ -2569,8 +2577,8 @@ async function v050Runtime(api, win, sr, h) {
   const pausedGridArt = makeTweet(4);
   api.scanNow();
   api.onRoute();
-  await wait(80);
-  eq(api.getRouteTimerCount(), 0, 'v0.5.0：暂停态 onRoute 定时器正常回收');
+  await wait(480);
+  eq(api.getRouteTimerCount(), 0, 'v0.5.2：暂停态 onRoute 复查定时器正常回收');
   eq(doc.getElementById('xui-style').textContent, '', 'v0.5.0：暂停态 onRoute 不重建注入样式');
   eq(pausedGridArt.box.classList.contains('xui-mg'), false, 'v0.5.0：暂停态 onRoute 不应用九宫格');
   eq(Array.from(doc.documentElement.classList).filter((c) => String(c).indexOf('xui-') === 0).length, 0,
@@ -2861,8 +2869,10 @@ async function v051Runtime(api, win, sr, h) {
 
   // ⑤ 队列溢出后仍补跑结构同步，新挂载 primaryColumn 补标 .xui-wide-host
   ok(CODE.indexOf('const COMBINED_QUERY = \'[data-testid="primaryColumn"], [data-testid="sidebarColumn"]') >= 0 &&
-    CODE.indexOf('[role="group"]') >= 0 && CODE.indexOf('overflowNeedsLayout') >= 0,
-    'v0.5.1：COMBINED_QUERY 含 sidebarColumn/role=group，溢出分支置 overflowNeedsLayout');
+    CODE.indexOf('overflowNeedsLayout') >= 0 &&
+    !/COMBINED_QUERY[^\n]*\[role="group"\]/.test(CODE) &&
+    CODE.indexOf('delete art.dataset.xuiActSig') < 0,
+    'v0.5.2：COMBINED_QUERY 移除 role=group、恢复签名短路并保留 overflowNeedsLayout');
   api.tick();
   const ovMain = doc.createElement('main');
   ovMain.setAttribute('role', 'main');
@@ -2911,6 +2921,210 @@ async function v051Runtime(api, win, sr, h) {
   api.scanNow();
   ok(!!cacheGroup.querySelector('.xui-shot-btn'), 'v0.5.1：按钮被原地替换抹掉后缓存校验触发补回');
   cacheArt.remove();
+}
+
+
+// ===================== v0.5.2 修复与性能回归 =====================
+async function v052Runtime(api, win, sr, h) {
+  const doc = win.document;
+  const { wait } = h;
+  const PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=';
+
+  // ① 4 图真实结构：外层 padding-bottom:56.25% 比例占位盒 + 内层 absolute inset:0 + 2 列嵌套 flex
+  function mkPhoto() {
+    const photo = doc.createElement('div');
+    photo.setAttribute('data-testid', 'tweetPhoto');
+    const img = doc.createElement('img');
+    img.src = PIXEL;
+    photo.appendChild(img);
+    return photo;
+  }
+  const quadArt = doc.createElement('article');
+  quadArt.setAttribute('data-testid', 'tweet');
+  const quadOuter = doc.createElement('div');
+  quadOuter.style.position = 'relative'; quadOuter.style.paddingBottom = '56.25%';
+  const quadInner = doc.createElement('div');
+  quadInner.style.position = 'absolute'; quadInner.style.inset = '0'; quadInner.style.display = 'flex';
+  const quadCols = [], quadCells = [];
+  for (let c = 0; c < 2; c++) {
+    const col = doc.createElement('div');
+    col.style.display = 'flex'; col.style.flexDirection = 'column';
+    quadCols.push(col);
+    for (let i = 0; i < 2; i++) {
+      const cell = doc.createElement('div');
+      cell.appendChild(mkPhoto());
+      col.appendChild(cell); quadCells.push(cell);
+    }
+    quadInner.appendChild(col);
+  }
+  quadOuter.appendChild(quadInner); quadArt.appendChild(quadOuter); doc.body.appendChild(quadArt);
+  api.applyMediaGrid();
+  ok(quadOuter.classList.contains('xui-mg-host'), 'v0.5.2：4 图外层比例占位盒标 .xui-mg-host');
+  ok(quadInner.classList.contains('xui-mg'), 'v0.5.2：嵌套容器标 .xui-mg');
+  ok(quadCols.every((c) => c.classList.contains('xui-mg-col')), 'v0.5.2：2 列嵌套包装层标 .xui-mg-col');
+  ok(quadCells.every((c) => c.classList.contains('xui-mg-cell')), 'v0.5.2：4 个单图单元标 .xui-mg-cell');
+  eq(quadInner.getAttribute('data-n'), '4', 'v0.5.2：嵌套 4 图 data-n=4');
+  eq(quadInner.getAttribute('data-cols'), '2', 'v0.5.2：嵌套 4 图 data-cols=2');
+  api.applyMediaGrid();
+  ok(quadOuter.classList.contains('xui-mg-host') && quadInner.classList.contains('xui-mg'),
+    'v0.5.2：签名早退后保留 .xui-mg-host/.xui-mg');
+  api.resetInjected();
+  ok(!quadOuter.classList.contains('xui-mg-host') && !quadInner.classList.contains('xui-mg') &&
+    quadCols.every((c) => !c.classList.contains('xui-mg-col')) &&
+    quadCells.every((c) => !c.classList.contains('xui-mg-cell')),
+    'v0.5.2：resetInjected/clearGridOn 彻底清理 mg-host/mg-col/mg-cell');
+  eq(quadInner.getAttribute('data-n'), null, 'v0.5.2：清理后移除 data-n');
+  eq(quadInner.getAttribute('data-xui-mg-sig'), null, 'v0.5.2：清理后移除 data-xui-mg-sig');
+  quadArt.remove();
+
+  // 3 图左 1 右 2 嵌套：首格标 .xui-mg-first 以跨两行
+  const triArt = doc.createElement('article');
+  triArt.setAttribute('data-testid', 'tweet');
+  const triBox = doc.createElement('div'); triBox.style.display = 'flex';
+  const triLeft = doc.createElement('div'), triRight = doc.createElement('div');
+  triLeft.appendChild(mkPhoto());
+  triRight.appendChild(mkPhoto()); triRight.appendChild(mkPhoto());
+  triBox.appendChild(triLeft); triBox.appendChild(triRight); triArt.appendChild(triBox); doc.body.appendChild(triArt);
+  api.applyMediaGrid();
+  const triCells = triBox.querySelectorAll('.xui-mg-cell');
+  ok(triBox.classList.contains('xui-mg') && triCells.length === 3 &&
+    triCells[0].classList.contains('xui-mg-first'),
+    'v0.5.2：3 图左 1 右 2 嵌套结构展平并标记首格');
+  triArt.remove();
+  api.resetInjected();
+
+  // ② 操作栏 20px 行盒 + ::before 光晕 + 放大 SHOT_ICON
+  const styleText = doc.getElementById('xui-style').textContent;
+  ok(styleText.indexOf('.xui-act-tray{ display:inline-flex !important; align-items:center !important; align-self:center !important; gap:6px !important; height:20px !important;') >= 0,
+    'v0.5.2：.xui-act-tray 高 20px 与原生行盒一致');
+  ok(/\.xui-dl-all, \.xui-copy-btn, \.xui-shot-btn\{[^}]*height:20px;[^}]*overflow:visible;/.test(styleText),
+    'v0.5.2：操作栏按钮统一 20px 高 overflow:visible');
+  ok(styleText.indexOf('.xui-dl-all::before, .xui-copy-btn::before, .xui-shot-btn::before{') >= 0 &&
+    styleText.indexOf('inset:-7px') >= 0 && styleText.indexOf('.xui-dl-all:hover::before, .xui-copy-btn:hover::before, .xui-shot-btn:hover::before{ background:rgba(29,155,240,.12); }') >= 0,
+    'v0.5.2：操作栏 hover 光晕改用 ::before inset:-7px，不撑高行盒');
+  ok(CODE.indexOf('M3.5 7.5h3.5l1.5-4h7l1.5 4h3.5') >= 0 && CODE.indexOf('cy="13.5" r="3.5"') >= 0,
+    'v0.5.2：SHOT_ICON 相机纵向撑满 y=3.5..20.5');
+  const actStyle = styleText;
+  ok(/\.xui-shot-btn\{ width:20px; \}/.test(actStyle), 'v0.5.2：图标按钮 .xui-shot-btn 宽 20px');
+
+  // ③ 指针移出媒体调度隐藏 + hideFloatDl 清理状态 / 可见性 / 路由
+  const floatBtn = sr.querySelector('.xui-float-dl');
+  const hoverArt = doc.createElement('article'); hoverArt.setAttribute('data-testid', 'tweet');
+  const hoverBox = doc.createElement('div'); hoverBox.setAttribute('data-testid', 'tweetPhoto');
+  hoverBox.getBoundingClientRect = () => ({ left: 20, top: 20, right: 320, bottom: 220, width: 300, height: 200 });
+  hoverBox.appendChild(doc.createElement('img'));
+  hoverArt.appendChild(hoverBox); doc.body.appendChild(hoverArt);
+  api.scanNow();
+  hoverBox.dispatchEvent(new win.MouseEvent('pointerover', { bubbles: true }));
+  eq(floatBtn.hidden, false, 'v0.5.2：悬停媒体显示浮动按钮');
+  eq(floatBtn.style.left, '276px', 'v0.5.2：浮层按钮按常量宽 36 定位（320-36-8=276）');
+  // 移到非媒体区域：应调度隐藏（不再取消隐藏定时器）
+  doc.body.dispatchEvent(new win.MouseEvent('pointerover', { bubbles: true }));
+  await wait(230);
+  eq(floatBtn.hidden, true, 'v0.5.2：指针移到非媒体区域后调度隐藏生效');
+  // 文档隐藏：隐藏并清理 data-state / 定时器
+  hoverBox.dispatchEvent(new win.MouseEvent('pointerover', { bubbles: true }));
+  eq(floatBtn.hidden, false, 'v0.5.2：再次悬停显示');
+  floatBtn.setAttribute('data-state', 'busy');
+  let hiddenDesc = Object.getOwnPropertyDescriptor(doc, 'hidden');
+  try {
+    Object.defineProperty(doc, 'hidden', { configurable: true, value: true });
+    doc.dispatchEvent(new win.Event('visibilitychange'));
+    ok(floatBtn.hidden === true && !floatBtn.hasAttribute('data-state'),
+      'v0.5.2：document.hidden 时 hideFloatDl 隐藏并清理 data-state');
+  } finally {
+    try { if (hiddenDesc) Object.defineProperty(doc, 'hidden', hiddenDesc); else delete doc.hidden; } catch (e) { /* ignore */ }
+    doc.dispatchEvent(new win.Event('visibilitychange'));
+  }
+  await wait(20);
+  // 路由切换入口隐藏浮动按钮
+  hoverBox.dispatchEvent(new win.MouseEvent('pointerover', { bubbles: true }));
+  eq(floatBtn.hidden, false, 'v0.5.2：路由切换前显示浮动按钮');
+  api.onRoute();
+  await wait(40);
+  eq(floatBtn.hidden, true, 'v0.5.2：reconcileRoute 入口隐藏浮动按钮');
+  await wait(420);
+  // 脱离文档的 activeBox 触发 hideFloatDl
+  hoverBox.dispatchEvent(new win.MouseEvent('pointerover', { bubbles: true }));
+  eq(floatBtn.hidden, false, 'v0.5.2：脱离检查前显示');
+  hoverBox.remove();
+  api.tick();
+  eq(floatBtn.hidden, true, 'v0.5.2：activeBox 脱离文档时 hideFloatDl 自动隐藏');
+  hoverArt.remove();
+
+  // ④ routeRechecks 定时器：计入 getRouteTimerCount，onRoute/teardownPaused/pagehide 清理
+  api.onRoute();
+  await wait(40);
+  eq(api.getRouteTimerCount(), 2, 'v0.5.2：getRouteTimerCount 包含两次 routeRechecks');
+  api.onRoute();
+  eq(api.getRouteTimerCount(), 1, 'v0.5.2：onRoute 入口清理旧 routeRechecks 后仅剩新 rAF');
+  await wait(40);
+  eq(api.getRouteTimerCount(), 2, 'v0.5.2：新 routeRechecks 已排入');
+  win.dispatchEvent(new win.Event('pagehide'));
+  eq(api.getRouteTimerCount(), 0, 'v0.5.2：pagehide 清理全部 routeRechecks');
+  api.onRoute();
+  await wait(40);
+  eq(api.getRouteTimerCount(), 2, 'v0.5.2：再次排入两次复查');
+  api.teardownPaused();
+  eq(api.getRouteTimerCount(), 0, 'v0.5.2：teardownPaused 清理全部 routeRechecks');
+  await wait(420);
+  eq(api.getRouteTimerCount(), 0, 'v0.5.2：被清理的 routeRechecks 不再回填计数');
+  api.apply(); api.scanNow();
+
+  // ⑤ upgradePhotoQuality WeakMap 复用与失败重试
+  const OrigImage = win.Image;
+  let failNext = false;
+  function MockImage() {
+    this.onload = null; this.onerror = null; this._src = '';
+    const self = this;
+    Object.defineProperty(this, 'src', {
+      configurable: true,
+      get() { return self._src; },
+      set(v) {
+        self._src = String(v);
+        setTimeout(() => {
+          if (failNext) { failNext = false; if (typeof self.onerror === 'function') self.onerror(); }
+          else if (typeof self.onload === 'function') self.onload();
+        }, 0);
+      },
+    });
+  }
+  win.Image = MockImage;
+  try {
+    const upArt = doc.createElement('article'); upArt.setAttribute('data-testid', 'tweet');
+    const upBox = doc.createElement('div');
+    const upImgs = [];
+    ['A', 'B', 'C'].forEach((nm) => {
+      const cell = doc.createElement('div');
+      const photo = doc.createElement('div'); photo.setAttribute('data-testid', 'tweetPhoto');
+      const img = doc.createElement('img');
+      img.setAttribute('src', 'https://pbs.twimg.com/media/' + nm + '?name=small');
+      photo.appendChild(img); cell.appendChild(photo); upBox.appendChild(cell); upImgs.push(img);
+    });
+    upArt.appendChild(upBox); doc.body.appendChild(upArt);
+    api.applyMediaGrid();
+    await wait(30);
+    eq(upImgs[0].getAttribute('src'), 'https://pbs.twimg.com/media/A?name=medium', 'v0.5.2：低清缩略图升级 medium');
+    upImgs[0].setAttribute('src', 'https://pbs.twimg.com/media/A2?name=small');
+    api.applyMediaGrid();
+    await wait(30);
+    eq(upImgs[0].getAttribute('src'), 'https://pbs.twimg.com/media/A2?name=medium',
+      'v0.5.2：React 复用 img 换低清 src 后再次升级（WeakMap 记录目标）');
+    upImgs[1].setAttribute('src', 'https://pbs.twimg.com/media/B2?name=small');
+    failNext = true;
+    api.applyMediaGrid();
+    await wait(30);
+    eq(upImgs[1].getAttribute('src'), 'https://pbs.twimg.com/media/B2?name=small',
+      'v0.5.2：预加载失败保留原低清图');
+    api.applyMediaGrid();
+    await wait(30);
+    eq(upImgs[1].getAttribute('src'), 'https://pbs.twimg.com/media/B2?name=medium',
+      'v0.5.2：失败后 WeakMap delete 允许重试成功');
+    upArt.remove();
+    api.resetInjected();
+  } finally {
+    win.Image = OrigImage;
+  }
 }
 
 function finish(dom) {

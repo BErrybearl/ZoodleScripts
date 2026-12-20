@@ -202,7 +202,7 @@ async function main() {
   if (!/^rgba?\(0, 0, 0, 0\)$|^transparent$/.test(String(data.grid3Bg))) {
     problems.push('宫格容器仍有背景色：' + data.grid3Bg);
   }
-  if (data.grid3Gap !== '2px') problems.push('标准九宫格 gap 应为 2px：' + data.grid3Gap);
+  if (data.grid3Gap !== '4px') problems.push('标准九宫格 gap 应为 4px（v0.5.2）：' + data.grid3Gap);
   if (data.compactScheme !== 'compact') problems.push('切到紧凑封面后 data-scheme 不是 compact：' + data.compactScheme);
   if (data.compactGap !== '1px') problems.push('紧凑封面 gap 应为 1px（与标准九宫格区分）：' + data.compactGap);
 
@@ -321,12 +321,46 @@ async function main() {
     problems.push('单图 tweetPhoto 内不应注入 .xui-dl-btn：' + data.singlePhotoBtnCount);
   }
 
+  // ①a v0.5.2：4 图外层 56.25% 占比盒 + 2 列嵌套 flex 几何实测
+  if (data.quadHostClass !== true) problems.push('4 图外层比例占位盒未标 .xui-mg-host');
+  if (data.quadContainerClass !== true) problems.push('4 图嵌套媒体容器未标 .xui-mg');
+  if (data.quadColClassOk !== true) problems.push('4 图 2 列嵌套包装层未标 .xui-mg-col');
+  if (data.quadCellClassOk !== true) problems.push('4 图单图单元未全部标 .xui-mg-cell');
+  if (data.quadOuterPaddingBottom !== '0px') {
+    problems.push('4 图外层占位盒 padding-bottom 未清零：' + data.quadOuterPaddingBottom);
+  }
+  if (!num(data.quadRightGap) || Math.abs(data.quadRightGap) > 2) {
+    problems.push('4 图容器未贴合推文列宽（rightGap 应 <= 2px）：' + data.quadRightGap);
+  }
+  if (!num(data.quadBottomGap) || Math.abs(data.quadBottomGap) > 2) {
+    problems.push('4 图容器底部与最后一行图片存在多余空白（bottomGap 应 <= 2px）：' + data.quadBottomGap);
+  }
+  if (data.quadCellsVisible !== true) problems.push('4 图照片格存在不可见（宽/高 <= 1px）');
+  if (data.quadCellsOverlap !== false) problems.push('4 图照片格存在重叠');
+
+  // ①a2 v0.5.2：操作栏对齐夹具（20px 行盒 + Grok/书签/分享 + 注入托盘）
+  if (!num(data.alignGroupHeight) || data.alignGroupHeight > 22) {
+    problems.push('[role="group"] 高度被按钮撑高（应 <= 22px）：' + data.alignGroupHeight);
+  }
+  if (data.alignHasTray !== true) problems.push('对齐夹具操作栏缺少 .xui-act-tray');
+  if (data.alignHasShot !== true) problems.push('对齐夹具缺少 .xui-shot-btn');
+  if (data.alignHasDlAll !== true) problems.push('对齐夹具缺少 .xui-dl-all');
+  if (data.alignBtnCount !== 6) problems.push('对齐夹具应有 6 个按钮参与对齐测量：' + data.alignBtnCount);
+  if (!num(data.alignCenterMaxDev) || data.alignCenterMaxDev > 2) {
+    problems.push('操作栏按钮垂直中心偏差 > 2px：' + data.alignCenterMaxDev);
+  }
+  if (!num(data.alignCenterSpread) || data.alignCenterSpread > 2) {
+    problems.push('操作栏按钮垂直中心最大差值 > 2px：' + data.alignCenterSpread);
+  }
+
   // ①b v0.5.0：浮动下载按钮 .xui-float-dl
   if (data.floatFound !== true) problems.push('Shadow DOM 缺少 .xui-float-dl 浮动下载按钮');
   if (data.floatHiddenInitial !== true) problems.push('浮动下载按钮默认应隐藏：' + data.floatHiddenInitial);
   if (data.floatVisibleAfterOver !== true) problems.push('悬停媒体框后浮动下载按钮未显示');
-  if (!num(data.floatGapRight) || Math.abs(data.floatGapRight - 8) > 2) {
-    problems.push('浮动按钮未贴合媒体框右上角（距右边应约 8px）：' + data.floatGapRight);
+  // v0.5.2：定位用常量宽 36，按钮视觉宽随 --u 缩放，右间距按缩放折算
+  const expectFloatRightGap = 8 - ((num(data.floatBtnW) ? data.floatBtnW : 36) - 36);
+  if (!num(data.floatGapRight) || Math.abs(data.floatGapRight - expectFloatRightGap) > 2) {
+    problems.push('浮动按钮未贴合媒体框右上角（距右边应约 ' + expectFloatRightGap.toFixed(2) + 'px）：' + data.floatGapRight);
   }
   if (!num(data.floatGapTop) || Math.abs(data.floatGapTop - 8) > 2) {
     problems.push('浮动按钮未贴合媒体框右上角（距上边应约 8px）：' + data.floatGapTop);
@@ -471,6 +505,13 @@ async function main() {
     ', primaryColumn=' + data.primaryColumnZoom + ', sidebar=' + data.sidebarZoom + ', main=' + data.mainZoom);
   console.log('  v0.3.0 单图：position=' + data.singlePhotoPos + ', height=' + data.singlePhotoHeight +
     'px, .xui-dl-btn=' + data.singlePhotoBtnCount + ', anchor=' + data.singlePhotoAnchor);
+  console.log('  v0.5.2 4 图嵌套：host=' + data.quadHostClass + ', container=' + data.quadContainerClass +
+    ', col=' + data.quadColClassOk + ', cell=' + data.quadCellClassOk + ', padding-bottom=' + data.quadOuterPaddingBottom +
+    ', rightGap=' + data.quadRightGap + 'px, bottomGap=' + data.quadBottomGap + 'px, 可见=' + data.quadCellsVisible +
+    ', 重叠=' + data.quadCellsOverlap);
+  console.log('  v0.5.2 操作栏对齐：groupH=' + data.alignGroupHeight + 'px, tray=' + data.alignHasTray +
+    ', shot=' + data.alignHasShot + ', dlAll=' + data.alignHasDlAll + ', 按钮数=' + data.alignBtnCount +
+    ', 中心最大偏差=' + data.alignCenterMaxDev + 'px, 中心差值=' + data.alignCenterSpread + 'px');
   console.log('  v0.5.0 浮动按钮：exists=' + data.floatFound + ', 默认隐藏=' + data.floatHiddenInitial +
     ', 悬停显示=' + data.floatVisibleAfterOver + ', 距右=' + data.floatGapRight +
     'px, 距上=' + data.floatGapTop + 'px, 框内=' + data.floatWithinBox + ', 移出隐藏=' + data.floatHiddenAfterOut);

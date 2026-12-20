@@ -80,6 +80,30 @@
                 </div>
               </div>
             </article>
+            <!-- v0.5.2：4 图真实外层 padding-bottom:56.25% 占位盒 + 内层 absolute inset:0 + 2 列嵌套 flex -->
+            <article data-testid="tweet" id="quadTweet">
+              <div id="quadOuter" style="position:relative;width:100%;padding-bottom:56.25%;">
+                <div id="quadInner" style="position:absolute;inset:0;display:flex;flex-direction:row;">
+                  <div class="quad-col" id="quadCol1" style="display:flex;flex-direction:column;flex:1 1 0;min-width:0;"><div class="quad-cell" style="flex:1 1 0;min-height:0;"><div data-testid="tweetPhoto" style="position:relative;width:100%;height:100%;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt="" style="width:100%;height:100%;display:block;object-fit:cover;"></div></div><div class="quad-cell" style="flex:1 1 0;min-height:0;"><div data-testid="tweetPhoto" style="position:relative;width:100%;height:100%;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt="" style="width:100%;height:100%;display:block;object-fit:cover;"></div></div></div>
+                  <div class="quad-col" id="quadCol2" style="display:flex;flex-direction:column;flex:1 1 0;min-width:0;"><div class="quad-cell" style="flex:1 1 0;min-height:0;"><div data-testid="tweetPhoto" style="position:relative;width:100%;height:100%;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt="" style="width:100%;height:100%;display:block;object-fit:cover;"></div></div><div class="quad-cell" style="flex:1 1 0;min-height:0;"><div data-testid="tweetPhoto" style="position:relative;width:100%;height:100%;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt="" style="width:100%;height:100%;display:block;object-fit:cover;"></div></div></div>
+                </div>
+              </div>
+            </article>
+            <!-- v0.5.2：操作栏对齐夹具（原生 20px 行盒 + Grok/书签/分享 + 注入托盘） -->
+            <article data-testid="tweet" id="alignTweet">
+              <div data-testid="User-Name"><a href="/alice">@alice</a><a href="/alice/status/125">now</a></div>
+              <div data-testid="tweetText">对齐正文</div>
+              <div id="alignMedia" style="display:none;">
+                <div data-testid="tweetPhoto"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt=""></div>
+                <div data-testid="tweetPhoto"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt=""></div>
+              </div>
+              <div role="group" id="alignGroup" style="display:flex;align-items:flex-start;gap:8px;height:20px;">
+                <button type="button" data-testid="reply" id="alignReply" style="height:20px;padding:0;border:0;background:none;">回复</button>
+                <button type="button" id="alignGrok" style="width:20px;height:20px;padding:0;border:0;background:none;">G</button>
+                <button type="button" id="alignBookmark" style="width:20px;height:20px;padding:0;border:0;background:none;">B</button>
+                <button type="button" id="alignShare" style="width:20px;height:20px;padding:0;border:0;background:none;">S</button>
+              </div>
+            </article>
           </div>
           <div data-testid="sidebarColumn">
             side
@@ -193,6 +217,51 @@
       out.fsVideoNormalW = fsVideoMain ? Math.round(fsVideoMain.getBoundingClientRect().width * 100) / 100 : null;
       out.fsVideoNormalH = fsVideoMain ? Math.round(fsVideoMain.getBoundingClientRect().height * 100) / 100 : null;
 
+      // ---- v0.5.2：4 图嵌套（外层 56.25% 占比盒）几何与对齐夹具 ----
+      var quadArt = document.getElementById('quadTweet');
+      var quadOuter = document.getElementById('quadOuter');
+      var quadInner = document.getElementById('quadInner');
+      var quadCols = Array.prototype.slice.call(document.querySelectorAll('#quadTweet .quad-col'));
+      var quadCells = Array.prototype.slice.call(document.querySelectorAll('#quadTweet .quad-cell'));
+      out.quadHostClass = quadOuter.classList.contains('xui-mg-host');
+      out.quadContainerClass = quadInner.classList.contains('xui-mg');
+      out.quadColClassOk = quadCols.every(function (c) { return c.classList.contains('xui-mg-col'); });
+      out.quadCellClassOk = quadCells.every(function (c) { return c.classList.contains('xui-mg-cell'); });
+      out.quadOuterPaddingBottom = getComputedStyle(quadOuter).paddingBottom;
+      var qArtRect = quadArt.getBoundingClientRect();
+      var qInnerRect = quadInner.getBoundingClientRect();
+      var qOuterRect = quadOuter.getBoundingClientRect();
+      out.quadInnerWidth = Math.round(qInnerRect.width * 100) / 100;
+      out.quadRightGap = Math.round(Math.max(qArtRect.right - qInnerRect.right, qArtRect.right - qOuterRect.right) * 100) / 100;
+      var qRects = quadCells.map(function (c) { var r = c.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; });
+      out.quadCellsVisible = qRects.every(function (r) { return r.w > 1 && r.h > 1; });
+      out.quadCellsOverlap = false;
+      for (var qi = 0; qi < qRects.length; qi++) for (var qj = qi + 1; qj < qRects.length; qj++) {
+        var qa = qRects[qi], qb = qRects[qj];
+        if (qa.l < qb.r - 0.5 && qb.l < qa.r - 0.5 && qa.t < qb.b - 0.5 && qb.t < qa.b - 0.5) out.quadCellsOverlap = true;
+      }
+      var qBottomMax = Math.max.apply(null, qRects.map(function (r) { return r.b; }));
+      out.quadBottomGap = Math.round((qOuterRect.bottom - qBottomMax) * 100) / 100;
+
+      var alignGroup = document.getElementById('alignGroup');
+      var alignReply = document.getElementById('alignReply');
+      var alignGrok = document.getElementById('alignGrok');
+      var alignBookmark = document.getElementById('alignBookmark');
+      var alignShare = document.getElementById('alignShare');
+      var alignShot = alignGroup.querySelector('.xui-shot-btn');
+      var alignDl = alignGroup.querySelector('.xui-dl-all');
+      var alignRect = alignGroup.getBoundingClientRect();
+      out.alignGroupHeight = Math.round(alignRect.height * 100) / 100;
+      out.alignHasTray = !!alignGroup.querySelector('.xui-act-tray');
+      out.alignHasShot = !!alignShot;
+      out.alignHasDlAll = !!alignDl;
+      var alignBtns = [alignReply, alignGrok, alignBookmark, alignShare, alignShot, alignDl].filter(Boolean);
+      var alignCenters = alignBtns.map(function (b) { var r = b.getBoundingClientRect(); return (r.top + r.bottom) / 2; });
+      var alignGroupCenter = (alignRect.top + alignRect.bottom) / 2;
+      out.alignBtnCount = alignBtns.length;
+      out.alignCenterMaxDev = Math.round(Math.max.apply(null, alignCenters.map(function (c) { return Math.abs(c - alignGroupCenter); })) * 100) / 100;
+      out.alignCenterSpread = Math.round((Math.max.apply(null, alignCenters) - Math.min.apply(null, alignCenters)) * 100) / 100;
+
       // ---- v0.2.9：容器/虚拟列表坐标系恒为 1:1（无整页/容器 zoom） ----
       out.reactRootZoom = getComputedStyle(document.getElementById('react-root')).zoom;
       var layers = document.getElementById('layers');
@@ -222,6 +291,7 @@
         singlePhoto.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
         await wait(40);
         var fRect = floatBtn.getBoundingClientRect();
+        out.floatBtnW = Math.round(fRect.width * 100) / 100;
         out.floatVisibleAfterOver = !floatBtn.hidden && getComputedStyle(floatBtn).display !== 'none';
         out.floatGapRight = Math.round((sRect.right - fRect.right) * 100) / 100;
         out.floatGapTop = Math.round((fRect.top - sRect.top) * 100) / 100;
