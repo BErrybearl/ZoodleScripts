@@ -117,6 +117,158 @@
                 <button type="button" id="alignShare" style="width:20px;height:20px;padding:0;border:0;background:none;">S</button>
               </div>
             </article>
+            <!-- v0.5.6 宽列媒体几何回归夹具（列宽 1200px 下测量） -->
+            <!-- ① 2 视频并排：外层 56.25% 占位盒 + 内层 absolute inset:0 + 左右两列 -->
+            <article data-testid="tweet" id="twoVideoTweet">
+              <div id="twoVideoOuter" style="position:relative;width:100%;padding-bottom:56.25%;">
+                <div id="twoVideoInner" style="position:absolute;inset:0;display:flex;flex-direction:row;gap:2px;">
+                  <div id="twoVideoCol1" style="flex:1 1 0;min-width:0;">
+                    <div data-testid="videoComponent" id="twoVideoCompL" style="position:relative;width:100%;aspect-ratio:16/9;">
+                      <div data-testid="videoPlayer" id="twoVideoPlayerL" style="position:relative;width:100%;height:100%;">
+                        <video id="twoVideoL" style="width:100%;height:100%;"></video>
+                      </div>
+                    </div>
+                  </div>
+                  <div id="twoVideoCol2" style="flex:1 1 0;min-width:0;">
+                    <div data-testid="videoComponent" id="twoVideoCompR" style="position:relative;width:100%;aspect-ratio:9/16;max-height:510px;">
+                      <div data-testid="videoPlayer" id="twoVideoPlayerR" style="position:relative;width:100%;height:100%;">
+                        <video id="twoVideoR" style="width:100%;height:100%;"></video>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div role="group" id="twoVideoActionGroup" class="bar-group">
+                <button type="button" data-testid="reply">回复</button>
+                <button type="button">转发</button>
+              </div>
+            </article>
+            <!-- ② 单竖屏视频：外层 125% 占位盒 + 内层 absolute inset:0 max-height:510px -->
+            <article data-testid="tweet" id="singleVerticalTweet">
+              <div id="singleVerticalOuter" style="position:relative;width:100%;padding-bottom:125%;">
+                <div id="singleVerticalInner" style="position:absolute;inset:0;max-height:510px;">
+                  <div data-testid="videoComponent" id="singleVerticalComp" style="position:relative;width:100%;aspect-ratio:4/5;max-height:510px;">
+                    <div data-testid="videoPlayer" id="singleVerticalPlayer" style="position:relative;width:100%;height:100%;">
+                      <video id="singleVerticalVideo" style="width:100%;height:100%;"></video>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div role="group" id="singleVerticalActionGroup" class="bar-group">
+                <button type="button" data-testid="reply">回复</button>
+                <button type="button">转发</button>
+              </div>
+            </article>
+            <!-- ③a 视频 + 1 图混排（同一容器内含 videoComponent 与 tweetPhoto） -->
+            <article data-testid="tweet" id="videoImgTweet">
+              <div id="videoImgOuter" style="position:relative;width:100%;padding-bottom:56.25%;">
+                <div id="videoImgInner" style="position:absolute;inset:0;display:flex;flex-direction:row;gap:2px;max-height:510px;">
+                  <div id="videoImgCol1" style="flex:1 1 0;min-width:0;">
+                    <div data-testid="videoComponent" id="videoImgComp" style="position:relative;width:100%;aspect-ratio:9/16;max-height:510px;">
+                      <div data-testid="videoPlayer" id="videoImgPlayer" style="position:relative;width:100%;height:100%;">
+                        <video id="videoImgVideo" style="width:100%;height:100%;"></video>
+                      </div>
+                    </div>
+                  </div>
+                  <div id="videoImgCol2" style="flex:1 1 0;min-width:0;">
+                    <div data-testid="tweetPhoto" id="videoImgPhoto" style="position:relative;width:100%;">
+                      <img id="videoImgPhotoImg" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt="" style="display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;">
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div role="group" id="videoImgActionGroup" class="bar-group">
+                <button type="button" data-testid="reply">回复</button>
+                <button type="button">转发</button>
+              </div>
+            </article>
+            <!-- ③b 视频 + 2 图混排（右列两张堆叠 tweetPhoto） -->
+            <article data-testid="tweet" id="videoImg2Tweet">
+              <div id="videoImg2Outer" style="position:relative;width:100%;padding-bottom:56.25%;">
+                <div id="videoImg2Inner" style="position:absolute;inset:0;display:flex;flex-direction:row;gap:2px;max-height:510px;">
+                  <div id="videoImg2Col1" style="flex:1 1 0;min-width:0;">
+                    <div data-testid="videoComponent" id="videoImg2Comp" style="position:relative;width:100%;aspect-ratio:9/16;max-height:510px;">
+                      <div data-testid="videoPlayer" id="videoImg2Player" style="position:relative;width:100%;height:100%;">
+                        <video id="videoImg2Video" style="width:100%;height:100%;"></video>
+                      </div>
+                    </div>
+                  </div>
+                  <div id="videoImg2Col2" style="flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:2px;">
+                    <div data-testid="tweetPhoto" id="videoImg2Photo1" style="position:relative;width:100%;flex:1 1 0;min-height:0;overflow:hidden;">
+                      <img id="videoImg2Photo1Img" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt="" style="display:block;width:100%;height:100%;object-fit:cover;">
+                    </div>
+                    <div data-testid="tweetPhoto" id="videoImg2Photo2" style="position:relative;width:100%;flex:1 1 0;min-height:0;overflow:hidden;">
+                      <img id="videoImg2Photo2Img" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt="" style="display:block;width:100%;height:100%;object-fit:cover;">
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div role="group" id="videoImg2ActionGroup" class="bar-group">
+                <button type="button" data-testid="reply">回复</button>
+                <button type="button">转发</button>
+              </div>
+            </article>
+            <!-- ④ 单图 ratio 占位盒 + tweetPhoto absolute inset:0（宽列 1200px 回归保护） -->
+            <article data-testid="tweet" id="wideSingleImgTweet">
+              <div id="wideSingleOuter" style="position:relative;width:100%;padding-bottom:56.25%;">
+                <div data-testid="tweetPhoto" id="wideSinglePhoto" style="position:absolute;inset:0;">
+                  <div id="wideSinglePhotoBg" style="position:absolute;inset:0;background-image:url(&quot;data:image/gif;base64,R0lGODlhAQABAAAAACw=&quot;);background-size:cover;background-position:center;"></div>
+                  <img id="wideSinglePhotoImg" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt="" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;">
+                </div>
+              </div>
+            </article>
+            <!-- ⑤ 5 张竖屏图九宫格：外层 4 层嵌套（外层占位盒 + 中间 absolute） -->
+            <article data-testid="tweet" id="grid5Tweet">
+              <div id="grid5Host" style="position:relative;width:100%;padding-bottom:100%;">
+                <div id="grid5Abs" style="position:absolute;inset:0;">
+                  <div id="grid5L3">
+                    <div id="grid5L4">
+                      <div id="grid5Box">
+                        <div><div data-testid="tweetPhoto" style="width:100%;height:100%;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt="" style="width:100%;height:100%;object-fit:cover;"></div></div>
+                        <div><div data-testid="tweetPhoto" style="width:100%;height:100%;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt="" style="width:100%;height:100%;object-fit:cover;"></div></div>
+                        <div><div data-testid="tweetPhoto" style="width:100%;height:100%;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt="" style="width:100%;height:100%;object-fit:cover;"></div></div>
+                        <div><div data-testid="tweetPhoto" style="width:100%;height:100%;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt="" style="width:100%;height:100%;object-fit:cover;"></div></div>
+                        <div><div data-testid="tweetPhoto" style="width:100%;height:100%;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt="" style="width:100%;height:100%;object-fit:cover;"></div></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div role="group" id="grid5ActionGroup" class="bar-group">
+                <button type="button" data-testid="reply">回复</button>
+                <button type="button">转发</button>
+              </div>
+            </article>
+            <!-- ⑥ 4 张竖屏图带窄 <a> 包装层：防止缩成 100px 窄条 -->
+            <article data-testid="tweet" id="grid4VertTweet">
+              <div id="grid4VertOuter" style="position:relative;width:100%;padding-bottom:56.25%;">
+                <div id="grid4VertInner" style="position:absolute;inset:0;display:flex;flex-direction:row;">
+                  <div class="g4col" style="display:flex;flex-direction:column;flex:1 1 0;min-width:0;">
+                    <div class="g4cell" style="flex:1 1 0;min-height:0;"><a href="/alice/status/1/photo/1" style="display:block;width:80px;height:80px;"><div data-testid="tweetPhoto" style="width:80px;height:80px;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt="" style="display:block;width:80px;height:80px;object-fit:cover;"></div></a></div>
+                    <div class="g4cell" style="flex:1 1 0;min-height:0;"><a href="/alice/status/1/photo/2" style="display:block;width:80px;height:80px;"><div data-testid="tweetPhoto" style="width:80px;height:80px;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt="" style="display:block;width:80px;height:80px;object-fit:cover;"></div></a></div>
+                  </div>
+                  <div class="g4col" style="display:flex;flex-direction:column;flex:1 1 0;min-width:0;">
+                    <div class="g4cell" style="flex:1 1 0;min-height:0;"><a href="/alice/status/1/photo/3" style="display:block;width:80px;height:80px;"><div data-testid="tweetPhoto" style="width:80px;height:80px;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt="" style="display:block;width:80px;height:80px;object-fit:cover;"></div></a></div>
+                    <div class="g4cell" style="flex:1 1 0;min-height:0;"><a href="/alice/status/1/photo/4" style="display:block;width:80px;height:80px;"><div data-testid="tweetPhoto" style="width:80px;height:80px;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt="" style="display:block;width:80px;height:80px;object-fit:cover;"></div></a></div>
+                  </div>
+                </div>
+              </div>
+            </article>
+            <!-- ⑦ 个人主页深层 max-width:600px 包装 -->
+            <div id="profileWrap0">
+              <div id="profileWrap1">
+                <div id="profileWrap2" style="max-width:600px;margin-left:auto;margin-right:auto;">
+                  <section role="region" id="profileSection">
+                    <div data-testid="cellInnerDiv" id="profileCell">
+                      <article data-testid="tweet" id="profileTweet">
+                        <div data-testid="User-Name"><a href="/alice">@alice</a><a href="/alice/status/126">now</a></div>
+                        <div data-testid="tweetText" id="profileTweetText">个人主页推文正文</div>
+                      </article>
+                    </div>
+                  </section>
+                </div>
+              </div>
+            </div>
           </div>
           <div data-testid="sidebarColumn">
             side
@@ -530,6 +682,127 @@
       out.routeGridAfter = rt.box.classList.contains('xui-mg');
       out.routeGridSig = rt.box.getAttribute('data-xui-mg-sig');
 
+      // ---- v0.5.6 宽列媒体 / 九宫格 / 个人主页几何回归（1200px 列宽）----
+      var gridSchemeBtn = shadow() && shadow().querySelector('.xui-segbtn[data-val="grid"]');
+      if (gridSchemeBtn) gridSchemeBtn.click();
+      await wait(60);
+      window.__xuiEnhancer.scanNow();
+      window.__xuiEnhancer.applyMediaGrid();
+      await wait(120);
+      function _r(el) { var r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; }
+      function _ov(a, b) { return a.l < b.r - 0.5 && b.l < a.r - 0.5 && a.t < b.b - 0.5 && b.t < a.b - 0.5; }
+      function _anyOv(rs) { for (var i = 0; i < rs.length; i++) for (var j = i + 1; j < rs.length; j++) if (_ov(rs[i], rs[j])) return true; return false; }
+      function _q(v) { return Math.round(v * 100) / 100; }
+      function geo(art, outer, inner, mediaEls, barEl, minHeights) {
+        var o = _r(outer), rs = mediaEls.map(_r), bars = barEl ? _r(barEl) : null;
+        var maxBottom = Math.max.apply(null, rs.map(function (x) { return x.b; }));
+        return {
+          colWidth: _q(pc().getBoundingClientRect().width),
+          outerW: _q(o.w), outerH: _q(o.h),
+          mediaW: rs.map(function (x) { return _q(x.w); }),
+          mediaH: rs.map(function (x) { return _q(x.h); }),
+          visible: rs.every(function (x, i) {
+            var mh = Object.prototype.toString.call(minHeights) === '[object Array]' ? minHeights[i] : minHeights;
+            return x.w > 100 && x.h > mh;
+          }),
+          overlap: _anyOv(rs),
+          bottomGap: _q(o.b - maxBottom),
+          barGap: bars ? _q(bars.t - maxBottom) : null,
+          gridClasses: !!(art.querySelector('.xui-mg, .xui-mg-cell, .xui-mg-col') ||
+            outer.classList.contains('xui-mg') || inner.classList.contains('xui-mg'))
+        };
+      }
+      out.twoVideo = geo(
+        document.getElementById('twoVideoTweet'), document.getElementById('twoVideoOuter'),
+        document.getElementById('twoVideoInner'),
+        [document.getElementById('twoVideoL'), document.getElementById('twoVideoR')],
+        document.getElementById('twoVideoActionGroup'), 150);
+      out.singleVertical = geo(
+        document.getElementById('singleVerticalTweet'), document.getElementById('singleVerticalOuter'),
+        document.getElementById('singleVerticalInner'),
+        [document.getElementById('singleVerticalVideo')],
+        document.getElementById('singleVerticalActionGroup'), 150);
+      out.videoImg = geo(
+        document.getElementById('videoImgTweet'), document.getElementById('videoImgOuter'),
+        document.getElementById('videoImgInner'),
+        [document.getElementById('videoImgVideo'), document.getElementById('videoImgPhotoImg')],
+        document.getElementById('videoImgActionGroup'), [150, 80]);
+      out.videoImg2 = geo(
+        document.getElementById('videoImg2Tweet'), document.getElementById('videoImg2Outer'),
+        document.getElementById('videoImg2Inner'),
+        [document.getElementById('videoImg2Video'), document.getElementById('videoImg2Photo1Img'), document.getElementById('videoImg2Photo2Img')],
+        document.getElementById('videoImg2ActionGroup'), [150, 80, 80]);
+      out.wideSingleImg = (function () {
+        var art = document.getElementById('wideSingleImgTweet');
+        var outer = document.getElementById('wideSingleOuter');
+        var photo = document.getElementById('wideSinglePhoto');
+        var img = document.getElementById('wideSinglePhotoImg');
+        var o = _r(outer), p = _r(photo), im = _r(img);
+        return {
+          pos: getComputedStyle(photo).position,
+          outerH: _q(o.h), photoH: _q(p.h), photoW: _q(p.w),
+          bottomGap: _q(o.b - p.b),
+          imgFills: im.w > 100 && im.h > 150,
+          gridClasses: !!art.querySelector('.xui-mg, .xui-mg-cell, .xui-mg-col'),
+          dlBtnCount: art.querySelectorAll('.xui-dl-btn').length
+        };
+      })();
+      // ⑤ 5 图九宫格（4 层嵌套含 absolute 中间祖先）
+      out.grid5 = (function () {
+        var art = document.getElementById('grid5Tweet');
+        var host = document.getElementById('grid5Host');
+        var abs = document.getElementById('grid5Abs');
+        var box = document.getElementById('grid5Box');
+        var bar = document.getElementById('grid5ActionGroup');
+        var photos = Array.prototype.slice.call(box.querySelectorAll('[data-testid="tweetPhoto"]'));
+        var rs = photos.map(_r), barR = _r(bar), hostR = _r(host);
+        var maxBottom = Math.max.apply(null, rs.map(function (x) { return x.b; }));
+        return {
+          gridOk: box.classList.contains('xui-mg') && box.getAttribute('data-cols') === '3',
+          hostOuter: host.classList.contains('xui-mg-host'),
+          hostAbs: abs.classList.contains('xui-mg-host'),
+          aspect: getComputedStyle(box).aspectRatio,
+          photoCount: photos.length,
+          visible: rs.every(function (x) { return x.w > 60 && x.h > 60; }),
+          overlap: _anyOv(rs),
+          barGap: _q(barR.t - maxBottom),
+          bottomGap: _q(hostR.b - maxBottom)
+        };
+      })();
+      // ⑥ 4 竖屏图带窄 <a> 包装
+      out.grid4Vert = (function () {
+        var art = document.getElementById('grid4VertTweet');
+        var outer = document.getElementById('grid4VertOuter');
+        var cells = Array.prototype.slice.call(art.querySelectorAll('.xui-mg-cell'));
+        var imgs = cells.map(function (c) { return c.querySelector('img'); }).filter(Boolean);
+        var outerR = _r(outer);
+        var cellWs = cells.map(function (c) { return _r(c).w; });
+        var imgRs = imgs.map(_r);
+        var maxBottom = imgRs.length ? Math.max.apply(null, imgRs.map(function (x) { return x.b; })) : outerR.b;
+        var maxGap = 0;
+        for (var i = 0; i < Math.min(cellWs.length, imgRs.length); i++) maxGap = Math.max(maxGap, cellWs[i] - imgRs[i].w);
+        return {
+          gridOk: !!art.querySelector('.xui-mg') && cells.length === 4,
+          cellCount: cells.length,
+          minImgW: imgRs.length ? _q(Math.min.apply(null, imgRs.map(function (x) { return x.w; }))) : null,
+          maxWidthGap: _q(maxGap),
+          bottomGap: _q(outerR.b - maxBottom),
+          visible: imgRs.every(function (x) { return x.w > 150 && x.h > 100; })
+        };
+      })();
+      // ⑦ 个人主页深层 max-width:600px 包装解除
+      out.profile = (function () {
+        var wrap = document.getElementById('profileWrap2');
+        var sec = document.getElementById('profileSection');
+        var art = document.getElementById('profileTweet');
+        return {
+          colWidth: _q(pc().getBoundingClientRect().width),
+          wrapInner: wrap.classList.contains('xui-wide-inner'),
+          sectionW: _q(sec.getBoundingClientRect().width),
+          articleW: _q(art.getBoundingClientRect().width)
+        };
+      })();
+
       // ---- 人为施加限制（max-width:800px），验证诊断能报出限制来源 ----
       var wrap = document.createElement('div');
       wrap.style.maxWidth = '800px';
@@ -609,6 +882,38 @@
       res.fsShellMatches = vp && vp.matches ? vp.matches(':fullscreen') : null;
       res.fsFloatHidden = floatBtn ? floatBtn.hidden : null;
       if (res.entered) await document.exitFullscreen();
+    } catch (e) {
+      res.error = String(e && e.message || e);
+    }
+    return JSON.stringify(res);
+  };
+  // v0.5.6：单竖屏视频全屏实测
+  window.__xuiRunVerticalFullscreenTest = async function () {
+    var res = {};
+    var vp = document.getElementById('singleVerticalPlayer');
+    var comp = document.getElementById('singleVerticalComp');
+    var v = document.getElementById('singleVerticalVideo');
+    if (document.fullscreenElement) { try { await document.exitFullscreen(); } catch (e) { /* ignore */ } await wait(60); }
+    res.beforeVideoW = Math.round(v.getBoundingClientRect().width * 100) / 100;
+    res.beforeVideoH = Math.round(v.getBoundingClientRect().height * 100) / 100;
+    res.beforeCompMaxH = comp ? getComputedStyle(comp).maxHeight : null;
+    res.beforeVideoMaxH = v ? getComputedStyle(v).maxHeight : null;
+    try {
+      await vp.requestFullscreen();
+      await wait(180);
+      res.entered = document.fullscreenElement === vp;
+      res.fsShellMatches = vp.matches(':fullscreen');
+      res.fsVideoMaxH = getComputedStyle(v).maxHeight;
+      res.fsVideoMaxW = getComputedStyle(v).maxWidth;
+      res.fsShellMaxH = getComputedStyle(vp).maxHeight;
+      res.fsShellW = Math.round(vp.getBoundingClientRect().width * 100) / 100;
+      res.fsShellH = Math.round(vp.getBoundingClientRect().height * 100) / 100;
+      res.fsVideoW = Math.round(v.getBoundingClientRect().width * 100) / 100;
+      res.fsVideoH = Math.round(v.getBoundingClientRect().height * 100) / 100;
+      if (res.entered) await document.exitFullscreen();
+      await wait(120);
+      res.afterExitVideoMaxH = getComputedStyle(v).maxHeight;
+      res.afterExitShellH = Math.round(vp.getBoundingClientRect().height * 100) / 100;
     } catch (e) {
       res.error = String(e && e.message || e);
     }

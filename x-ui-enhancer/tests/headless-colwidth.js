@@ -139,6 +139,19 @@ async function runEdge() {
       data.fullscreen = { error: String(e && e.message || e) };
     }
 
+    try {
+      const vr = await send('Runtime.evaluate', {
+        expression: 'window.__xuiRunVerticalFullscreenTest && window.__xuiRunVerticalFullscreenTest()',
+        awaitPromise: true,
+        userGesture: true,
+        returnByValue: true,
+      });
+      const vval = vr && vr.result && vr.result.value;
+      data.verticalFullscreen = typeof vval === 'string' ? JSON.parse(vval) : { error: 'no vertical fullscreen result' };
+    } catch (e) {
+      data.verticalFullscreen = { error: String(e && e.message || e) };
+    }
+
     try { await send('Browser.close'); } catch (e) { /* ignore */ }
     return data;
   } finally {
@@ -215,6 +228,113 @@ async function main() {
   if (!dw) problems.push('诊断没有报出 800px 的固定 width 限制');
   else if (dw.prop !== 'width' || !num(dw.limitPx) || Math.abs(dw.limitPx - 800) > 4) {
     problems.push('固定 width 限制诊断不对：' + JSON.stringify(dw));
+  }
+
+  // ---------- v0.5.6 宽列媒体 / 九宫格 / 个人主页实测判定 ----------
+  const tvm = data.twoVideo || {};
+  if (!num(tvm.bottomGap) || Math.abs(tvm.bottomGap) > 8) {
+    problems.push('2 视频并排媒体外层到底部视频留白过大（bottomGap 应 <= 8px）：' + tvm.bottomGap);
+  }
+  if (!num(tvm.barGap) || tvm.barGap < -2 || tvm.barGap > 12) {
+    problems.push('2 视频并排操作栏未紧贴媒体下方（barGap 应 -2~12px）：' + tvm.barGap);
+  }
+  if (tvm.visible !== true) {
+    problems.push('2 视频并排存在不可见视频（要求 width>100 且 height>150）：' + JSON.stringify([tvm.mediaW, tvm.mediaH]));
+  }
+  if (tvm.overlap !== false) problems.push('2 视频并排的两个视频互相重叠');
+
+  const svm = data.singleVertical || {};
+  if (!num(svm.bottomGap) || Math.abs(svm.bottomGap) > 8) {
+    problems.push('单竖屏视频宽列下方出现大空白（bottomGap 应 <= 8px）：' + svm.bottomGap);
+  }
+  if (svm.visible !== true) {
+    problems.push('单竖屏视频不可见或塌陷（要求 width>100 且 height>150）：' + JSON.stringify([svm.mediaW, svm.mediaH]));
+  }
+  if (!num(svm.barGap) || svm.barGap < -2 || svm.barGap > 12) {
+    problems.push('单竖屏视频操作栏未紧贴媒体下方：' + svm.barGap);
+  }
+
+  for (const [label, key] of [['1 视频 + 1 图', 'videoImg'], ['1 视频 + 2 图', 'videoImg2']]) {
+    const m = data[key] || {};
+    if (m.gridClasses !== false) problems.push(label + '混排被套进宫格 .xui-mg（应保持混排保护）');
+    if (!num(m.bottomGap) || Math.abs(m.bottomGap) > 8) {
+      problems.push(label + '混排媒体外层下方出现大空白（bottomGap 应 <= 8px）：' + m.bottomGap);
+    }
+    if (m.overlap !== false) problems.push(label + '混排媒体互相重叠');
+    if (m.visible !== true) {
+      problems.push(label + '混排存在塌陷/不可见媒体：' + JSON.stringify([m.mediaW, m.mediaH]));
+    }
+    if (!num(m.barGap) || m.barGap < -2 || m.barGap > 12) {
+      problems.push(label + '混排操作栏未紧贴媒体下方：' + m.barGap);
+    }
+  }
+
+  const wsi = data.wideSingleImg || {};
+  if (wsi.pos !== 'absolute') problems.push('单图 tweetPhoto 宽列下 computed position 应为 absolute：' + wsi.pos);
+  if (!num(wsi.photoH) || wsi.photoH < 200) problems.push('单图 tweetPhoto 宽列下高度塌陷：' + wsi.photoH);
+  if (!num(wsi.bottomGap) || Math.abs(wsi.bottomGap) > 2) {
+    problems.push('单图比例占位盒与 tweetPhoto 底部不一致（bottomGap 应 <= 2px）：' + wsi.bottomGap);
+  }
+  if (wsi.imgFills !== true) problems.push('单图 opacity:0 图片未铺满 tweetPhoto');
+  if (wsi.gridClasses !== false) problems.push('单图被误标九宫格类');
+  if (wsi.dlBtnCount !== 0) problems.push('单图不应注入 .xui-dl-btn：' + wsi.dlBtnCount);
+
+  const vfs = data.verticalFullscreen || {};
+  if (vfs.beforeVideoH !== undefined && !num(vfs.beforeVideoH)) problems.push('单竖屏视频全屏前高度无值');
+  if (vfs.entered !== true) {
+    problems.push('单竖屏视频无法进入全屏实测：' + (vfs.error || 'entered=false'));
+  } else {
+    if (String(vfs.fsVideoMaxH) !== 'none') problems.push('单竖屏全屏后 video max-height 应为 none：' + vfs.fsVideoMaxH);
+    if (String(vfs.fsVideoMaxW) !== 'none') problems.push('单竖屏全屏后 video max-width 应为 none：' + vfs.fsVideoMaxW);
+    if (String(vfs.fsShellMaxH) === '510px') problems.push('单竖屏全屏后外壳仍被 510px 限高');
+    if (vfs.fsShellMatches !== true) problems.push('单竖屏 videoPlayer 未成为 :fullscreen 元素');
+    if (!num(vfs.fsShellW) || vfs.fsShellW < 350) problems.push('单竖屏全屏后外壳宽度未铺开：' + vfs.fsShellW);
+    if (!num(vfs.fsShellH) || vfs.fsShellH < 250) problems.push('单竖屏全屏后外壳高度未铺开：' + vfs.fsShellH);
+    if (!num(vfs.fsVideoW) || vfs.fsVideoW < 350 || !num(vfs.fsVideoH) || vfs.fsVideoH < 250) {
+      problems.push('单竖屏全屏后 video 未铺开：' + vfs.fsVideoW + '×' + vfs.fsVideoH);
+    }
+    if (String(vfs.afterExitVideoMaxH) !== 'none') {
+      problems.push('单竖屏退出全屏后 video max-height 应恢复 none：' + vfs.afterExitVideoMaxH);
+    }
+  }
+
+  // ⑤ 5 图九宫格（4 层嵌套含 absolute 中间祖先）
+  const g5 = data.grid5 || {};
+  if (g5.gridOk !== true) problems.push('5 图未进入 data-cols=3 九宫格');
+  if (g5.hostOuter !== true) problems.push('5 图外层 4 层占位盒未标 .xui-mg-host');
+  if (g5.hostAbs !== true) problems.push('5 图中间 absolute 祖先未标 .xui-mg-host（宫格可能脱离文档流覆盖操作栏）');
+  if (g5.visible !== true) problems.push('5 图存在不可见照片');
+  if (g5.overlap !== false) problems.push('5 图照片互相重叠');
+  if (!num(g5.barGap) || g5.barGap < 0) {
+    problems.push('5 图九宫格底部与操作栏重叠或覆盖操作栏（barGap 应 >= 0）：' + g5.barGap);
+  }
+  if (!num(g5.bottomGap) || Math.abs(g5.bottomGap) > 4) {
+    problems.push('5 图九宫格底部留白过大（bottomGap 应 <= 4px）：' + g5.bottomGap);
+  }
+
+  // ⑥ 4 竖屏图带窄 <a> 包装
+  const g4v = data.grid4Vert || {};
+  if (g4v.gridOk !== true) problems.push('4 竖屏图未进入九宫格');
+  if (g4v.cellCount !== 4) problems.push('4 竖屏图 .xui-mg-cell 数量不是 4：' + g4v.cellCount);
+  if (!num(g4v.minImgW) || g4v.minImgW < 200) {
+    problems.push('4 竖屏图被缩成窄条（最小图宽应 >= 200px）：' + g4v.minImgW);
+  }
+  if (!num(g4v.maxWidthGap) || Math.abs(g4v.maxWidthGap) > 2) {
+    problems.push('4 竖屏图未填充网格列宽（列宽 - 图宽应 <= 2px）：' + g4v.maxWidthGap);
+  }
+  if (!num(g4v.bottomGap) || Math.abs(g4v.bottomGap) > 2) {
+    problems.push('4 竖屏图底部留白过大（bottomGap 应 <= 2px）：' + g4v.bottomGap);
+  }
+  if (g4v.visible !== true) problems.push('4 竖屏图存在不可见图片');
+
+  // ⑦ 个人主页深层 max-width:600px 包装
+  const prof = data.profile || {};
+  if (prof.wrapInner !== true) problems.push('个人主页深层 max-width:600px 包装未标 .xui-wide-inner');
+  if (!num(prof.sectionW) || prof.sectionW <= 1000) {
+    problems.push('个人主页 section 仍被 600px 锁窄（应 > 1000px）：' + prof.sectionW);
+  }
+  if (!num(prof.articleW) || prof.articleW <= 1000) {
+    problems.push('个人主页 article 仍被 600px 锁窄（应 > 1000px）：' + prof.articleW);
   }
 
   // ---------- v0.2.9/v0.3.0 实测判定 ----------
@@ -567,6 +687,29 @@ async function main() {
     ', matches :fullscreen=' + fsz.fsShellMatches + '）' +
     ', 全屏前浮动按钮显示=' + fsz.floatShownBeforeFs + ', 全屏后隐藏=' + fsz.fsFloatHidden +
     (fsz.error ? '（error=' + fsz.error + '）' : ''));
+  console.log('  v0.5.6 宽列媒体（1200px）：2 视频 bottomGap=' + (data.twoVideo || {}).bottomGap +
+    'px, barGap=' + (data.twoVideo || {}).barGap + 'px, 尺寸=' + JSON.stringify((data.twoVideo || {}).mediaW) + '/' + JSON.stringify((data.twoVideo || {}).mediaH) +
+    ', 重叠=' + (data.twoVideo || {}).overlap);
+  console.log('  v0.5.6 单竖屏：bottomGap=' + (data.singleVertical || {}).bottomGap +
+    'px, barGap=' + (data.singleVertical || {}).barGap + 'px, 高=' + JSON.stringify((data.singleVertical || {}).mediaH) +
+    '；全屏 entered=' + (data.verticalFullscreen || {}).entered +
+    ', video max-height=' + (data.verticalFullscreen || {}).fsVideoMaxH +
+    ', 外壳 max-height=' + (data.verticalFullscreen || {}).fsShellMaxH +
+    ', 外壳=' + (data.verticalFullscreen || {}).fsShellW + '×' + (data.verticalFullscreen || {}).fsShellH);
+  console.log('  v0.5.6 混排：1+1 grid=' + (data.videoImg || {}).gridClasses + ', bottomGap=' + (data.videoImg || {}).bottomGap +
+    ', barGap=' + (data.videoImg || {}).barGap + ', 重叠=' + (data.videoImg || {}).overlap +
+    '；1+2 grid=' + (data.videoImg2 || {}).gridClasses + ', bottomGap=' + (data.videoImg2 || {}).bottomGap +
+    ', barGap=' + (data.videoImg2 || {}).barGap + ', 重叠=' + (data.videoImg2 || {}).overlap);
+  console.log('  v0.5.6 宽列单图：position=' + (data.wideSingleImg || {}).pos +
+    ', height=' + (data.wideSingleImg || {}).photoH + 'px, bottomGap=' + (data.wideSingleImg || {}).bottomGap +
+    ', imgFills=' + (data.wideSingleImg || {}).imgFills + ', .xui-dl-btn=' + (data.wideSingleImg || {}).dlBtnCount);
+  console.log('  v0.5.6 5 图九宫格：grid=' + (data.grid5 || {}).gridOk + ', hostOuter=' + (data.grid5 || {}).hostOuter +
+    ', hostAbs=' + (data.grid5 || {}).hostAbs + ', aspect=' + (data.grid5 || {}).aspect +
+    ', barGap=' + (data.grid5 || {}).barGap + 'px, bottomGap=' + (data.grid5 || {}).bottomGap + 'px');
+  console.log('  v0.5.6 4 竖屏图：cells=' + (data.grid4Vert || {}).cellCount + ', 最小图宽=' + (data.grid4Vert || {}).minImgW +
+    'px, 列宽差=' + (data.grid4Vert || {}).maxWidthGap + 'px, bottomGap=' + (data.grid4Vert || {}).bottomGap + 'px');
+  console.log('  v0.5.6 个人主页：wrapInner=' + (data.profile || {}).wrapInner +
+    ', section=' + (data.profile || {}).sectionW + 'px, article=' + (data.profile || {}).articleW + 'px');
   console.log('  分享菜单对齐 dx=' + data.menuDx + 'px, dy=' + data.menuDy + 'px');
   console.log('  推文正文 zoom：115%→' + data.tweetZoom115 + '（高 ' + data.tweetH115 +
     'px），140%→' + data.tweetZoom140 + '（高 ' + data.tweetH140 + 'px，--xui-fs-main=' + data.tweetFsMain140 + '）');

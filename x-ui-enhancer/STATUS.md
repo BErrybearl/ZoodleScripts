@@ -2,9 +2,9 @@
 
 ## 当前
 
-- 版本：[x-ui-enhancer.user.js](x-ui-enhancer.user.js) **0.5.5**（2,772 行）。用法见 [README.md](README.md)。
-- 0.5.5：彻底零常驻监听——移除 `fetch` / `XMLHttpRequest` / `Response.prototype` 挂钩、`PerformanceObserver` 与常驻 `videoCache` / `perfMediaMap`；仅在点击下载瞬间按需解析（React Fiber 深挖至 `article` / `memoizedState` / `unified_card`，严格 `mediaId` 过滤；`performance.getEntriesByType('resource')` 瞬时快照，同一击局部 `ctx` 共用）；保留 `GM_download` → blob 降级与纯 JS HLS 4 并发分片下载器。
-- 离线测试：`tests/test-x-ui-enhancer.js` **937/0**（全仓 **1053/0**，含静态/运行时反向门禁）；`tests/headless-colwidth.js`（无头 Edge CDP）**PASS**。
+- 版本：[x-ui-enhancer.user.js](x-ui-enhancer.user.js) **0.5.6**（2,888 行）。用法见 [README.md](README.md)。
+- 0.5.6：修复四类宽列布局 Bug——视频/混排/1–2 GIF 由 `.xui-vhost` 有界 `aspect-ratio` 舞台 + `.xui-vchain` 铺满消除下方大空白与右侧留白（保留单视频 340px 保底，全屏 `max-height:none`）；5–9 图补显式 `aspect-ratio`，`.xui-mg-host` 去深度上限并中和中间 `absolute` 祖先，`syncGridHosts` 在签名早退前同步；`.xui-mg-cell` 补齐 `a`/`div` 包装层铺满防 4 竖图变窄条；`unlockPrimaryInner` 解除个人主页深层 `max-width:600px` 并扩大 `onRoute` 复查至 150/400/900ms。保持零常驻监听、零 `:has()`、零媒体盒 `position` 写入。
+- 离线测试：`tests/test-x-ui-enhancer.js` **969/0**（全仓 **1085/0**，含静态/运行时反向门禁）；`tests/headless-colwidth.js`（无头 Edge CDP，8 组 v0.5.6 宽列夹具）**PASS**。
 
 ## 决定与约束
 
@@ -15,4 +15,4 @@
 
 ## 待办
 
-- 真机验证 v0.5.5：直接打开单条推文与时间线悬停下载视频（mp4 / 仅 HLS / 音画分离），确认按需解析在零常驻钩子下正常、失败时直链复制框与 HLS 选择框交互正常。
+- 真机验证 v0.5.6：分别检查 2 视频并排、单竖屏视频（含全屏）、视频+图混排、5 图/4 竖图九宫格与个人主页 `/<handle>` 的拉宽与字号缩放；并复核按需视频下载（mp4 / 仅 HLS / 音画分离）。
