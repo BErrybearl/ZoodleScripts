@@ -89,6 +89,19 @@
                 </div>
               </div>
             </article>
+            <!-- v0.5.3：4 张 GIF 横向轮播（overflow-x + translateX + 两侧翻页箭头 + 宽列 340px min-width 场景） -->
+            <article data-testid="tweet" id="gifTweet" style="width:300px;">
+                <div id="gifOuter" style="position:relative;width:100%;padding-bottom:56.25%;overflow-x:auto;">
+                  <div id="gifCarousel" style="position:absolute;inset:0;display:flex;transform:translateX(-40px);">
+                    <div class="gif-slide" style="flex:0 0 100%;"><div data-testid="videoComponent" style="width:100%;height:100%;"><div data-testid="videoPlayer" style="position:relative;width:100%;height:100%;"><span>GIF</span><video style="width:100%;height:100%;"></video></div></div></div>
+                    <div class="gif-slide" style="flex:0 0 100%;"><div data-testid="videoComponent" style="width:100%;height:100%;"><div data-testid="videoPlayer" aria-label="GIF" style="position:relative;width:100%;height:100%;"><video style="width:100%;height:100%;"></video></div></div></div>
+                    <div class="gif-slide" style="flex:0 0 100%;"><div data-testid="videoComponent" style="width:100%;height:100%;"><div data-testid="videoPlayer" style="position:relative;width:100%;height:100%;"><video poster="https://pbs.twimg.com/tweet_video_thumb/abc.jpg" style="width:100%;height:100%;"></video></div></div></div>
+                    <div class="gif-slide" style="flex:0 0 100%;"><div data-testid="videoComponent" style="width:100%;height:100%;"><div data-testid="videoPlayer" style="position:relative;width:100%;height:100%;"><div>GIF</div><video style="width:100%;height:100%;"></video></div></div></div>
+                    <button type="button" id="gifPrev" aria-label="Previous slide" style="position:absolute;left:0;top:50%;width:28px;height:28px;"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M15 6l-6 6 6 6"/></svg></button>
+                    <button type="button" id="gifNext" aria-label="Next slide" style="position:absolute;right:0;top:50%;width:28px;height:28px;"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M9 6l6 6-6 6"/></svg></button>
+                  </div>
+                </div>
+            </article>
             <!-- v0.5.2：操作栏对齐夹具（原生 20px 行盒 + Grok/书签/分享 + 注入托盘） -->
             <article data-testid="tweet" id="alignTweet">
               <div data-testid="User-Name"><a href="/alice">@alice</a><a href="/alice/status/125">now</a></div>
@@ -375,6 +388,40 @@
       out.fixedComputedWidthAfterRewrite = getComputedStyle(fixed).width;
       out.fixedMaxWidthAfterRewrite = getComputedStyle(fixed).maxWidth;
       out.diagAfterRewrite = window.__xuiEnhancer.collectColDiag();
+
+      // ---- v0.5.3：4 张 GIF 横向轮播进入 2×2 九宫格（无溢出/无空白/cover/不被 340px 撑爆） ----
+      var gifArt = document.getElementById('gifTweet');
+      var gifOuter = document.getElementById('gifOuter');
+      var gifCarousel = document.getElementById('gifCarousel');
+      var gifComps = Array.prototype.slice.call(document.querySelectorAll('#gifTweet [data-testid="videoComponent"]'));
+      var gifVideos = Array.prototype.slice.call(document.querySelectorAll('#gifTweet video'));
+      var gifPrev = document.getElementById('gifPrev'), gifNext = document.getElementById('gifNext');
+      window.__xuiEnhancer.applyMediaGrid();
+      await wait(80);
+      out.gifHost = gifOuter.classList.contains('xui-mg-host');
+      out.gifGrid = gifCarousel.classList.contains('xui-mg');
+      out.gifN = gifCarousel.getAttribute('data-n');
+      out.gifCols = gifCarousel.getAttribute('data-cols');
+      out.gifRows = gifCarousel.getAttribute('data-rows');
+      out.gifNavMarked = gifPrev.classList.contains('xui-mg-nav') && gifNext.classList.contains('xui-mg-nav');
+      out.gifNavHidden = getComputedStyle(gifPrev).display === 'none' && getComputedStyle(gifNext).display === 'none';
+      out.gifMinWidth = gifComps[0] ? getComputedStyle(gifComps[0]).minWidth : null;
+      out.gifVideoFit = gifVideos.length === 4 && gifVideos.every(function (v) { return getComputedStyle(v).objectFit === 'cover'; });
+      var gifCarRect = gifCarousel.getBoundingClientRect();
+      var gifOuterRect = gifOuter.getBoundingClientRect();
+      var gifArtRect = gifArt.getBoundingClientRect();
+      out.gifRightGap = Math.round(Math.max(gifOuterRect.right - gifCarRect.right, gifArtRect.right - gifCarRect.right) * 100) / 100;
+      var gifRects = gifComps.map(function (c) { var r = c.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; });
+      out.gifCellsVisible = gifRects.length === 4 && gifRects.every(function (r) { return r.w > 1 && r.h > 1; });
+      out.gifCellsOverlap = false;
+      for (var gi = 0; gi < gifRects.length; gi++) for (var gj = gi + 1; gj < gifRects.length; gj++) {
+        var ga = gifRects[gi], gb = gifRects[gj];
+        if (ga.l < gb.r - 0.5 && gb.l < ga.r - 0.5 && ga.t < gb.b - 0.5 && gb.t < ga.b - 0.5) out.gifCellsOverlap = true;
+      }
+      var gifBottomMax = gifRects.length ? Math.max.apply(null, gifRects.map(function (r) { return r.b; })) : gifOuterRect.bottom;
+      out.gifBottomGap = Math.round((gifOuterRect.bottom - gifBottomMax) * 100) / 100;
+      out.gifMaxCompWidth = gifRects.length ? Math.round(Math.max.apply(null, gifRects.map(function (r) { return r.w; })) * 100) / 100 : null;
+      out.gifNoOverflow = gifCarousel.scrollWidth <= gifCarousel.clientWidth + 1 && gifOuter.scrollWidth <= gifOuter.clientWidth + 1 && gifArt.scrollWidth <= gifArt.clientWidth + 1;
 
       // ---- 多图：2 张保持原生、3 张宫格（cover + 透明底）；compact 更紧凑 ----
       var t2 = mkTweet(2), t3 = mkTweet(3);

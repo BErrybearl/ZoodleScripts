@@ -8,7 +8,7 @@
 |---|---|---|---|---|
 | [万能剪藏 Universal Clipper](universal-clipper/) | 1.5.0 | 把网页正文存成本地 Markdown，含元数据与图片本地化 | 几乎全站（排除本机页面与部分搜索页） | [README](universal-clipper/README.md) · [STATUS](universal-clipper/STATUS.md) |
 | [YouTube 按上传时间排序](yt-time-sort/yt-time-sort.user.js) | 2.1.0 | 搜索结果与频道内搜索按上传日期（新→旧）排序，自带「重排已加载」兜底 | `www.youtube.com` / `m.youtube.com` | 见脚本头部注释与面板按钮 |
-| [X 界面优化 X UI Enhancer](x-ui-enhancer/) | 0.5.2 | 放大字号、加宽时间线、三大去噪、多图（3 张以上）九宫格与媒体一键下载（含流式视频直链），胶囊 + 就地浮层设置 | `x.com` / `twitter.com` | [README](x-ui-enhancer/README.md) · [STATUS](x-ui-enhancer/STATUS.md) |
+| [X 界面优化 X UI Enhancer](x-ui-enhancer/) | 0.5.3 | 放大字号、加宽时间线、三大去噪、多图（3 张以上）九宫格与媒体一键下载（含流式视频直链），胶囊 + 就地浮层设置 | `x.com` / `twitter.com` | [README](x-ui-enhancer/README.md) · [STATUS](x-ui-enhancer/STATUS.md) |
 
 ## 一键安装
 

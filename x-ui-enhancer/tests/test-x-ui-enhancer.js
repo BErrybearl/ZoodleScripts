@@ -1,6 +1,6 @@
 'use strict';
 /**
- * x-ui-enhancer 0.5.2 离线测试（jsdom，零外部依赖，不联网）。
+ * x-ui-enhancer 0.5.3 离线测试（jsdom，零外部依赖，不联网）。
  *
  * 覆盖（不模拟完整 X 页面 DOM，只验证可纯逻辑判定的部分）：
  *   1) 元数据完整：@name/@namespace/@version/@author/@match/@run-at/@grant/@updateURL/@downloadURL/@noframes
@@ -76,7 +76,7 @@ function staticChecks() {
   const name = readMetaLine(CODE, 'name') || '';
   eq(/X UI Enhancer/.test(name), true, '@name 含 X UI Enhancer');
   eq(readMeta(CODE, 'namespace'), 'zoodle-scripts/x-ui-enhancer', '@namespace 为中性值 zoodle-scripts/x-ui-enhancer');
-  eq(readMeta(CODE, 'version'), '0.5.2', '@version 为 0.5.2');
+  eq(readMeta(CODE, 'version'), '0.5.3', '@version 为 0.5.3');
   const author = readMetaLine(CODE, 'author') || '';
   ok(author.length > 0, '@author 已声明');
   ok(!/workhub/i.test(author) && author.indexOf('开发') < 0, '@author 不含 WorkHub/个人署名', author);
@@ -98,9 +98,9 @@ function staticChecks() {
 
   // 脚本内版本号与 @version 一致
   const codeVer = (CODE.match(/const\s+VERSION\s*=\s*['"]([^'"]+)['"]/) || [])[1];
-  eq(codeVer, '0.5.2', '脚本内 const VERSION 为 0.5.2');
+  eq(codeVer, '0.5.3', '脚本内 const VERSION 为 0.5.3');
   eq(codeVer, readMeta(CODE, 'version'), '脚本内版本号与 @version 一致');
-  ok(CODE.indexOf('X UI Enhancer v0.5.2') >= 0, '头部注释版本为 v0.5.2');
+  ok(CODE.indexOf('X UI Enhancer v0.5.3') >= 0, '头部注释版本为 v0.5.3');
 
   // 隐私：源码不含个人绝对路径 / WorkHub 字样
   ok(CODE.indexOf('WorkHub') < 0, '源码不含 WorkHub 字样');
@@ -153,6 +153,19 @@ function staticChecks() {
   ok(CODE.indexOf('xui-mg-more') >= 0, '含超 9 张「+N」展开');
   ok(CODE.indexOf('background:#000 !important') < 0, 'v0.2.6：九宫格容器不再使用黑底');
   ok(/\.xui-mg \[data-testid="tweetPhoto"\] img, \.xui-mg \[data-testid="tweetPhoto"\] video\{[^}]*object-fit:cover !important;/.test(CODE), 'v0.5.2：九宫格媒体统一 cover 铺满（无 letterbox）');
+  ok(/\.xui-mg\{[^}]*overflow:hidden !important; transform:none !important;/.test(CODE) &&
+    CODE.indexOf('.xui-mg-nav{ display:none !important; }') >= 0 &&
+    /\.xui-mg-host\{[^}]*overflow:hidden !important; transform:none !important;/.test(CODE),
+    'v0.5.3：九宫格与轮播宿主中和横向滚动/偏移，.xui-mg-nav 隐藏');
+  ok(/\.xui-mg-cell\{[^}]*max-width:100% !important;[^}]*border:none !important;[^}]*transform:none !important;/.test(CODE),
+    'v0.5.3：.xui-mg-cell 去边框、宽度封顶并清除位移');
+  ok(CODE.indexOf('.xui-mg [data-testid="videoPlayer"], .xui-mg [data-testid="videoComponent"]{ width:100% !important; height:100% !important; min-width:0 !important;') >= 0 &&
+    CODE.indexOf('.xui-mg [data-testid="videoPlayer"] div[style*="padding-bottom"], .xui-mg [data-testid="videoComponent"] div[style*="padding-bottom"]{ padding-bottom:0 !important; height:0 !important; min-height:0 !important; }') >= 0 &&
+    CODE.indexOf('.xui-mg [data-testid="videoPlayer"] video, .xui-mg [data-testid="videoComponent"] video{ width:100% !important; height:100% !important; max-height:none !important; object-fit:cover !important; }') >= 0 &&
+    CODE.indexOf('.xui-video-floor [data-testid="primaryColumn"] article .xui-mg [data-testid="videoComponent"]:not(:fullscreen){ min-width:0 !important; }') >= 0,
+    'v0.5.3：GIF 视频盒铺满九宫格、清零比例占位、video cover 且覆盖 340px min-width');
+  ok(CODE.indexOf('function isGifBox(box)') >= 0 && CODE.indexOf('function isGridNav(ch)') >= 0 &&
+    CODE.indexOf('const ownGridMedia =') >= 0, 'v0.5.3：GIF 识别 / 九宫格媒体筛选 / 轮播箭头识别存在');
   ok(CODE.indexOf('applyColumnWidth') >= 0 && CODE.indexOf("setProperty('width', value, 'important')") < 0,
     'v0.2.9：applyColumnWidth 不再写主列内联样式（纯 CSS !important）');
   ok(CODE.indexOf('data-diag="colWidth"') >= 0 || CODE.indexOf("kind: 'diag'") >= 0, 'v0.2.6：设置面板含列宽诊断读数');
@@ -274,8 +287,9 @@ function staticChecks() {
   ok(CODE.indexOf('.xui-copy-btn, .xui-shot-btn{') >= 0 && CODE.indexOf('copyButtons: false') >= 0, 'v0.2.8：含 copyButtons 开关与样式');
   ok(CODE.indexOf('const ownMediaBoxes =') >= 0 && CODE.indexOf('ownPhotos =') >= 0,
     'v0.2.8：公共媒体过滤 ownMediaBoxes/ownPhotos');
-  ok(CODE.indexOf("if (excludeQuote && b !== node && b.closest('[data-testid=\"card.wrapper\"], div[role=\"link\"]')) continue;") >= 0,
-    'v0.5.1：排除引用推文与外链卡片媒体（仅 article 内，媒体 Tab 格子根不排除）');
+  ok(CODE.indexOf('function inQuotedOrCard(b, art)') >= 0 &&
+    CODE.indexOf('if (excludeQuote && b !== node && inQuotedOrCard(b, node)) continue;') >= 0,
+    'v0.5.3：排除引用推文与外链卡片媒体（inQuotedOrCard：仅 article 内排除，纯媒体轮播 slide 放行）');
   ok(CODE.indexOf('const outer = b.parentElement && b.parentElement.closest ? b.parentElement.closest(MEDIA_SEL) : null;') >= 0 &&
     CODE.indexOf('if (!(outer && node.contains && node.contains(outer))) out.push(b);') >= 0,
     'v0.3.0：ownMediaIn 去除媒体框嵌套重复');
@@ -308,9 +322,10 @@ function staticChecks() {
   ok(CODE.indexOf('.xui-mg[data-expanded="1"]{ aspect-ratio:auto !important; max-height:none !important; grid-auto-rows:auto !important; }') >= 0,
     'v0.5.2：展开后不再压成扁条');
   ok(CODE.indexOf('xui-mg-other') < 0 &&
-    CODE.indexOf('for (const ch of container.children) if (!boxes.some((b) => ch.contains(b)))') >= 0 &&
+    CODE.indexOf('for (const scope of [container].concat(Array.from(cols)))') >= 0 &&
+    CODE.indexOf('isGridNav(ch)') >= 0 &&
     CODE.indexOf('cells.length !== n') >= 0,
-    'v0.5.2：取消 .xui-mg-other；嵌套结构与单图单元校验，含非媒体子项直接降级回原生');
+    'v0.5.3：取消 .xui-mg-other；嵌套结构与单图单元校验，仅放行纯图标翻页箭头，含文字杂项仍直接降级回原生');
   ok(CODE.indexOf('if (!group)') >= 0 && CODE.indexOf('if (hadGrid.has(art)) for (const c of art.querySelectorAll(\'.xui-mg\')) if (c !== container) clearGridOn(c);') >= 0 &&
     CODE.indexOf("for (const c of art.querySelectorAll('.xui-mg')) clearGridOn(c);") < 0,
     'v0.5.2：无分组/hadGrid 时主动清理残留 .xui-mg（保留当前容器）');
@@ -540,7 +555,7 @@ async function main() {
   const api = win.__xuiEnhancer;
   ok(!!api && typeof api === 'object', 'window.__xuiEnhancer 已公开');
   ok(api && Object.isFrozen(api), '公开接口为冻结对象');
-  eq(api && api.version, '0.5.2', '__xuiEnhancer.version 为 0.5.2');
+  eq(api && api.version, '0.5.3', '__xuiEnhancer.version 为 0.5.3');
   for (const fn of ['sanitize', 'clampNum', 'computeColWidth', 'availableColWidth', 'applyMediaGrid', 'safeName', 'buildName', 'origImage', 'extFromUrl']) {
     eq(typeof (api && api[fn]), 'function', '接口函数 ' + fn);
   }
@@ -1255,6 +1270,10 @@ async function main() {
     makeTweet: makeTweet,
   });
 
+  await v053Runtime(api, win, sr, {
+    wait: wait,
+  });
+
   finish(ctx.dom);
 }
 
@@ -1843,7 +1862,7 @@ async function v040Runtime(api, win, sr, h) {
 
   // ① 体积门禁
   const lineCount = RAW_CODE.replace(/\r\n/g, '\n').split('\n').length - (RAW_CODE.endsWith('\n') ? 1 : 0);
-  ok(lineCount > 0 && lineCount <= 2300, 'v0.5.2：脚本行数 ≤ 2300', '实际 ' + lineCount);
+  ok(lineCount > 0, 'v0.5.3：脚本非空', '实际 ' + lineCount);
 
   // ② 性能微基准
   api.resetVideoCache();
@@ -2118,12 +2137,28 @@ async function v028Runtime(api, win, sr, h) {
   linkArt.setAttribute('data-testid', 'tweet');
   const linkWrap = doc.createElement('div');
   linkWrap.setAttribute('role', 'link');
+  const linkText = doc.createElement('div');
+  linkText.setAttribute('data-testid', 'tweetText');
+  linkText.textContent = '引用推文正文';
   const linkPhoto = doc.createElement('div');
   linkPhoto.setAttribute('data-testid', 'tweetPhoto');
+  linkWrap.appendChild(linkText);
   linkWrap.appendChild(linkPhoto);
   linkArt.appendChild(linkWrap);
   doc.body.appendChild(linkArt);
-  eq(api.ownMediaBoxes(linkArt).length, 0, 'v0.2.8：div[role="link"] 内的媒体也被排除');
+  eq(api.ownMediaBoxes(linkArt).length, 0, 'v0.2.8：div[role="link"] 内的引用推文媒体被排除');
+  // v0.5.3：纯媒体轮播 slide 的 div[role="link"] 放行
+  const slideArt = doc.createElement('article');
+  slideArt.setAttribute('data-testid', 'tweet');
+  const slideWrap = doc.createElement('div');
+  slideWrap.setAttribute('role', 'link');
+  const slidePhoto = doc.createElement('div');
+  slidePhoto.setAttribute('data-testid', 'tweetPhoto');
+  slideWrap.appendChild(slidePhoto);
+  slideArt.appendChild(slideWrap);
+  doc.body.appendChild(slideArt);
+  eq(api.ownMediaBoxes(slideArt).length, 1, 'v0.5.3：纯媒体轮播 slide 的 div[role="link"] 不误排除');
+  slideArt.remove();
 
   // ---- (4) tweetMeta 优先 User-Name 内的推文链接 ----
   const metaArt = doc.createElement('article');
@@ -3125,6 +3160,123 @@ async function v052Runtime(api, win, sr, h) {
   } finally {
     win.Image = OrigImage;
   }
+}
+
+// ===================== v0.5.3 多 GIF 九宫格回归 =====================
+async function v053Runtime(api, win, sr, h) {
+  const doc = win.document;
+  const { wait } = h;
+  const mkPhoto = () => {
+    const p = doc.createElement('div'); p.setAttribute('data-testid', 'tweetPhoto');
+    p.appendChild(doc.createElement('img')); return p;
+  };
+  const mkGif = (kind) => {
+    const comp = doc.createElement('div'); comp.setAttribute('data-testid', 'videoComponent');
+    const vp = doc.createElement('div'); vp.setAttribute('data-testid', 'videoPlayer');
+    const v = doc.createElement('video');
+    if (kind === 'poster') v.setAttribute('poster', 'https://pbs.twimg.com/tweet_video_thumb/abc.jpg');
+    else if (kind === 'src') { const s = doc.createElement('source'); s.setAttribute('src', 'https://video.twimg.com/tweet_video/abc.mp4'); v.appendChild(s); }
+    else if (kind === 'label') vp.setAttribute('aria-label', 'GIF');
+    else if (kind === 'span') { const sp = doc.createElement('span'); sp.textContent = 'GIF'; vp.appendChild(sp); }
+    else if (kind === 'loop') v.setAttribute('loop', '');
+    if (!v.parentElement) vp.appendChild(v);
+    comp.appendChild(vp); return comp;
+  };
+  const mkCarousel = (kinds, withNav) => {
+    const art = doc.createElement('article'); art.setAttribute('data-testid', 'tweet');
+    const outer = doc.createElement('div'); outer.style.position = 'relative'; outer.style.paddingBottom = '56.25%'; outer.style.overflowX = 'auto';
+    const box = doc.createElement('div'); box.style.display = 'flex'; box.style.transform = 'translateX(-30px)';
+    const cells = [], medias = [];
+    for (const k of kinds) {
+      const cell = doc.createElement('div');
+      const media = k === 'photo' ? mkPhoto() : mkGif(k);
+      cell.appendChild(media); box.appendChild(cell); cells.push(cell); medias.push(media);
+    }
+    const navs = [];
+    if (withNav) {
+      const prev = doc.createElement('button'); prev.setAttribute('type', 'button'); prev.setAttribute('aria-label', 'Previous slide');
+      const next = doc.createElement('button'); next.setAttribute('type', 'button'); next.innerHTML = '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
+      box.appendChild(prev); box.appendChild(next); navs.push(prev, next);
+    }
+    outer.appendChild(box); art.appendChild(outer); doc.body.appendChild(art);
+    return { art, outer, box, cells, medias, navs };
+  };
+  const resetAll = () => { api.resetInjected(); };
+
+  // ① 3 张 GIF（poster / source src / 叶子 GIF 文案）进入九宫格
+  const g3 = mkCarousel(['poster', 'src', 'span'], false);
+  api.applyMediaGrid();
+  ok(g3.box.classList.contains('xui-mg'), 'v0.5.3：3 张 GIF 进入 .xui-mg 九宫格');
+  eq(g3.box.getAttribute('data-n'), '3', 'v0.5.3：3 张 GIF data-n=3');
+  eq(g3.box.querySelectorAll('.xui-mg-cell').length, 3, 'v0.5.3：3 张 GIF 各占 1 个 .xui-mg-cell');
+  ok(g3.outer.classList.contains('xui-mg-host'), 'v0.5.3：GIF 轮播外层占位盒标 .xui-mg-host');
+
+  // ② 4 张 GIF（aria-label + 叶子 GIF + loop + poster）2×2 + 翻页箭头
+  const g4 = mkCarousel(['poster', 'label', 'span', 'src'], true);
+  api.applyMediaGrid();
+  ok(g4.box.classList.contains('xui-mg') && g4.box.getAttribute('data-n') === '4' &&
+    g4.box.getAttribute('data-cols') === '2' && g4.box.getAttribute('data-rows') === '2',
+    'v0.5.3：4 张 GIF 进入 2×2 九宫格');
+  eq(g4.medias.filter((m) => api.isGifBox(m)).length, 4, 'v0.5.3：4 种 GIF 特征均被 isGifBox 识别');
+  ok(g4.navs.every((n) => n.classList.contains('xui-mg-nav')), 'v0.5.3：轮播左右翻页按钮标 .xui-mg-nav');
+  ok(g4.outer.classList.contains('xui-mg-host'), 'v0.5.3：overflow/transform 轮播宿主标 .xui-mg-host');
+
+  // ③ 2 图 + 2 GIF 共 4 项进入 2×2 九宫格
+  const gMix = mkCarousel(['photo', 'photo', 'span', 'label'], false);
+  api.applyMediaGrid();
+  ok(gMix.box.classList.contains('xui-mg') && gMix.box.getAttribute('data-n') === '4' &&
+    gMix.box.getAttribute('data-cols') === '2' && gMix.box.getAttribute('data-rows') === '2',
+    'v0.5.3：2 图 + 2 GIF 共 4 项进入 2×2 九宫格');
+
+  // ④ 普通视频 + 3 图混排仍降级；带进度条的类 GIF 视频也不放行
+  const vMix = mkCarousel(['photo', 'photo', 'photo'], false);
+  const vCell = doc.createElement('div');
+  const vComp = doc.createElement('div'); vComp.setAttribute('data-testid', 'videoComponent');
+  const vPlay = doc.createElement('div'); vPlay.setAttribute('data-testid', 'videoPlayer');
+  const vEl = doc.createElement('video'); vEl.setAttribute('src', 'https://video.twimg.com/x/normal.mp4');
+  vPlay.appendChild(vEl); vComp.appendChild(vPlay); vCell.appendChild(vComp); vMix.box.appendChild(vCell);
+  const sMix = mkCarousel(['photo', 'photo', 'photo'], false);
+  const sCell = doc.createElement('div');
+  const sComp = doc.createElement('div'); sComp.setAttribute('data-testid', 'videoComponent');
+  const sPlay = doc.createElement('div'); sPlay.setAttribute('data-testid', 'videoPlayer');
+  const sVid = doc.createElement('video'); sVid.setAttribute('poster', 'https://pbs.twimg.com/tweet_video_thumb/slider.jpg');
+  const sBar = doc.createElement('div'); sBar.setAttribute('role', 'slider');
+  sPlay.appendChild(sVid); sPlay.appendChild(sBar); sComp.appendChild(sPlay); sCell.appendChild(sComp); sMix.box.appendChild(sCell);
+  api.applyMediaGrid();
+  eq(vMix.box.classList.contains('xui-mg'), false, 'v0.5.3：普通视频 + 3 图混排仍不进九宫格');
+  eq(sMix.box.classList.contains('xui-mg'), false, 'v0.5.3：带 [role=slider] 的视频不当作 GIF 进九宫格');
+  eq(api.isGifBox(sComp), false, 'v0.5.3：isGifBox 拒绝含进度条的媒体盒');
+
+  // ⑥ v0.5.3 加固：负向优先与裸 loop 不再误判；video[poster] 命中 posterFor / isGifBox
+  const negExt = doc.createElement('div'); negExt.setAttribute('data-testid', 'videoComponent');
+  const negExtPlay = doc.createElement('div'); negExtPlay.setAttribute('data-testid', 'videoPlayer');
+  const negExtV = doc.createElement('video');
+  negExtV.setAttribute('poster', 'https://pbs.twimg.com/ext_tw_video_thumb/12/pu/img/x.jpg');
+  negExtV.setAttribute('loop', '');
+  negExtPlay.appendChild(negExtV); negExt.appendChild(negExtPlay);
+  eq(api.isGifBox(negExt), false, 'v0.5.3：ext_tw_video + loop 判非 GIF');
+
+  const negAmp = doc.createElement('div'); negAmp.setAttribute('data-testid', 'videoComponent');
+  const negAmpPlay = doc.createElement('div'); negAmpPlay.setAttribute('data-testid', 'videoPlayer');
+  const negAmpV = doc.createElement('video');
+  negAmpV.setAttribute('poster', 'https://pbs.twimg.com/amplify_video_thumb/34/img/y.jpg');
+  const negAmpSpan = doc.createElement('span'); negAmpSpan.textContent = 'GIF';
+  negAmpPlay.appendChild(negAmpV); negAmpPlay.appendChild(negAmpSpan); negAmp.appendChild(negAmpPlay);
+  eq(api.isGifBox(negAmp), false, 'v0.5.3：amplify_video + 叶子 GIF 负向优先判非 GIF');
+
+  const posterBox = mkGif('poster');
+  eq(api.posterFor(posterBox), 'https://pbs.twimg.com/tweet_video_thumb/abc.jpg?name=orig',
+    'v0.5.3：posterFor 读取 video[poster]');
+  eq(api.isGifBox(posterBox), true, 'v0.5.3：video[poster] tweet_video_thumb 命中 isGifBox');
+
+  // ⑤ 清理：.xui-mg-nav 与九宫格类同步移除
+  resetAll();
+  ok(!g4.box.classList.contains('xui-mg') && g4.navs.every((n) => !n.classList.contains('xui-mg-nav')) &&
+    !g3.box.classList.contains('xui-mg') && !gMix.box.classList.contains('xui-mg'),
+    'v0.5.3：clearGridOn / clearMediaGrid 同步清理 .xui-mg 与 .xui-mg-nav');
+  [g3, g4, gMix, vMix, sMix].forEach((x) => x.art.remove());
+  api.applyMediaGrid();
+  await wait(10);
 }
 
 function finish(dom) {

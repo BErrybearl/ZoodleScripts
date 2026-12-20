@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X UI Enhancer · 放大字号 + 时间线 + 去噪 + 媒体下载
 // @namespace    zoodle-scripts/x-ui-enhancer
-// @version      0.5.2
+// @version      0.5.3
 // @description  放大 X/Twitter 字号、加宽时间线、行高与加粗、媒体自适应；三大去噪（推广/页面杂物/布局精简）；多图九宫格与媒体下载（流式视频拦截 GraphQL 取 mp4 直链）。右下角胶囊按钮就地展开分类式设置浮层（可拖动/可隐藏/记忆位置），实时生效并持久化，支持导出/导入。
 // @author       zoodle-scripts
 // @match        https://x.com/*
@@ -21,7 +21,7 @@
 // @noframes
 // ==/UserScript==
 /*
- * X UI Enhancer v0.5.2
+ * X UI Enhancer v0.5.3
  * 单文件用户脚本，分层结构：
  *   ① 常量与配置 Schema   ② 样式引擎   ③ 布局与主题   ④ 网络旁听与下载
  *   ⑤ 推文截图引擎        ⑥ DOM 增量引擎   ⑦ 声明式设置面板   ⑧ 路由与启动
@@ -31,7 +31,7 @@
  * 仅在用户点击下载 / 截图时向 X 的 CDN 请求该媒体文件本身。
  */
 (function () {
-  'use strict'; const VERSION = '0.5.2'; const STORE_KEY = 'xui-settings-v2';
+  'use strict'; const VERSION = '0.5.3'; const STORE_KEY = 'xui-settings-v2';
   const CAT_IDS = ['read', 'width', 'denoise', 'media', 'advanced'];
   // ===========================================================================
   // ① 常量与配置 Schema
@@ -121,14 +121,20 @@ article[data-testid="tweet"] .xui-act-group { max-width:none !important; width:1
 /* 宽列单视频可读宽度保底（由 JS 切换根类，非全屏） */
 .xui-video-floor [data-testid="primaryColumn"] article [data-testid="videoComponent"]:not(:fullscreen){ min-width:340px !important; max-width:100% !important; }
 /* 多图九宫格（v0.5.2：外层比例占位盒清零 + 嵌套 flex 展平） */
-.xui-mg-host{ padding-top:0 !important; padding-bottom:0 !important; height:auto !important; min-height:0 !important; aspect-ratio:auto !important; }
-.xui-mg{ display:grid !important; position:relative !important; inset:auto !important; width:100% !important; max-width:100% !important; height:auto !important; align-self:stretch !important; flex:1 1 auto !important; padding:0 !important; margin:0 !important; gap:4px !important; border-radius:12px !important; overflow:hidden !important; box-sizing:border-box !important; grid-template-rows:none !important; grid-auto-rows:minmax(0,1fr) !important; max-height:min(560px,68vh) !important; background:transparent !important; grid-template-areas:none !important; grid-auto-flow:row !important; }
+.xui-mg-host{ padding-top:0 !important; padding-bottom:0 !important; height:auto !important; max-height:none !important; min-width:0 !important; min-height:0 !important; aspect-ratio:auto !important; overflow:hidden !important; transform:none !important; }
+.xui-mg{ display:grid !important; position:relative !important; inset:auto !important; width:100% !important; max-width:100% !important; height:auto !important; align-self:stretch !important; flex:1 1 auto !important; padding:0 !important; margin:0 !important; gap:4px !important; border-radius:12px !important; overflow:hidden !important; transform:none !important; box-sizing:border-box !important; grid-template-rows:none !important; grid-auto-rows:minmax(0,1fr) !important; max-height:min(560px,68vh) !important; background:transparent !important; grid-template-areas:none !important; grid-auto-flow:row !important; }
 .xui-mg[data-cols="2"]{ grid-template-columns:repeat(2,minmax(0,1fr)) !important; }.xui-mg[data-cols="3"]{ grid-template-columns:repeat(3,minmax(0,1fr)) !important; }
 .xui-mg-col{ display:contents !important; }
-.xui-mg-cell{ position:relative !important; inset:auto !important; display:block !important; width:100% !important; height:100% !important; min-width:0 !important; min-height:0 !important; margin:0 !important; padding:0 !important; overflow:hidden !important; border-radius:0 !important; flex:none !important; aspect-ratio:auto !important; grid-area:auto !important; }
+.xui-mg-cell{ position:relative !important; inset:auto !important; display:block !important; width:100% !important; max-width:100% !important; height:100% !important; min-width:0 !important; min-height:0 !important; margin:0 !important; padding:0 !important; overflow:hidden !important; border:none !important; border-radius:0 !important; flex:none !important; aspect-ratio:auto !important; transform:none !important; grid-area:auto !important; background:transparent !important; }
 .xui-mg [data-testid="tweetPhoto"]{ width:100% !important; height:100% !important; min-height:0 !important; margin:0 !important; padding:0 !important; aspect-ratio:auto !important; overflow:hidden !important; }
 .xui-mg [data-testid="tweetPhoto"] > div{ padding-top:0 !important; padding-bottom:0 !important; margin:0 !important; width:100% !important; height:100% !important; min-height:0 !important; aspect-ratio:auto !important; }
 .xui-mg [data-testid="tweetPhoto"] img, .xui-mg [data-testid="tweetPhoto"] video{ width:100% !important; height:100% !important; max-height:none !important; object-fit:cover !important; }
+.xui-mg-nav{ display:none !important; }
+.xui-mg [data-testid="videoPlayer"], .xui-mg [data-testid="videoComponent"]{ width:100% !important; height:100% !important; min-width:0 !important; min-height:0 !important; max-width:100% !important; max-height:100% !important; margin:0 !important; padding:0 !important; aspect-ratio:auto !important; overflow:hidden !important; background:transparent !important; }
+.xui-mg [data-testid="videoPlayer"] div[style*="padding-bottom"], .xui-mg [data-testid="videoComponent"] div[style*="padding-bottom"]{ padding-bottom:0 !important; height:0 !important; min-height:0 !important; }
+.xui-mg [data-testid="videoPlayer"] video, .xui-mg [data-testid="videoComponent"] video{ width:100% !important; height:100% !important; max-height:none !important; object-fit:cover !important; }
+.xui-video-floor [data-testid="primaryColumn"] article .xui-mg [data-testid="videoComponent"]:not(:fullscreen){ min-width:0 !important; }
+html.xui-video-floor [data-testid="primaryColumn"] article .xui-mg [data-testid="videoComponent"], html.xui-video-floor [data-testid="primaryColumn"] article .xui-mg [data-testid="videoPlayer"]{ min-width:0 !important; max-width:100% !important; }
 .xui-mg[data-n="3"], .xui-mg[data-n="4"]{ aspect-ratio:16/10; }.xui-mg[data-n="3"] .xui-mg-first{ grid-row:span 2 !important; }
 .xui-mg[data-scheme="compact"]{ gap:1px !important; border-radius:12px !important; aspect-ratio:16/9 !important; }
 .xui-mg[data-scheme="feature"]{ grid-template-columns:repeat(4,minmax(0,1fr)) !important; grid-auto-rows:minmax(0,1fr) !important; aspect-ratio:16/10; }.xui-mg[data-scheme="feature"] .xui-mg-first{ grid-column:1 / -1 !important; grid-row:span 2 !important; }
@@ -452,6 +458,18 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     return false;
   }
   const hasVideo = (a) => attempt(() => !!(a.querySelector('[data-testid="videoPlayer"], [data-testid="videoComponent"], video')), false);
+  // 引用推文 / 外链卡片判定：卡片包装直接排除；div[role="link"] 内含文本/卡片或跨 article 才排除，纯媒体轮播 slide 放行
+  function inQuotedOrCard(b, art) {
+    try {
+      if (!b || !b.closest) return false;
+      if (b.closest('[data-testid="card.wrapper"]')) return true;
+      const link = b.closest('div[role="link"]');
+      if (!link) return false;
+      if (art && !(art.contains && art.contains(link))) return false;
+      if (art && b.closest('article') !== art) return true;
+      return !!(link.querySelector && link.querySelector('[data-testid="tweetText"], [data-testid="User-Name"], [data-testid*="card."]'));
+    } catch (e) { return false; }
+  }
   // 推文本体媒体框：引用推文/外链卡片仅在 article 内排除；媒体 Tab 格子根不被排除
   function ownMediaIn(node, selector) {
     const out = []; if (!node || !node.querySelectorAll) return out;
@@ -459,13 +477,38 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     const docWide = !!(node.querySelector && node.querySelector('article[data-testid="tweet"], article'));
     const excludeQuote = isArticle || docWide;
     for (const b of node.querySelectorAll(selector)) {
-      if (excludeQuote && b !== node && b.closest('[data-testid="card.wrapper"], div[role="link"]')) continue;
+      if (excludeQuote && b !== node && inQuotedOrCard(b, node)) continue;
       const outer = b.parentElement && b.parentElement.closest ? b.parentElement.closest(MEDIA_SEL) : null;
       if (!(outer && node.contains && node.contains(outer))) out.push(b);
     }
     return out;
   }
   const ownMediaBoxes = (a) => ownMediaIn(a, MEDIA_SEL), ownPhotos = (a) => ownMediaIn(a, '[data-testid="tweetPhoto"]');
+  // GIF 媒体盒：负向信号（进度条/全屏按钮/ext_tw_video/amplify_video）优先；正向仅 tweet_video_thumb/tweet_video URL、aria-label GIF 或叶子 GIF 文案，裸 loop 不算
+  function isGifBox(box) {
+    try {
+      if (!box || !box.querySelector) return false;
+      if (!((box.matches && box.matches('[data-testid="videoPlayer"], [data-testid="videoComponent"]')) || box.querySelector('[data-testid="videoPlayer"], [data-testid="videoComponent"]'))) return false;
+      if (box.querySelector('[role="slider"]')) return false;
+      for (const el of [box].concat(Array.from(box.querySelectorAll('[aria-label]')))) {
+        const l = String((el.getAttribute && el.getAttribute('aria-label')) || '');
+        if (/fullscreen|全屏/i.test(l)) return false;
+      }
+      const urls = [];
+      for (const v of box.querySelectorAll('video')) {
+        urls.push(v.getAttribute('poster'), v.getAttribute('src'), v.currentSrc, v.src);
+        for (const s of v.querySelectorAll('source[src]')) urls.push(s.getAttribute('src'));
+      }
+      for (const im of box.querySelectorAll('img[src]')) urls.push(im.getAttribute('src'), im.src);
+      if (urls.some((u) => /ext_tw_video|amplify_video/i.test(String(u || '')))) return false;
+      if (urls.some((u) => /tweet_video_thumb|tweet_video/i.test(String(u || '')))) return true;
+      const labels = [box.getAttribute && box.getAttribute('aria-label')]; for (const el of box.querySelectorAll('[aria-label]')) labels.push(el.getAttribute('aria-label'));
+      if (labels.some((l) => /\bgif\b/i.test(String(l || '')))) return true;
+      for (const el of box.querySelectorAll('span, div')) if (el.childElementCount === 0 && /^gif$/i.test(String(el.textContent || '').trim())) return true;
+    } catch (e) { /* ignore */ }
+    return false;
+  }
+  const ownGridMedia = (art) => ownMediaBoxes(art).filter((b) => (b.matches && b.matches('[data-testid="tweetPhoto"]')) || isGifBox(b));
   function origImage(u) {
     if (!u) return u; const url = String(u);
     if (!/^https:\/\/(pbs|video)\.twimg\.com\//i.test(url)) return url;
@@ -484,8 +527,16 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     } catch (e) { return null; }
   }
   const posterFor = (box) => attempt(() => {
-    const img = box && box.querySelector ? box.querySelector('img') : null;
-    return (img && origImage(img.src || img.getAttribute('src'))) || '';
+    if (!box || !box.querySelector) return '';
+    const img = box.querySelector('img[src]');
+    if (img) { const u = img.getAttribute('src') || img.src; if (u) return origImage(u); }
+    const v = box.querySelector('video[poster]');
+    if (v && v.getAttribute('poster')) return origImage(v.getAttribute('poster'));
+    for (const d of box.querySelectorAll('div[style*="background-image"]')) {
+      const m = String(d.getAttribute('style') || '').match(/background-image\s*:\s*url\((['"]?)(.*?)\1\)/i);
+      if (m && m[2]) return origImage(m[2]);
+    }
+    return '';
   }, '');
   function boxUrl(box) {
     try {
@@ -736,8 +787,8 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     if (!t || !t.closest) return null; const hit = t.closest(MEDIA_SEL); if (!hit) return null;
     const art = hit.closest('article[data-testid="tweet"]') || hit.closest('article');
     if (art) {
-      // 仅 article 内部排除引用推文 / 外链卡片
-      if (hit.closest('[data-testid="card.wrapper"], div[role="link"]')) return null;
+      // 仅 article 内部排除引用推文 / 外链卡片（纯媒体轮播 slide 的 div[role=link] 放行）
+      if (inQuotedOrCard(hit, art)) return null;
       return { box: outerMediaBox(hit, art), art };
     }
     // 无 article（用户主页媒体 Tab / 搜索媒体 Tab）：取媒体格稳定单元，要求含状态链接
@@ -908,10 +959,10 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   // 多图九宫格：仅 3 张及以上重排；>9 折叠 +N；混排/异常结构降级回原生
   const hadGrid = new WeakSet();
   function mediaGroupFor(art) {
-    const photos = ownPhotos(art); if (!photos.length) return null; let node = photos[0].parentElement, depth = 0;
+    const items = ownGridMedia(art); if (!items.length) return null; let node = items[0].parentElement, depth = 0;
     while (node && node !== art && depth < 12) {
-      if (node.querySelector && node.querySelector('[data-testid="tweetText"], [role="group"]')) break;
-      if (photos.every((p) => node.contains(p))) return { container: node, boxes: photos };
+      if (node.querySelector && node.querySelector('[data-testid="tweetText"], [data-testid="User-Name"], [data-testid="reply"]')) break;
+      if (items.every((p) => node.contains(p))) return { container: node, boxes: items };
       node = node.parentElement; depth++;
     }
     return null;
@@ -920,11 +971,11 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     if (!container) return;
     const clean = (n) => {
       if (!n || !n.classList) return;
-      n.classList.remove('xui-mg', 'xui-mg-col', 'xui-mg-cell', 'xui-mg-host', 'xui-mg-extra', 'xui-mg-first');
+      n.classList.remove('xui-mg', 'xui-mg-col', 'xui-mg-cell', 'xui-mg-host', 'xui-mg-extra', 'xui-mg-first', 'xui-mg-nav');
       if (n.removeAttribute) for (const a of ['data-n', 'data-cols', 'data-rows', 'data-scheme', 'data-expanded', 'data-xui-mg-sig']) n.removeAttribute(a);
     }; clean(container);
     if (container.querySelectorAll) {
-      for (const n of container.querySelectorAll('.xui-mg, .xui-mg-col, .xui-mg-cell, .xui-mg-extra, .xui-mg-first, .xui-mg-host')) clean(n);
+      for (const n of container.querySelectorAll('.xui-mg, .xui-mg-col, .xui-mg-cell, .xui-mg-extra, .xui-mg-first, .xui-mg-host, .xui-mg-nav')) clean(n);
       for (const b of container.querySelectorAll('.xui-mg-more')) b.remove();
     }
     let p = container.parentElement, d = 0;
@@ -936,8 +987,8 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   function clearMediaGrid() {
     try {
       for (const c of document.querySelectorAll('.xui-mg')) clearGridOn(c);
-      for (const n of document.querySelectorAll('.xui-mg-host, .xui-mg-col, .xui-mg-cell, .xui-mg-extra, .xui-mg-first')) {
-        if (n.classList) n.classList.remove('xui-mg-host', 'xui-mg-col', 'xui-mg-cell', 'xui-mg-extra', 'xui-mg-first');
+      for (const n of document.querySelectorAll('.xui-mg-host, .xui-mg-col, .xui-mg-cell, .xui-mg-extra, .xui-mg-first, .xui-mg-nav')) {
+        if (n.classList) n.classList.remove('xui-mg-host', 'xui-mg-col', 'xui-mg-cell', 'xui-mg-extra', 'xui-mg-first', 'xui-mg-nav');
       }
       for (const b of document.querySelectorAll('.xui-mg-more')) b.remove();
     } catch (e) { /* ignore */ }
@@ -990,6 +1041,17 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       swapWhenLoaded(target, (u) => { if (d.isConnected) d.style.backgroundImage = bg.replace(raw, u); }, () => { if (upgradedEls.get(d) === target) upgradedEls.delete(d); });
     }
   }
+  function isGridNav(ch) {
+    try {
+      if (!ch || !ch.matches || !ch.matches('button, [role="button"]') || String(ch.textContent || '').trim()) return false;
+      if (ch.querySelector('img, video, [data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"], [role="slider"]')) return false;
+      const label = String(ch.getAttribute('aria-label') || ch.getAttribute('title') || ''), svg = ch.querySelector('svg');
+      if (/prev|next|previous|arrow|chevron|翻页|箭头|上一|下一|向前|向后/i.test(label)) return true;
+      if (!svg) return false;
+      for (const el of ch.querySelectorAll('*')) if (el !== svg && !(el.closest && el.closest('svg'))) return false;
+      return true;
+    } catch (e) { return false; }
+  }
   function applyMediaGridForArticle(art, scheme) {
     try {
       if (!art || !art.isConnected) return; const group = mediaGroupFor(art);
@@ -1005,9 +1067,15 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
         if (dirty) { clearGridOn(container); hadGrid.delete(art); }
         return;
       }
-      if (container.querySelector('[data-testid="videoPlayer"], [data-testid="videoComponent"], video')) {
-        if (dirty) { clearGridOn(container); hadGrid.delete(art); }
-        return;
+      const anyVideo = !!container.querySelector('[data-testid="videoPlayer"], [data-testid="videoComponent"], video');
+      if (anyVideo) {
+        let nonGifVideo = false;
+        for (const vn of container.querySelectorAll('[data-testid="videoPlayer"], [data-testid="videoComponent"], video')) {
+          let owner = vn.closest ? vn.closest('[data-testid="videoPlayer"], [data-testid="videoComponent"]') : null;
+          while (owner) { const up = owner.parentElement && owner.parentElement.closest ? owner.parentElement.closest('[data-testid="videoPlayer"], [data-testid="videoComponent"]') : null; if (up && container.contains(up)) owner = up; else break; }
+          if (!(owner && (boxes.some((b) => b === owner || b.contains(vn)) || isGifBox(owner)))) { nonGifVideo = true; break; }
+        }
+        if (nonGifVideo) { if (dirty) { clearGridOn(container); hadGrid.delete(art); } return; }
       }
       const cells = [], seen = new Set(), cols = new Set(); let valid = true;
       for (const b of boxes) {
@@ -1022,17 +1090,20 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
         seen.add(cell); cells.push(cell); let p = cell.parentElement;
         while (p && p !== container) { cols.add(p); p = p.parentElement; }
       }
-      if (valid) {
-        for (const ch of container.children) if (!boxes.some((b) => ch.contains(b))) { valid = false; break; }
-      }
-      if (valid) for (const c of cols) {
-        for (const ch of c.children) if (!boxes.some((b) => ch.contains(b))) { valid = false; break; }
+      const navs = [];
+      if (valid) for (const scope of [container].concat(Array.from(cols))) {
+        for (const ch of scope.children) {
+          if (boxes.some((b) => ch.contains(b))) continue;
+          if (isGridNav(ch)) { if (!navs.includes(ch)) navs.push(ch); continue; }
+          valid = false; break;
+        }
         if (!valid) break;
       }
       if (!valid || cells.length !== n || !cells.length) {
         if (dirty) { clearGridOn(container); hadGrid.delete(art); }
         return;
       }
+      for (const v of navs) v.classList.add('xui-mg-nav');
       const sig = `${n}:${scheme}`, first = cells[0];
       if (container.classList.contains('xui-mg') && container.getAttribute('data-xui-mg-sig') === sig) {
         const extrasHas = container.querySelectorAll('.xui-mg-extra').length, extrasOk = n > 9 ? extrasHas === n - 9 : extrasHas === 0;
@@ -1043,18 +1114,23 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       // 向上最多 3 层纯媒体祖先：外层比例占位盒清零
       let anc = container.parentElement, up = 0, child = container;
       while (anc && anc !== art && up < 3) {
-        if (anc.querySelector && anc.querySelector('[data-testid="tweetText"], [role="group"]')) break;
+        if (anc.querySelector && anc.querySelector('[data-testid="tweetText"], [data-testid="User-Name"], [data-testid="reply"]')) break;
         const inlinePb = anc.style && anc.style.paddingBottom;
         let cs = null; try { cs = window.getComputedStyle(anc); } catch (e) { /* ignore */ }
         const padB = parseFloat(inlinePb || (cs && cs.paddingBottom) || '0');
         let pos = child && child.style && child.style.position;
         if (!pos && child) { try { pos = window.getComputedStyle(child).position; } catch (e) { /* ignore */ } }
-        if ((isFinite(padB) && padB > 0) || pos === 'absolute') anc.classList.add('xui-mg-host');
+        const ox = (anc.style && (anc.style.overflowX || anc.style.overflow)) || (cs && cs.overflowX) || '';
+        const tf = (anc.style && anc.style.transform) || (cs && cs.transform) || '';
+        const fixedH = !!(anc.style && anc.style.height && anc.style.height !== 'auto');
+        const fixedAr = !!(anc.style && anc.style.aspectRatio && anc.style.aspectRatio !== 'auto');
+        if (fixedH || fixedAr || (isFinite(padB) && padB > 0) || pos === 'absolute' || /auto|scroll/i.test(ox) || (/translate|matrix/i.test(tf) && tf !== 'none')) anc.classList.add('xui-mg-host');
         child = anc; anc = anc.parentElement; up++;
       }
       if (dirty) {
         for (const x of container.querySelectorAll('.xui-mg-col')) if (!cols.has(x)) x.classList.remove('xui-mg-col');
         for (const x of container.querySelectorAll('.xui-mg-cell')) if (!seen.has(x)) x.classList.remove('xui-mg-cell', 'xui-mg-first', 'xui-mg-extra');
+        for (const x of container.querySelectorAll('.xui-mg-nav')) if (!navs.includes(x)) x.classList.remove('xui-mg-nav');
       }
       if (container.getAttribute('data-n') !== String(n)) { container.removeAttribute('data-expanded'); for (const b of container.querySelectorAll('.xui-mg-more')) b.remove(); }
       container.classList.add('xui-mg'); for (const c of cols) c.classList.add('xui-mg-col');
@@ -2241,7 +2317,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       scanDynamic, resetInjected, markWideAncestors, applyColumnWidth, collectColDiag,
       onRoute, getRouteTimerCount: () => (routePending ? 1 : 0) + routeRechecks.length,
       previewApply, persistApply, setPaused, teardownPaused,
-      ownMediaBoxes, ownPhotos, actionGroup, cleanUrl, tweetLink, tweetQuote, copyText,
+      ownMediaBoxes, ownPhotos, ownGridMedia, isGifBox, posterFor, inQuotedOrCard, actionGroup, cleanUrl, tweetLink, tweetQuote, copyText,
       detectTheme, mediaNumFromUrl, cycleColPreset, isEditable, COL_PRESETS: COL_PRESETS.slice(),
       getSettings: () => deepCopy(settings),
       tweetMeta, extractMedia, isPromoted, textWithEmoji, showHlsInfo,

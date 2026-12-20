@@ -407,6 +407,32 @@ async function main() {
     problems.push('非全屏视频高度应填满 200px 容器：' + data.fsVideoNormalH);
   }
 
+  // ②c v0.5.3：4 张 GIF 横向轮播进入 2×2 九宫格
+  if (data.gifHost !== true) problems.push('GIF 轮播外层占位盒未标 .xui-mg-host');
+  if (data.gifGrid !== true) problems.push('4 张 GIF 未进入 .xui-mg 九宫格');
+  if (String(data.gifN) !== '4' || String(data.gifCols) !== '2' || String(data.gifRows) !== '2') {
+    problems.push('4 张 GIF 未按 2×2 九宫格布局：n=' + data.gifN + ' cols=' + data.gifCols + ' rows=' + data.gifRows);
+  }
+  if (data.gifNavMarked !== true || data.gifNavHidden !== true) {
+    problems.push('GIF 轮播翻页箭头未标 .xui-mg-nav 并隐藏：marked=' + data.gifNavMarked + ' hidden=' + data.gifNavHidden);
+  }
+  if (String(data.gifMinWidth) !== '0px') {
+    problems.push('GIF videoComponent min-width 未清零（应为 0px）：' + data.gifMinWidth);
+  }
+  if (!num(data.gifMaxCompWidth) || data.gifMaxCompWidth >= 340) {
+    problems.push('GIF videoComponent 被 340px min-width 撑爆：' + data.gifMaxCompWidth);
+  }
+  if (data.gifVideoFit !== true) problems.push('GIF <video> object-fit 不是 cover：' + data.gifVideoFit);
+  if (!num(data.gifRightGap) || Math.abs(data.gifRightGap) > 2) {
+    problems.push('GIF 九宫格未贴合容器宽度（rightGap 应 <= 2px）：' + data.gifRightGap);
+  }
+  if (!num(data.gifBottomGap) || Math.abs(data.gifBottomGap) > 2) {
+    problems.push('GIF 九宫格底部存在多余空白（bottomGap 应 <= 2px）：' + data.gifBottomGap);
+  }
+  if (data.gifCellsVisible !== true) problems.push('4 个 GIF 媒体格存在不可见（宽/高 <= 1px）');
+  if (data.gifCellsOverlap !== false) problems.push('4 个 GIF 媒体格存在重叠');
+  if (data.gifNoOverflow !== true) problems.push('GIF 九宫格存在横向溢出');
+
   // ③ 详情页操作栏按钮对齐
   if (data.detailShotFound !== true) {
     problems.push('详情推文操作栏未注入 .xui-shot-btn');
@@ -509,6 +535,11 @@ async function main() {
     ', col=' + data.quadColClassOk + ', cell=' + data.quadCellClassOk + ', padding-bottom=' + data.quadOuterPaddingBottom +
     ', rightGap=' + data.quadRightGap + 'px, bottomGap=' + data.quadBottomGap + 'px, 可见=' + data.quadCellsVisible +
     ', 重叠=' + data.quadCellsOverlap);
+  console.log('  v0.5.3 GIF 九宫格：host=' + data.gifHost + ', grid=' + data.gifGrid + ', n=' + data.gifN +
+    ', cols=' + data.gifCols + ', rows=' + data.gifRows + ', nav=' + data.gifNavMarked + '/' + data.gifNavHidden +
+    ', min-width=' + data.gifMinWidth + ', 最大媒体宽=' + data.gifMaxCompWidth + 'px, cover=' + data.gifVideoFit +
+    ', rightGap=' + data.gifRightGap + 'px, bottomGap=' + data.gifBottomGap + 'px, 可见=' + data.gifCellsVisible +
+    ', 重叠=' + data.gifCellsOverlap + ', 横向溢出=' + (data.gifNoOverflow === true ? '无' : '有'));
   console.log('  v0.5.2 操作栏对齐：groupH=' + data.alignGroupHeight + 'px, tray=' + data.alignHasTray +
     ', shot=' + data.alignHasShot + ', dlAll=' + data.alignHasDlAll + ', 按钮数=' + data.alignBtnCount +
     ', 中心最大偏差=' + data.alignCenterMaxDev + 'px, 中心差值=' + data.alignCenterSpread + 'px');
