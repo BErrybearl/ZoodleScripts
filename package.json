@@ -6,6 +6,7 @@
   "scripts": {
     "test": "node scripts/test.js",
     "test:clipper": "node universal-clipper/tests/test-core.js && node universal-clipper/tests/test-snowman.js && node universal-clipper/tests/test-xueqiu-api.js && node universal-clipper/tests/test-workflow.js && node universal-clipper/tests/test-ui.js && node universal-clipper/tests/test-entry.js",
+    "test:compatibility": "node universal-clipper/compatibility/tests/test-compatibility.js && node universal-clipper/compatibility/tests/test-export-checker.js && node universal-clipper/compatibility/run-offline.js",
     "test:yt": "node yt-time-sort/tests/test-yt-time-sort.js",
     "setup": "npm ci --ignore-scripts"
   },

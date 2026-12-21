@@ -117,6 +117,7 @@ Node.js 版本要求：^22.22.2 || ^24.15.0 || >=26.0.0。测试依赖固定为 
 
     npm run setup
     npm test
+    npm run test:compatibility
 
 主 PC 上 `node_modules` 是指向仓库外本地缓存目录的目录联接。`npm ci` 会先删除整个 `node_modules`，在联接上直接运行可能清掉缓存里的真实内容，重装前先用 `cmd /c rmdir node_modules` 只删联接，装完再按需移回缓存目录并重建联接。
 
@@ -129,6 +130,9 @@ Node.js 版本要求：^22.22.2 || ^24.15.0 || >=26.0.0。测试依赖固定为 
 | tests/test-ui.js | 浮动面板、输出格式、编辑保护、设置变更、复制、图片预览及失败恢复 |
 | tests/test-entry.js | 正文页与列表页的入口显示、同页切换和后退、按 ID 定位单篇、拖动及菜单行为 |
 | tests/test-harness.js | 离线 DOM、GM API 和下载模拟，不加载外部页面资源 |
+| compatibility/tests/test-compatibility.js | 兼容性运行器自身的正反例，防止夹具执行器假通过 |
+| compatibility/tests/test-export-checker.js | 真实导出验收器对 Markdown、ZIP、附件缺失和未就绪页面的处理 |
+| compatibility/run-offline.js | 24 个离线网页结构夹具；检查正文范围、噪音、元数据与图片 |
 
 2026-11-29，1.4.0 通过 104 项离线自动检查，覆盖知乎回答加载、雪球首页到单帖及前进后退、显式整页剪藏和时间线收集。隔离 Edge 的本地模拟页也通过首页、单帖、后退和前进验证。站点真实页面待试用核对。
 
