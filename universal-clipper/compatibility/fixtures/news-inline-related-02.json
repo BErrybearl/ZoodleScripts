@@ -1,0 +1,24 @@
+{
+  "id": "news-inline-related-02",
+  "category": "news",
+  "basis": "依据公开新闻长文中常见的 header、article-body、引语和相关报道卡片混排结构人工合成。",
+  "captured_at": "2026-12-21",
+  "html": "<article><header><h1>城市更新资金将按街区进度分批拨付</h1><p class='byline'>周岚</p><time datetime='2026-12-16'>2026-12-16</time></header><div class='article-body'><p>市财政部门和住房部门联合发布新的拨付办法，资金不再一次性下达，而是根据每个街区的管线迁改、公共空间和社区设施三项进度分批支付。</p><blockquote class='pullquote'>把整片街区的完成度拆成可核验的小节点，是这次办法最明显的变化。</blockquote><p>项目单位每月提交一次现场记录，审计人员会抽查工程量与居民意见处理情况。任何一项未达到约定条件，都只暂缓对应批次，不冻结街区其他已经验收的资金。</p><div class='related-widget'><h3>相关报道</h3><a href='/older-story'>旧城改造中的居民协商经验</a><p>这是一段与当前报道无关的站内推荐摘要，用来验证正文清理不会把相关新闻卡片误当成文章段落。</p></div><p>新规同时要求公开每一笔暂缓资金的依据和补正期限，居民可以在项目公告栏和政务网站查看进度。</p></div></article>",
+  "url": "https://fixture.invalid/news-inline-related-02",
+  "cfg": {},
+  "expect": {
+    "title_contains": "城市更新资金将按街区进度分批拨付",
+    "must_include": [
+      "资金不再一次性下达",
+      "把整片街区的完成度拆成可核验的小节点",
+      "公开每一笔暂缓资金的依据和补正期限"
+    ],
+    "must_exclude": [
+      "旧城改造中的居民协商经验",
+      "这是一段与当前报道无关的站内推荐摘要"
+    ],
+    "min_images": 0,
+    "author_equals": "周岚",
+    "date_contains": "2026-12-16"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "id": "news-comments-01",
+  "category": "news",
+  "basis": "依据 BBC 等公开新闻详情页的常见结构，人工合成单篇 article、正文图片及独立评论和推荐区的组合。",
+  "captured_at": "2026-12-21",
+  "html": "<meta name='author' content='林知远'><meta property='article:published_time' content='2026-12-18'><main><article><h1>沿海储能调度试点进入联调阶段</h1><p class='byline'>作者：林知远</p><p>试点由三座变电站和两座共享储能站组成，首轮联调只覆盖晚高峰的调频与备用服务。调度中心将逐分钟记录充放电功率，并与负荷预测结果对照。</p><p>项目负责人表示，联调阶段不向居民侧发送控制指令，只验证储能站之间的功率分配和通信时延。每次试验结束后，运行数据会交给独立小组复核。</p><figure><img src='https://img.example/news-storage.png' alt='储能站调度示意'><figcaption>图为试点调度大厅的实时负荷曲线。</figcaption></figure><p>下一阶段将加入连续阴雨天气的模拟场景，重点检查可用容量估计偏低时，系统是否及时降低调度目标，避免储能站长期越过安全区间运行。</p></article><section class='comments'><h2>读者评论</h2><p>高赞评论认为应该先公布全部调度参数，再扩大试点范围。这条评论获得了很多赞同，但它不是报道正文的一部分，也没有经过记者核实。</p><p>另一位用户担心夜间充电会增加峰谷差，并连续列举了三个城市的电价案例来支持自己的看法。</p></section><aside><h2>推荐阅读</h2><ul><li>延伸阅读：海上风电并网难题</li><li>储能电站如何参与电力现货交易</li></ul></aside></main>",
+  "url": "https://fixture.invalid/news-comments-01",
+  "cfg": {},
+  "expect": {
+    "title_contains": "沿海储能调度试点进入联调阶段",
+    "must_include": [
+      "三座变电站和两座共享储能站",
+      "系统是否及时降低调度目标",
+      "实时负荷曲线"
+    ],
+    "must_exclude": [
+      "高赞评论认为应该先公布全部调度参数",
+      "延伸阅读：海上风电并网难题"
+    ],
+    "min_images": 1,
+    "author_equals": "林知远",
+    "date_contains": "2026-12-18"
+  }
+}

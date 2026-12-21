@@ -1,0 +1,24 @@
+{
+  "id": "multi-expanded-list-03",
+  "category": "multi_candidate",
+  "basis": "依据资讯首页在摘要流中展开一篇全文的布局人工合成，多个 article 标题诱使选择器抓错卡片。",
+  "captured_at": "2026-12-21",
+  "html": "<main><section class='feed'><h2>最新更新</h2><article class='teaser'><h3>短讯一：市政大厅延长周末咨询时段</h3><p>从本周起，两个办事大厅将在周六上午开放咨询窗口，预约系统会提前五天放号。</p></article><article class='teaser'><h3>短讯二：公共图书馆调整闭馆日</h3><p>设备检修期间，主馆的自助还书箱继续开放，分馆预约取书服务保持不变。</p></article><article class='teaser'><h3>短讯三：社区球场开始冬季养护</h3><p>养护人员将分区处理草坪积水和围网松动问题，每个场地的暂停时间会提前公告。</p></article><article class='teaser'><h3>短讯四：公交站牌补充夜间线路图</h3><p>新增线路图会标明末班车时间和换乘点，旧版站牌将在巡检时逐块替换。</p></article></section><article class='full-story'><h1>图书馆预约取书柜为何先在两处分馆试用</h1><p class='post-author'>贺清</p><time datetime='2026-12-18'>2026-12-18</time><p>两处分馆的取书量稳定、入口有遮雨空间，而且现有门禁可以记录柜门开启时间，因此被选为预约取书柜的首批试用点。</p><p>读者在系统中预约后，工作人员会把书放入独立格口，并发送只在取书当天有效的取件码。超过保存期限的书会退回书架，不会继续占用格口。</p><p>试用期只开放普通借阅，馆藏珍本、跨馆调拨和需要现场缴费的资料仍由服务台处理。项目组每周核对错放次数、超期数量和读者等待时间。</p><p>如果连续运行稳定，下一阶段才会接入更多分馆；当前不会用取书柜替代有人值守的服务窗口。</p></article></main>",
+  "url": "https://fixture.invalid/multi-expanded-list-03",
+  "cfg": {},
+  "expect": {
+    "title_contains": "图书馆预约取书柜为何先在两处分馆试用",
+    "must_include": [
+      "现有门禁可以记录柜门开启时间",
+      "不会继续占用格口",
+      "当前不会用取书柜替代有人值守的服务窗口"
+    ],
+    "must_exclude": [
+      "短讯一：市政大厅延长周末咨询时段",
+      "短讯四：公交站牌补充夜间线路图"
+    ],
+    "min_images": 0,
+    "author_equals": "贺清",
+    "date_contains": "2026-12-18"
+  }
+}

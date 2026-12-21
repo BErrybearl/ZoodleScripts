@@ -1,0 +1,24 @@
+{
+  "id": "news-caption-gallery-04",
+  "category": "news",
+  "basis": "依据图文新闻中 article 内嵌多张 figure、图注与图集推广卡的常见结构人工合成。",
+  "captured_at": "2026-12-21",
+  "html": "<meta name='author' content='顾宁'><meta property='article:published_time' content='2026-12-14'><article><h1>湿地修复区迎来首批越冬候鸟</h1><p>经过三个月的浅滩整理和水位调节，修复区形成了深水、浅水和芦苇岛相互连接的栖息地，首批越冬候鸟已经开始在浅水带停留。</p><figure><img src='https://img.example/wetland-01.png' alt='浅滩上的候鸟'><figcaption>清晨，一群候鸟在修复区浅滩寻找水生植物。</figcaption></figure><p>巡护人员每天记录鸟群数量和水位变化，并在一周的固定时段停止船只进入核心区。研究人员提醒，单次数量上升还不能说明种群已经稳定，至少需要连续两个越冬季的数据。</p><figure><img src='https://img.example/wetland-02.png' alt='水位调节闸门'><figcaption>工作人员正在检查连接芦苇岛的生态水位闸门。</figcaption></figure><div class='gallery-promo'><strong>更多图集：</strong><a href='/gallery'>十张照片看沿岸湿地四季变化</a></div><p>监测方案还保留了无修复对照区，用来区分水位管理的影响和当年气候条件带来的变化。</p></article>",
+  "url": "https://fixture.invalid/news-caption-gallery-04",
+  "cfg": {},
+  "expect": {
+    "title_contains": "湿地修复区迎来首批越冬候鸟",
+    "must_include": [
+      "连续两个越冬季的数据",
+      "工作人员正在检查连接芦苇岛的生态水位闸门",
+      "无修复对照区"
+    ],
+    "must_exclude": [
+      "十张照片看沿岸湿地四季变化",
+      "更多图集"
+    ],
+    "min_images": 2,
+    "author_equals": "顾宁",
+    "date_contains": "2026-12-14"
+  }
+}
