@@ -1,0 +1,25 @@
+{
+  "id": "institution-steps-table",
+  "category": "institution",
+  "basis": "依据政府服务指南常见的有序步骤、条件表和独立页脚导航人工合成，不复用提取器选择器。",
+  "captured_at": "2026-12-21",
+  "html": "<div class=\"breadcrumb\"><a href=\"/\">首页</a><span>道路许可</span></div><header class=\"site-header\"><nav><a href=\"/help\">帮助中心</a><a href=\"/contact\">联系我们</a></nav></header><main><h1>申请临时道路施工许可</h1><p>临时占用道路进行维修、搬运或活动布置前，申请单位需要说明施工位置、起止时间、交通疏导方案和恢复责任。不同道路的管理单位不同，线上提交并不代表自动获批；涉及消防通道、公交站点或学校门口时，还需提供额外说明。</p><ol><li>准备位置图和施工时间表，标明围挡范围与行人通道。</li><li>提交车辆通行和夜间噪声控制安排，并填写现场负责人。</li><li>收到补正通知后，在十个工作日内补齐材料并重新确认日期。</li></ol><table><thead><tr><th>项目</th><th>普通道路</th><th>繁忙路段</th></tr></thead><tbody><tr><td>申请提前时间</td><td>五个工作日</td><td>十个工作日</td></tr><tr><td>恢复保证金</td><td>一千元</td><td>两千元</td></tr><tr><td>现场核查</td><td>开工前一次</td><td>开工前及竣工后各一次</td></tr></tbody></table><p>表内金额和提前时间只适用于普通小型维修，不包含大型管线迁改、桥梁检测或跨区施工。提交前应核对最新收费说明和审批范围，补正材料期间原定开工日期不会自动保留。</p></main><section class=\"related\"><h2>相关服务</h2><p>另一项服务：商业招牌申请不得混入本页正文。</p></section><footer class=\"site-footer\"><p>版权与浏览器支持说明不属于正文。</p></footer>",
+  "url": "https://fixture.invalid/institution-steps-table",
+  "cfg": {},
+  "expect": {
+    "title_contains": "申请临时道路施工许可",
+    "must_include": [
+      "收到补正通知后，在十个工作日内补齐材料",
+      "恢复保证金",
+      "提交前应核对最新收费说明和审批范围"
+    ],
+    "must_exclude": [
+      "帮助中心",
+      "另一项服务：商业招牌申请不得混入本页正文",
+      "版权与浏览器支持说明不属于正文"
+    ],
+    "min_images": 0,
+    "author_equals": null,
+    "date_contains": null
+  }
+}

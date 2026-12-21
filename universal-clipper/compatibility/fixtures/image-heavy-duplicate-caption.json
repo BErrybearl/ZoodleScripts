@@ -1,0 +1,24 @@
+{
+  "id": "image-heavy-duplicate-caption",
+  "category": "image_heavy",
+  "basis": "依据长文在不同段落重复引用同一示意图、并另有一张独立图表的结构人工合成；正文引用与附件去重是两个层次。",
+  "captured_at": "2026-12-21",
+  "html": "<article><h1>设备巡检路线与异常复核</h1><p>巡检团队把同一季度的异常记录分成设备故障、读数漂移和通信中断三类。第一次复核先按发生时间排序，再对照维修工单确认哪些记录已经恢复，哪些仍需要在下一次巡检中携带备用传感器重新测量，避免把尚未解决的问题带入汇总。</p><figure><img src=\"https://img.fixture.invalid/shared-route.png\" alt=\"巡检分区示意\"><figcaption>第一处：巡检分区示意图在方法段首次出现。</figcaption></figure><p>方法说明强调，图中的分区只用于安排路线，不代表设备之间一定存在电气连接。复核人员在第二次引用同一张图时，应关注标注编号是否与最新工单一致，而不是额外复制一份图片附件或生成新的文件名。</p><figure><img src=\"https://img.fixture.invalid/shared-route.png\" alt=\"巡检分区示意\"><figcaption>第二处：同一分区示意图在复核段再次引用。</figcaption></figure><p>除路线图外，汇总还使用一张独立的异常类型分布图。该图包含三类问题的数量，与路线示意不是同一份附件；导出时应同时保留两张不同图片的内容和各自图注，不能因为名字相近而合并。</p><figure><img src=\"https://img.fixture.invalid/incident-summary.png\" alt=\"异常类型分布\"><figcaption>第三张：独立图表展示三类异常的数量分布。</figcaption></figure><p>最终核对以工单状态和现场复测为准。图文记录只帮助定位差异，不替代维修人员签署的验收结论，也不把尚未完成的整改直接记为已关闭。</p></article>",
+  "url": "https://fixture.invalid/image-heavy-duplicate-caption",
+  "cfg": {},
+  "expect": {
+    "title_contains": "设备巡检路线与异常复核",
+    "must_include": [
+      "第一处：巡检分区示意图在方法段首次出现",
+      "第二处：同一分区示意图在复核段再次引用",
+      "第三张：独立图表展示三类异常的数量分布",
+      "最终核对以工单状态和现场复测为准"
+    ],
+    "must_exclude": [
+      "未完成整改已关闭"
+    ],
+    "min_images": 2,
+    "author_equals": null,
+    "date_contains": null
+  }
+}

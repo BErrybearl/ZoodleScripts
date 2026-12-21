@@ -1,0 +1,23 @@
+{
+  "id": "institution-short-update",
+  "category": "institution",
+  "basis": "依据机构短公告夹在大量导航和热门列表之间的结构人工合成，不复用提取器选择器。",
+  "captured_at": "2026-12-21",
+  "html": "<header><div class=\"site-header\"><strong>公共服务平台</strong><nav><a href=\"/\">首页</a><a href=\"/service\">办事服务</a><a href=\"/news\">通知公告</a><a href=\"/about\">机构介绍</a></nav></div></header><main><h1>系统维护窗口调整通知</h1><p>原定于本周六凌晨进行的材料上传系统维护提前一小时开始，预计持续九十分钟。维护期间，新建申请、附件上传和电子签章不可用，已保存的草稿不会丢失；查询进度和下载结果不受影响。</p><p>无法在维护窗口前完成提交的申请人，可在服务恢复后继续使用原草稿，不需要重新注册或重新填写身份信息。若页面仍显示旧的维护提示，请刷新一次后核对系统时间，不要重复提交已生成编号的申请。</p></main><aside class=\"hot-list\"><h2>热门内容</h2><ol><li>热门内容第一条：办事大厅常见问题</li><li>热门内容第二条：年度报告填写示例</li><li>热门内容第三条：用户注册指南</li><li>热门内容第四条：浏览器兼容性说明</li></ol></aside><footer class=\"site-footer\"><p>页脚联系信息不属于正文。</p></footer>",
+  "url": "https://fixture.invalid/institution-short-update",
+  "cfg": {},
+  "expect": {
+    "title_contains": "系统维护窗口调整通知",
+    "must_include": [
+      "维护期间，新建申请、附件上传和电子签章不可用",
+      "不要重复提交已生成编号的申请"
+    ],
+    "must_exclude": [
+      "热门内容第一条：办事大厅常见问题",
+      "页脚联系信息不属于正文"
+    ],
+    "min_images": 0,
+    "author_equals": null,
+    "date_contains": null
+  }
+}

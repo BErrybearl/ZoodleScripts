@@ -1,0 +1,25 @@
+{
+  "id": "institution-multi-section",
+  "category": "institution",
+  "basis": "依据标准机构专题页的页面内目录、分级说明、复核周期和更多材料模块人工合成，不复用提取器选择器。",
+  "captured_at": "2026-12-21",
+  "html": "<header class=\"site-header\"><nav><a href=\"/standards\">标准库</a><a href=\"/about\">关于机构</a></nav></header><main><h1>风险管理标准：分级与复核</h1><nav aria-label=\"本页目录\"><a href=\"#levels\">目录链接：风险分级</a><a href=\"#review\">目录链接：复核周期</a></nav><section id=\"levels\"><h2>风险分级</h2><p>风险分级先看事件可能造成的人员、资产、服务和合规后果，再看现有控制措施能否降低发生概率或影响范围。同一项风险在不同生命周期阶段可能改变等级；变更上线、外部接口调整、关键人员退出或数据集用途扩大，都应触发重新评估，不能沿用立项时的固定标签。</p><table><thead><tr><th>等级</th><th>判定要点</th><th>最低动作</th></tr></thead><tbody><tr><td>高</td><td>可能造成重大服务中断或广泛权益影响</td><td>立即暂停并上报负责人</td></tr><tr><td>中</td><td>影响可控但需要跨团队处置</td><td>限期补证并安排复核</td></tr><tr><td>低</td><td>影响局部且已有有效控制</td><td>记录并纳入例行抽查</td></tr></tbody></table></section><section id=\"review\"><h2>复核周期</h2><p>高风险事项应在处置后一个工作周内复核，重点确认控制措施是否真正生效、残余风险是否仍被正确记录、责任团队是否掌握升级条件。中等风险事项至少每季度复核一次；低风险事项可以结合例行抽查合并进行，但出现外部事件、关键指标变化或用户投诉集中时，应提前复核而非等待固定日期。</p><p>复核记录需要写明事实依据、采用的阈值、仍未解决的反证和下一次检查日期。仅有“已完成”“持续关注”等结论而没有来源，不足以关闭风险事项，也不应把尚未验证的控制措施写成已经有效。</p></section><section class=\"further-reading\"><h2>更多材料</h2><p>更多材料提示：案例汇编和订阅通知不属于正文。</p></section></main><footer class=\"site-footer\"><p>标准库导航和版权声明不属于正文。</p></footer>",
+  "url": "https://fixture.invalid/institution-multi-section",
+  "cfg": {},
+  "expect": {
+    "title_contains": "风险管理标准：分级与复核",
+    "must_include": [
+      "风险分级先看事件可能造成的人员、资产、服务和合规后果",
+      "高风险事项应在处置后一个工作周内复核",
+      "复核记录需要写明事实依据"
+    ],
+    "must_exclude": [
+      "目录链接：风险分级",
+      "更多材料提示：案例汇编和订阅通知不属于正文",
+      "标准库导航和版权声明不属于正文"
+    ],
+    "min_images": 0,
+    "author_equals": null,
+    "date_contains": null
+  }
+}

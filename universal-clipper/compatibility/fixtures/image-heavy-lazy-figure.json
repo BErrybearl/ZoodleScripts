@@ -1,0 +1,22 @@
+{
+  "id": "image-heavy-lazy-figure",
+  "category": "image_heavy",
+  "basis": "依据新闻和科普长文中常见的懒加载 figure、占位 src 与图注结构人工合成，不复用提取器选择器。",
+  "captured_at": "2026-12-21",
+  "html": "<header><nav><a href=\"/\">首页</a><a href=\"/topics\">专题</a></nav></header><article><h1>流域水文监测图与枯水期复核</h1><p>本周监测覆盖上游三个控制断面，流量日值在周二夜间出现短时抬升，随后回落并稳定在近五年同期的中位区间。值班记录显示，抬升与支流闸门调整时间吻合，不能直接解释为全流域降雨增加，后续仍需用雨量站数据交叉核对。</p><p>枯水期复核既要看当前读数，也要看基线和站点迁移记录。本文使用统一后的断面资料，并把人工巡查发现的两处设备更换标注在图下，以免读者把设备更换造成的跳变误认为真实水情变化。</p><figure><img src=\"data:image/gif;base64,R0lGODlhAQABAAAAACw=\" data-src=\"https://img.fixture.invalid/lazy-hydro.png\" alt=\"十二月中下旬流量过程线\"><figcaption>图一：十二月流量与去年同期对比，虚线为人工复核后的基线。</figcaption></figure><p>从整月走势看，当前水位仍低于警戒线，但支流回补量对下一周读数影响较大。结论只适用于本页列出的三个断面，不应外推到尚未纳入监测的山区站点。</p></article><aside><h2>延伸阅读</h2><figure><img src=\"https://img.fixture.invalid/sidebar.png\" alt=\"侧栏图\"><figcaption>侧栏热门图说不应进入正文</figcaption></figure></aside>",
+  "url": "https://fixture.invalid/image-heavy-lazy-figure",
+  "cfg": {},
+  "expect": {
+    "title_contains": "流域水文监测图与枯水期复核",
+    "must_include": [
+      "图一：十二月流量与去年同期对比",
+      "结论只适用于本页列出的三个断面"
+    ],
+    "must_exclude": [
+      "侧栏热门图说不应进入正文"
+    ],
+    "min_images": 1,
+    "author_equals": null,
+    "date_contains": null
+  }
+}

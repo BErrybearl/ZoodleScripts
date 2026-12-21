@@ -1,0 +1,23 @@
+{
+  "id": "image-heavy-outside-hero",
+  "category": "image_heavy",
+  "basis": "依据门户页面在正文前放焦点图、正文后放相关图集的结构人工合成，不复用提取器选择器。",
+  "captured_at": "2026-12-21",
+  "html": "<header><figure class=\"hero\"><img src=\"https://img.fixture.invalid/top-focus.png\" alt=\"页首焦点图\"><figcaption>页首焦点图图说不属于正文</figcaption></figure></header><article><h1>城市河流步道改造记录</h1><p>本次改造从旧码头一直延伸到北侧桥下，新增了连续的步行空间、照明设施和无障碍坡道。施工记录把工程分成岸线加固、排水调整与植被恢复三段，并说明汛期期间哪些区域需要临时封闭，方便附近居民调整通行路线。</p><p>现场照片只用于说明工程节点，不代表全部河段已经完工。项目部还在核对两处照明设施的供电接入，因此开放时间可能根据验收结果逐段调整，后续公告将列出正式启用范围和维护责任单位。</p><figure><img src=\"https://img.fixture.invalid/inline-path.png\" alt=\"新步道连接点\"><figcaption>正文图：南侧入口与旧码头的连接位置。</figcaption></figure><p>对步行者来说，最有用的变化是入口标识和雨后防滑处理，而不是景观照片里最醒目的观景平台。验收记录将分别抽查坡度、排水和夜间照明，任何一项未通过都不计入正式开放长度。</p></article><section class=\"related\"><figure><img src=\"https://img.fixture.invalid/related-gallery.png\" alt=\"相关图集\"><figcaption>相关图集图说不得进入正文</figcaption></figure></section>",
+  "url": "https://fixture.invalid/image-heavy-outside-hero",
+  "cfg": {},
+  "expect": {
+    "title_contains": "城市河流步道改造记录",
+    "must_include": [
+      "正文图：南侧入口与旧码头的连接位置",
+      "验收记录将分别抽查坡度、排水和夜间照明"
+    ],
+    "must_exclude": [
+      "页首焦点图图说不属于正文",
+      "相关图集图说不得进入正文"
+    ],
+    "min_images": 1,
+    "author_equals": null,
+    "date_contains": null
+  }
+}

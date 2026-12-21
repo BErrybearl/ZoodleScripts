@@ -1,0 +1,22 @@
+{
+  "id": "image-heavy-picture-srcset",
+  "category": "image_heavy",
+  "basis": "依据技术文章使用 picture、多候选 srcset 与回退图片的常见结构人工合成，不复用提取器选择器。",
+  "captured_at": "2026-12-21",
+  "html": "<article><h1>自适应图片与网页性能记录</h1><p>移动端性能测试不能只看平均值，还需要观察加载时间在不同网络条件下的分布。本文把同一页面在中端手机、桌面浏览器和受限带宽下的结果放在一起，重点比较首屏内容出现时间和完整图片加载时间，并记录缓存是否命中。</p><p>为避免响应式图片在桌面端误取小图，页面同时提供多个宽度描述和一个回退地址。验收时应确认正文中的图注保留，图片引用指向页面最终采用的有效候选，而不是空占位符，也不能把页面外的广告图计入正文。</p><figure><picture><source srcset=\"https://img.fixture.invalid/performance-640.webp 640w, https://img.fixture.invalid/performance-1600.webp 1600w\" type=\"image/webp\"><img src=\"https://img.fixture.invalid/performance-fallback.jpg\" alt=\"响应式性能曲线\"></picture><figcaption>图二：移动端和桌面端的加载时间分位。</figcaption></figure><p>测试结果显示，大图候选在高速网络下改善有限，却会增加低速网络中的等待时间。本文只讨论所测模板，不对其他站点的图片格式、缓存策略或服务端配置作未经支持的推断。</p></article><div class=\"ad-banner\"><p>广告横幅不应进入正文</p></div>",
+  "url": "https://fixture.invalid/image-heavy-picture-srcset",
+  "cfg": {},
+  "expect": {
+    "title_contains": "自适应图片与网页性能记录",
+    "must_include": [
+      "图二：移动端和桌面端的加载时间分位",
+      "本文只讨论所测模板"
+    ],
+    "must_exclude": [
+      "广告横幅不应进入正文"
+    ],
+    "min_images": 1,
+    "author_equals": null,
+    "date_contains": null
+  }
+}
