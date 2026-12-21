@@ -28,6 +28,20 @@
   .detail-group { max-width: 425px; display: flex; align-items: stretch; gap: 8px; height: 48px; }
   .detail-group [data-testid="reply"] { align-self: center; height: 20px; }
   .dlg { width: 240px; height: 60px; background: #fff; border: 1px solid #ccc; margin: 8px; }
+
+/* v0.5.7：真实 X 推文多壳结构 */
+.tf-cell { display: block; width: 100%; }
+.tf-art { display: block; width: 100%; margin: 0; }
+.tf-shell { box-sizing: border-box; width: 100%; }
+.tf-row { display: flex; flex-direction: row; align-items: flex-start; }
+.tf-avatar { flex: 0 0 40px; width: 40px; margin-right: 8px; }
+.tf-avatar > div { width: 40px; height: 40px; border-radius: 50%; background: #d0d0d0; }
+.tf-col { flex: 1 1 auto; min-width: 0; }
+.tf-col [data-testid="User-Name"] { display: flex; gap: 4px; min-height: 20px; line-height: 20px; }
+.tf-col [data-testid="tweetText"] { display: block; margin: 4px 0 8px; min-height: 20px; line-height: 20px; }
+.tf-media { width: 100%; }
+.tf-bar { display: flex; align-items: center; gap: 12px; height: 20px; margin-top: 8px; }
+.tf-bar button { height: 20px; padding: 0; border: 0; background: none; }
 </style>
 </head>
 <body>
@@ -267,6 +281,158 @@
                     </div>
                   </section>
                 </div>
+              </div>
+            </div>
+            <!-- v0.5.7：真实 X 多壳推文流（虚拟列表连续排列） -->
+            <div id="xuiRealFlow" role="feed" style="display:flex;flex-direction:column;width:100%;">
+
+              <!-- ① 带视频但无比例占位盒（外壳 padding: 12px 16px） -->
+              <div data-testid="cellInnerDiv" id="flowCell1" class="tf-cell">
+                <article data-testid="tweet" id="flowArt1" class="tf-art">
+                  <div id="flowShell1" class="tf-shell" style="padding: 12px 16px;">
+                    <div class="tf-row">
+                      <div class="tf-avatar"><div></div></div>
+                      <div class="tf-col">
+                        <div data-testid="User-Name" id="flow1User"><span>Alice</span><span>@alice</span><span>· 1m</span></div>
+                        <div data-testid="tweetText" id="flow1Text">带视频但无比例占位盒的推文正文。</div>
+                        <div id="flow1Media" class="tf-media">
+                          <div data-testid="videoComponent" style="position:relative;width:100%;">
+                            <div data-testid="videoPlayer" style="position:relative;width:100%;height:200px;background:#000;">
+                              <video style="width:100%;height:100%;"></video>
+                            </div>
+                          </div>
+                        </div>
+                        <div role="group" id="flow1Bar" class="tf-bar">
+                          <button type="button" data-testid="reply">回复</button>
+                          <button type="button">转发</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              </div>
+
+              <!-- ② 2 视频 + 56.25% 比例占位盒 -->
+              <div data-testid="cellInnerDiv" id="flowCell2" class="tf-cell">
+                <article data-testid="tweet" id="flowArt2" class="tf-art">
+                  <div id="flowShell2" class="tf-shell" style="padding: 12px 16px;">
+                    <div class="tf-row">
+                      <div class="tf-avatar"><div></div></div>
+                      <div class="tf-col">
+                        <div data-testid="User-Name"><span>Alice</span><span>@alice</span><span>· 1m</span></div>
+                        <div data-testid="tweetText">两个视频并排，带 56.25% 比例占位盒。</div>
+                        <div id="flow2Media" class="tf-media">
+                          <div id="flow2Outer" style="position:relative;width:100%;padding-bottom:56.25%;">
+                            <div id="flow2Inner" style="position:absolute;inset:0;display:flex;flex-direction:row;gap:2px;">
+                              <div id="flow2Col1" style="flex:1 1 0;min-width:0;">
+                                <div data-testid="videoComponent" id="flow2CompL" style="position:relative;width:100%;aspect-ratio:16/9;">
+                                  <div data-testid="videoPlayer" id="flow2PlayerL" style="position:relative;width:100%;height:100%;">
+                                    <video id="flow2VideoL" style="width:100%;height:100%;"></video>
+                                  </div>
+                                </div>
+                              </div>
+                              <div id="flow2Col2" style="flex:1 1 0;min-width:0;">
+                                <div data-testid="videoComponent" id="flow2CompR" style="position:relative;width:100%;aspect-ratio:9/16;max-height:510px;">
+                                  <div data-testid="videoPlayer" id="flow2PlayerR" style="position:relative;width:100%;height:100%;">
+                                    <video id="flow2VideoR" style="width:100%;height:100%;"></video>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                        <div role="group" id="flow2Bar" class="tf-bar">
+                          <button type="button" data-testid="reply">回复</button>
+                          <button type="button">转发</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              </div>
+
+              <!-- ③ 4 图九宫格完整推文 -->
+              <div data-testid="cellInnerDiv" id="flowCell3" class="tf-cell">
+                <article data-testid="tweet" id="flowArt3" class="tf-art">
+                  <div id="flowShell3" class="tf-shell" style="padding: 12px 16px;">
+                    <div class="tf-row">
+                      <div class="tf-avatar"><div></div></div>
+                      <div class="tf-col">
+                        <div data-testid="User-Name"><span>Alice</span><span>@alice</span><span>· 1m</span></div>
+                        <div data-testid="tweetText">四图九宫格完整推文。</div>
+                        <div id="flow3Media" class="tf-media">
+                          <div id="flow3Outer" style="position:relative;width:100%;padding-bottom:56.25%;">
+                            <div id="flow3Inner" style="position:absolute;inset:0;display:flex;flex-direction:row;gap:2px;">
+                  <div class="tf-gcol" style="display:flex;flex-direction:column;flex:1 1 0;min-width:0;">
+                    <div class="tf-gcell" style="flex:1 1 0;min-height:0;"><div data-testid="tweetPhoto" style="position:relative;width:100%%;height:100%%;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt="" style="display:block;width:100%%;height:100%%;object-fit:cover;"></div></div>
+                    <div class="tf-gcell" style="flex:1 1 0;min-height:0;"><div data-testid="tweetPhoto" style="position:relative;width:100%%;height:100%%;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt="" style="display:block;width:100%%;height:100%%;object-fit:cover;"></div></div>
+                  </div>
+                  <div class="tf-gcol" style="display:flex;flex-direction:column;flex:1 1 0;min-width:0;">
+                    <div class="tf-gcell" style="flex:1 1 0;min-height:0;"><div data-testid="tweetPhoto" style="position:relative;width:100%%;height:100%%;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt="" style="display:block;width:100%%;height:100%%;object-fit:cover;"></div></div>
+                    <div class="tf-gcell" style="flex:1 1 0;min-height:0;"><div data-testid="tweetPhoto" style="position:relative;width:100%%;height:100%%;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt="" style="display:block;width:100%%;height:100%%;object-fit:cover;"></div></div>
+                  </div>
+                            </div>
+                          </div>
+                        </div>
+                        <div role="group" id="flow3Bar" class="tf-bar">
+                          <button type="button" data-testid="reply">回复</button>
+                          <button type="button">转发</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              </div>
+
+              <!-- ④ 5 图九宫格完整推文（4 层嵌套） -->
+              <div data-testid="cellInnerDiv" id="flowCell4" class="tf-cell">
+                <article data-testid="tweet" id="flowArt4" class="tf-art">
+                  <div id="flowShell4" class="tf-shell" style="padding: 12px 16px;">
+                    <div class="tf-row">
+                      <div class="tf-avatar"><div></div></div>
+                      <div class="tf-col">
+                        <div data-testid="User-Name"><span>Alice</span><span>@alice</span><span>· 1m</span></div>
+                        <div data-testid="tweetText">五图九宫格完整推文。</div>
+                        <div id="flow4Media" class="tf-media">
+                          <div id="flow4Outer" style="position:relative;width:100%;padding-bottom:100%;">
+                            <div id="flow4Abs" style="position:absolute;inset:0;">
+                              <div id="flow4L3"><div id="flow4L4"><div id="flow4Box">
+                    <div><div data-testid="tweetPhoto" style="width:100%%;height:100%%;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt="" style="width:100%%;height:100%%;object-fit:cover;"></div></div>
+                    <div><div data-testid="tweetPhoto" style="width:100%%;height:100%%;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt="" style="width:100%%;height:100%%;object-fit:cover;"></div></div>
+                    <div><div data-testid="tweetPhoto" style="width:100%%;height:100%%;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt="" style="width:100%%;height:100%%;object-fit:cover;"></div></div>
+                    <div><div data-testid="tweetPhoto" style="width:100%%;height:100%%;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt="" style="width:100%%;height:100%%;object-fit:cover;"></div></div>
+                    <div><div data-testid="tweetPhoto" style="width:100%%;height:100%%;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt="" style="width:100%%;height:100%%;object-fit:cover;"></div></div>
+                              </div></div></div>
+                            </div>
+                          </div>
+                        </div>
+                        <div role="group" id="flow4Bar" class="tf-bar">
+                          <button type="button" data-testid="reply">回复</button>
+                          <button type="button">转发</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              </div>
+
+              <!-- ⑤ 紧跟其后的相邻纯文推文（同一虚拟列表） -->
+              <div data-testid="cellInnerDiv" id="flowCell5" class="tf-cell">
+                <article data-testid="tweet" id="flowArt5" class="tf-art">
+                  <div id="flowShell5" class="tf-shell" style="padding: 12px 16px;">
+                    <div class="tf-row">
+                      <div class="tf-avatar"><div></div></div>
+                      <div class="tf-col">
+                        <div data-testid="User-Name"><span>Bob</span><span>@bob</span><span>· now</span></div>
+                        <div data-testid="tweetText">紧随其后的相邻纯文推文，不可与上一条重叠。</div>
+                        <div role="group" id="flow5Bar" class="tf-bar">
+                          <button type="button" data-testid="reply">回复</button>
+                          <button type="button">转发</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </article>
               </div>
             </div>
           </div>
@@ -803,6 +969,131 @@
         };
       })();
 
+
+      // ---- v0.5.7 真实 X 多壳推文流回归 ----
+      window.__xuiEnhancer.scanNow();
+      window.__xuiEnhancer.applyMediaGrid();
+      await wait(120);
+      (function () {
+        var flow = document.getElementById('xuiRealFlow');
+        var arts = Array.prototype.slice.call(flow.querySelectorAll('article[data-testid="tweet"]'));
+        var cells = arts.map(function (a) { return a.closest('[data-testid="cellInnerDiv"]'); });
+        function vis(el) {
+          if (!el) return false;
+          var r = el.getBoundingClientRect();
+          return r.width > 10 && r.height > 10;
+        }
+        function inside(el, art) {
+          if (!el) return false;
+          var r = el.getBoundingClientRect(), a = art.getBoundingClientRect();
+          return r.top >= a.top - 1 && r.bottom <= a.bottom + 1;
+        }
+        function shellInfo(shell) {
+          var cs = getComputedStyle(shell);
+          return {
+            badge: ['xui-vhost', 'xui-vchain', 'xui-mg-host'].filter(function (c) {
+              return shell.classList.contains(c);
+            }),
+            padTop: cs.paddingTop, padBottom: cs.paddingBottom,
+            padLeft: cs.paddingLeft, padRight: cs.paddingRight
+          };
+        }
+        var rf = {
+          colWidth: _q(pc().getBoundingClientRect().width),
+          articleCount: arts.length,
+          cellWideInner: cells.map(function (c) { return c.classList.contains('xui-wide-inner'); }),
+          articleHeights: arts.map(function (a) { return _q(_r(a).h); }),
+          adjacent: []
+        };
+        for (var i = 0; i < arts.length - 1; i++) {
+          var pr = _r(arts[i]), nr = _r(arts[i + 1]);
+          rf.adjacent.push({ from: arts[i].id, to: arts[i + 1].id, gap: _q(nr.t - pr.b) });
+        }
+
+        // ① 无比例占位盒视频推文
+        var a1 = document.getElementById('flowArt1'), s1 = document.getElementById('flowShell1');
+        var sec1 = [document.getElementById('flow1User'), document.getElementById('flow1Text'),
+          document.getElementById('flow1Media'), document.getElementById('flow1Bar')];
+        rf.videoNoRatio = {
+          articleH: _q(_r(a1).h),
+          shell: shellInfo(s1),
+          artHasVhost: a1.querySelectorAll('.xui-vhost').length,
+          unVisible: vis(sec1[0]), textVisible: vis(sec1[1]),
+          mediaVisible: vis(sec1[2]), barVisible: vis(sec1[3]),
+          sectionsOverlap: _anyOv(sec1.map(_r)),
+          allInside: sec1.every(function (e) { return inside(e, a1); })
+        };
+
+        // ② 2 视频 + 比例占位盒
+        var a2 = document.getElementById('flowArt2'), s2 = document.getElementById('flowShell2');
+        var host2 = document.getElementById('flow2Outer');
+        var media2 = Array.prototype.slice.call(a2.querySelectorAll('video')).map(_r);
+        var maxB2 = Math.max.apply(null, media2.map(function (r) { return r.b; }));
+        var bar2 = _r(document.getElementById('flow2Bar'));
+        rf.twoVideoRatio = {
+          articleH: _q(_r(a2).h),
+          shell: shellInfo(s2),
+          vhostIds: Array.prototype.slice.call(a2.querySelectorAll('.xui-vhost')).map(function (n) { return n.id; }),
+          hostHasClass: host2.classList.contains('xui-vhost'),
+          mediaVisible: media2.every(function (r) { return r.w > 100 && r.h > 100; }),
+          bottomGap: _q(_r(host2).b - maxB2),
+          barGap: _q(bar2.t - maxB2),
+          unVisible: vis(a2.querySelector('[data-testid="User-Name"]')),
+          textVisible: vis(a2.querySelector('[data-testid="tweetText"]')),
+          barVisible: vis(document.getElementById('flow2Bar'))
+        };
+
+        // ③ / ④ 4 图、5 图九宫格完整推文
+        function gridInfo(artId, shellId, barId, expectCount, expectCols) {
+          var art = document.getElementById(artId), shell = document.getElementById(shellId);
+          var bar = document.getElementById(barId);
+          var photos = Array.prototype.slice.call(art.querySelectorAll('[data-testid="tweetPhoto"]'));
+          var prs = photos.map(_r);
+          var maxB = Math.max.apply(null, prs.map(function (r) { return r.b; }));
+          var badHosts = [];
+          Array.prototype.slice.call(art.querySelectorAll('.xui-mg-host')).forEach(function (n) {
+            if (n === art || n.querySelector('[data-testid="User-Name"], [data-testid="tweetText"], [data-testid="reply"]')) {
+              badHosts.push(n.id || n.className || n.tagName);
+            }
+          });
+          var mg = art.querySelector('.xui-mg');
+          var un = art.querySelector('[data-testid="User-Name"]');
+          return {
+            articleH: _q(_r(art).h),
+            shell: shellInfo(shell),
+            mgHosts: Array.prototype.slice.call(art.querySelectorAll('.xui-mg-host')).map(function (n) { return n.id; }),
+            badHosts: badHosts,
+            mgContainer: !!mg,
+            mgCols: mg ? mg.getAttribute('data-cols') : null,
+            expectCols: expectCols,
+            photoCount: photos.length,
+            photoCountOk: photos.length === expectCount,
+            photosVisible: prs.every(function (r) { return r.w > 60 && r.h > 60; }),
+            photoOverlap: _anyOv(prs),
+            barGap: _q(_r(bar).t - maxB),
+            unVisible: vis(un),
+            unInside: inside(un, art),
+            textVisible: vis(art.querySelector('[data-testid="tweetText"]')),
+            barVisible: vis(bar)
+          };
+        }
+        rf.grid4 = gridInfo('flowArt3', 'flowShell3', 'flow3Bar', 4, '2');
+        rf.grid5 = gridInfo('flowArt4', 'flowShell4', 'flow4Bar', 5, '3');
+
+        // ⑤ 相邻纯文推文
+        var a5 = document.getElementById('flowArt5');
+        rf.pureText = {
+          articleH: _q(_r(a5).h),
+          unVisible: vis(a5.querySelector('[data-testid="User-Name"]')),
+          textVisible: vis(a5.querySelector('[data-testid="tweetText"]')),
+          barVisible: vis(document.getElementById('flow5Bar')),
+          overlapWithPrev: _q(_r(arts[3]).b - _r(a5).t) > 1,
+          shellBadge: shellInfo(document.getElementById('flowShell5')).badge
+        };
+
+        out.realFlow = rf;
+      })();
+
       // ---- 人为施加限制（max-width:800px），验证诊断能报出限制来源 ----
       var wrap = document.createElement('div');
       wrap.style.maxWidth = '800px';
@@ -852,6 +1143,11 @@
   // v0.5.0：全屏规则实测（由无头运行器通过 CDP userGesture 调用，确保 requestFullscreen 可用）
   window.__xuiRunFullscreenTest = async function () {
     var res = {};
+    // 等待 onRoute 的延迟复查跑完，避免 reconcileRoute 的 hideFloatDl 干扰悬停断言
+    for (var w = 0; w < 120; w++) {
+      if (!window.__xuiEnhancer || !window.__xuiEnhancer.getRouteTimerCount || window.__xuiEnhancer.getRouteTimerCount() <= 0) break;
+      await wait(50);
+    }
     var vp = document.getElementById('fsVideoPlayer');
     var v = document.getElementById('fsVideo');
     var floatBtn = shadow() && shadow().querySelector('.xui-float-dl');

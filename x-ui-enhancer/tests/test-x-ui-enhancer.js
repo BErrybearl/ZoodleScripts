@@ -1,6 +1,6 @@
 'use strict';
 /**
- * x-ui-enhancer 0.5.6 离线测试（jsdom，零外部依赖，不联网）。
+ * x-ui-enhancer 0.5.7 离线测试（jsdom，零外部依赖，不联网）。
  *
  * 覆盖（不模拟完整 X 页面 DOM，只验证可纯逻辑判定的部分）：
  *   1) 元数据完整：@name/@namespace/@version/@author/@match/@run-at/@grant/@updateURL/@downloadURL/@noframes
@@ -76,7 +76,7 @@ function staticChecks() {
   const name = readMetaLine(CODE, 'name') || '';
   eq(/X UI Enhancer/.test(name), true, '@name 含 X UI Enhancer');
   eq(readMeta(CODE, 'namespace'), 'zoodle-scripts/x-ui-enhancer', '@namespace 为中性值 zoodle-scripts/x-ui-enhancer');
-  eq(readMeta(CODE, 'version'), '0.5.6', '@version 为 0.5.6');
+  eq(readMeta(CODE, 'version'), '0.5.7', '@version 为 0.5.7');
   const author = readMetaLine(CODE, 'author') || '';
   ok(author.length > 0, '@author 已声明');
   ok(!/workhub/i.test(author) && author.indexOf('开发') < 0, '@author 不含 WorkHub/个人署名', author);
@@ -98,9 +98,9 @@ function staticChecks() {
 
   // 脚本内版本号与 @version 一致
   const codeVer = (CODE.match(/const\s+VERSION\s*=\s*['"]([^'"]+)['"]/) || [])[1];
-  eq(codeVer, '0.5.6', '脚本内 const VERSION 为 0.5.6');
+  eq(codeVer, '0.5.7', '脚本内 const VERSION 为 0.5.7');
   eq(codeVer, readMeta(CODE, 'version'), '脚本内版本号与 @version 一致');
-  ok(CODE.indexOf('X UI Enhancer v0.5.6') >= 0, '头部注释版本为 v0.5.6');
+  ok(CODE.indexOf('X UI Enhancer v0.5.7') >= 0, '头部注释版本为 v0.5.7');
 
   // 隐私：源码不含个人绝对路径 / WorkHub 字样
   ok(CODE.indexOf('WorkHub') < 0, '源码不含 WorkHub 字样');
@@ -568,7 +568,7 @@ async function main() {
   const api = win.__xuiEnhancer;
   ok(!!api && typeof api === 'object', 'window.__xuiEnhancer 已公开');
   ok(api && Object.isFrozen(api), '公开接口为冻结对象');
-  eq(api && api.version, '0.5.6', '__xuiEnhancer.version 为 0.5.6');
+  eq(api && api.version, '0.5.7', '__xuiEnhancer.version 为 0.5.7');
   for (const fn of ['sanitize', 'clampNum', 'computeColWidth', 'availableColWidth', 'applyMediaGrid', 'safeName', 'buildName', 'origImage', 'extFromUrl']) {
     eq(typeof (api && api[fn]), 'function', '接口函数 ' + fn);
   }
@@ -3845,17 +3845,99 @@ async function v056Runtime(api, win, sr, h) {
   doc.body.appendChild(pc);
   api.unlockPrimaryInner();
   ok(lv1.classList.contains('xui-wide-inner') && lv2.classList.contains('xui-wide-inner') &&
-    lv3.classList.contains('xui-wide-inner') && section.classList.contains('xui-wide-inner') &&
-    cellDiv.classList.contains('xui-wide-inner') && !art.classList.contains('xui-wide-inner'),
-    'v0.5.6：个人主页深层 max-width:600px 及沿途包装层标 .xui-wide-inner（不改 article 自身宽度）');
+    lv3.classList.contains('xui-wide-inner') &&
+    !cellDiv.classList.contains('xui-wide-inner') && !art.classList.contains('xui-wide-inner'),
+    'v0.5.7：个人主页 section 以上 max-width:600px 包装层标 .xui-wide-inner，但不标 cellInnerDiv/article');
+  ok(!cellDiv.classList.contains('xui-wide-inner'),
+    'v0.5.7：unlockPrimaryInner 绝不给 [data-testid="cellInnerDiv"] 打 .xui-wide-inner');
   ok(hWrap.classList.contains('xui-wide-inner') && !profHeader.classList.contains('xui-wide-inner'),
     'v0.5.6：UserProfileHeader_Items 包装层标 .xui-wide-inner（内容盒本身不动）');
   ok(!pc.classList.contains('xui-wide-inner') && !photo.classList.contains('xui-wide-inner'),
     'v0.5.6：unlockPrimaryInner 不标 primaryColumn 自身，也不碰 article 内部子节点');
+  // 传入 article / cellInnerDiv 作用域时也不得向上污染虚拟列表行
+  lv1.classList.remove('xui-wide-inner'); lv2.classList.remove('xui-wide-inner');
+  lv3.classList.remove('xui-wide-inner'); section.classList.remove('xui-wide-inner'); hWrap.classList.remove('xui-wide-inner');
+  api.unlockPrimaryInner(art);
+  ok(!cellDiv.classList.contains('xui-wide-inner') && !art.classList.contains('xui-wide-inner'),
+    'v0.5.7：unlockPrimaryInner(article) 不向上污染 cellInnerDiv / article');
+  api.unlockPrimaryInner();
+  ok(lv3.classList.contains('xui-wide-inner') && !cellDiv.classList.contains('xui-wide-inner') &&
+    !art.classList.contains('xui-wide-inner'),
+    'v0.5.7：全量种子仍解除个人主页 section 以上 max-width:600px，但不标 cellInnerDiv');
   api.teardownPaused();
   ok(!lv1.classList.contains('xui-wide-inner') && !lv3.classList.contains('xui-wide-inner'),
     'v0.5.6：teardownPaused 清理 .xui-wide-inner');
   pc.remove();
+  api.apply(); api.scanNow();
+  await wait(10);
+
+  // ⑥ v0.5.7：带 padding:12px 16px 外壳的无比例盒视频推文不被误打 .xui-vhost / .xui-vchain
+  {
+    const art = doc.createElement('article'); art.setAttribute('data-testid', 'tweet');
+    const shell = doc.createElement('div'); shell.style.padding = '12px 16px';
+    const row = doc.createElement('div');
+    const col = doc.createElement('div');
+    const un = doc.createElement('div'); un.setAttribute('data-testid', 'User-Name'); un.textContent = '@alice';
+    const txt = doc.createElement('div'); txt.setAttribute('data-testid', 'tweetText'); txt.textContent = '无比例盒视频';
+    const media = doc.createElement('div');
+    const comp = doc.createElement('div'); comp.setAttribute('data-testid', 'videoComponent');
+    const player = doc.createElement('div'); player.setAttribute('data-testid', 'videoPlayer');
+    player.appendChild(doc.createElement('video')); comp.appendChild(player); media.appendChild(comp);
+    const bar = doc.createElement('div'); bar.setAttribute('role', 'group');
+    const reply = doc.createElement('button'); reply.setAttribute('data-testid', 'reply'); bar.appendChild(reply);
+    col.appendChild(un); col.appendChild(txt); col.appendChild(media); col.appendChild(bar);
+    row.appendChild(col); shell.appendChild(row); art.appendChild(shell); doc.body.appendChild(art);
+    api.applyVideoFitForArticle(art);
+    ok(!shell.classList.contains('xui-vhost') && !shell.classList.contains('xui-vchain') &&
+      !row.classList.contains('xui-vhost') && !col.classList.contains('xui-vhost') &&
+      !art.querySelector('.xui-vhost, .xui-vchain'),
+      'v0.5.7：padding:12px 16px 外壳的无比例盒视频推文不被打 .xui-vhost/.xui-vchain');
+    // 有内联百分比占位盒时只标纯媒体占位盒，不标外壳
+    const ratioOuter = doc.createElement('div'); ratioOuter.style.position = 'relative'; ratioOuter.style.paddingBottom = '56.25%';
+    const ratioInner = doc.createElement('div'); ratioInner.style.position = 'absolute'; ratioInner.style.inset = '0';
+    const vComp = doc.createElement('div'); vComp.setAttribute('data-testid', 'videoComponent');
+    const vPlayer = doc.createElement('div'); vPlayer.setAttribute('data-testid', 'videoPlayer');
+    vPlayer.appendChild(doc.createElement('video')); vComp.appendChild(vPlayer); ratioInner.appendChild(vComp); ratioOuter.appendChild(ratioInner);
+    media.appendChild(ratioOuter);
+    api.applyVideoFitForArticle(art);
+    ok(ratioOuter.classList.contains('xui-vhost') && ratioInner.classList.contains('xui-vchain') &&
+      !shell.classList.contains('xui-vhost') && !shell.classList.contains('xui-vchain') &&
+      !row.classList.contains('xui-vchain') && !col.classList.contains('xui-vchain'),
+      'v0.5.7：内联百分比占位盒仅标自身与纯媒体链，不污染外壳');
+    api.clearVideoFit(art);
+    art.remove();
+  }
+
+  // ⑦ v0.5.7：4 图 / 5 图推文外壳（含 User-Name/tweetText/reply）绝不被打 .xui-mg-host
+  for (const n of [4, 5]) {
+    const art = doc.createElement('article'); art.setAttribute('data-testid', 'tweet');
+    const shell = doc.createElement('div'); shell.style.padding = '12px 16px';
+    const row = doc.createElement('div');
+    const col = doc.createElement('div');
+    const un = doc.createElement('div'); un.setAttribute('data-testid', 'User-Name'); un.textContent = '@alice';
+    const txt = doc.createElement('div'); txt.setAttribute('data-testid', 'tweetText'); txt.textContent = n + ' 图推文';
+    const box = doc.createElement('div');
+    for (let i = 0; i < n; i++) {
+      const cell = doc.createElement('div');
+      const photo = doc.createElement('div'); photo.setAttribute('data-testid', 'tweetPhoto');
+      const img = doc.createElement('img'); img.src = PIXEL; photo.appendChild(img); cell.appendChild(photo); box.appendChild(cell);
+    }
+    const bar = doc.createElement('div'); bar.setAttribute('role', 'group');
+    const reply = doc.createElement('button'); reply.setAttribute('data-testid', 'reply'); bar.appendChild(reply);
+    col.appendChild(un); col.appendChild(txt); col.appendChild(box); col.appendChild(bar);
+    row.appendChild(col); shell.appendChild(row); art.appendChild(shell); doc.body.appendChild(art);
+    api.applyMediaGrid();
+    ok(box.classList.contains('xui-mg') && box.getAttribute('data-n') === String(n),
+      'v0.5.7：' + n + ' 图推文进入九宫格');
+    ok(!shell.classList.contains('xui-mg-host') && !row.classList.contains('xui-mg-host') &&
+      !col.classList.contains('xui-mg-host') &&
+      !Array.prototype.some.call(art.querySelectorAll('.xui-mg-host'), (x) =>
+        x.querySelector && x.querySelector('[data-testid="User-Name"], [data-testid="tweetText"], [data-testid="reply"]')),
+      'v0.5.7：' + n + ' 图推文外壳（含 User-Name/tweetText/reply）绝不被打 .xui-mg-host');
+    api.resetInjected();
+    art.remove();
+  }
+  api.resetInjected();
   api.apply(); api.scanNow();
   await wait(10);
 }

@@ -630,6 +630,118 @@ async function main() {
     problems.push('推文截图 toDataURL 未返回 PNG data URL：' + data.shotPngPrefix);
   }
 
+  // ---------- v0.5.7 真实 X 多壳推文流回归 ----------
+  const rf = data.realFlow || {};
+  if (!num(rf.colWidth) || rf.colWidth < 1100) {
+    problems.push('真实推文流未在 1200px 宽列下测量：' + rf.colWidth);
+  }
+  if (rf.articleCount !== 5) problems.push('真实推文流应含 5 条连续推文：' + rf.articleCount);
+  if (!Array.isArray(rf.cellWideInner) || rf.cellWideInner.some(Boolean)) {
+    problems.push('cellInnerDiv 不应获得 .xui-wide-inner：' + JSON.stringify(rf.cellWideInner));
+  }
+  const adj = Array.isArray(rf.adjacent) ? rf.adjacent : [];
+  if (adj.length !== 4) problems.push('相邻推文对数应为 4：' + adj.length);
+  for (const p of adj) {
+    if (!num(p.gap) || p.gap < -1) {
+      problems.push('相邻推文重叠：' + p.from + ' → ' + p.to +
+        '（next.top - prev.bottom = ' + p.gap + 'px）');
+    }
+  }
+
+  // ① 无比例占位盒视频推文
+  const v1 = rf.videoNoRatio || {};
+  if ((v1.shell && v1.shell.badge || []).length) {
+    problems.push('无比例盒视频推文外层被误标：' + v1.shell.badge.join(','));
+  }
+  if (v1.artHasVhost !== 0) problems.push('无比例盒视频推文内出现 .xui-vhost：' + v1.artHasVhost);
+  if (!num(v1.articleH) || v1.articleH < 200) {
+    problems.push('无比例盒视频推文被压扁（article 高应 >= 200px）：' + v1.articleH);
+  }
+  if (v1.unVisible !== true || v1.textVisible !== true ||
+      v1.mediaVisible !== true || v1.barVisible !== true) {
+    problems.push('无比例盒视频推文区块不可见：' + JSON.stringify({
+      un: v1.unVisible, text: v1.textVisible, media: v1.mediaVisible, bar: v1.barVisible
+    }));
+  }
+  if (v1.sectionsOverlap !== false) problems.push('无比例盒视频推文内部区块重叠');
+  if (v1.allInside !== true) problems.push('无比例盒视频推文内容被外壳裁断');
+
+  // ② 2 视频 + 比例占位盒
+  const v2 = rf.twoVideoRatio || {};
+  if (v2.hostHasClass !== true || JSON.stringify(v2.vhostIds) !== JSON.stringify(['flow2Outer'])) {
+    problems.push('2 视频 .xui-vhost 应仅打在纯媒体比例盒 flow2Outer：' + JSON.stringify(v2.vhostIds));
+  }
+  if ((v2.shell && v2.shell.badge || []).length) {
+    problems.push('2 视频推文外壳被误标：' + v2.shell.badge.join(','));
+  }
+  if (!v2.shell || v2.shell.padTop !== '12px' || v2.shell.padBottom !== '12px' ||
+      v2.shell.padLeft !== '16px' || v2.shell.padRight !== '16px') {
+    problems.push('2 视频推文外壳 padding 被破坏：' + JSON.stringify(v2.shell));
+  }
+  if (!num(v2.bottomGap) || Math.abs(v2.bottomGap) > 8) {
+    problems.push('2 视频比例盒底部空隙 > 8px：' + v2.bottomGap);
+  }
+  if (v2.mediaVisible !== true) problems.push('2 视频存在不可见/塌陷媒体');
+  if (v2.unVisible !== true || v2.textVisible !== true || v2.barVisible !== true) {
+    problems.push('2 视频推文正文或操作栏不可见：' + JSON.stringify({
+      un: v2.unVisible, text: v2.textVisible, bar: v2.barVisible
+    }));
+  }
+  if (!num(v2.barGap) || v2.barGap < -2 || v2.barGap > 12) {
+    problems.push('2 视频推文操作栏未紧贴媒体下方（barGap 应 -2~12px）：' + v2.barGap);
+  }
+
+  // ③ / ④ 4 图、5 图九宫格
+  for (const [label, g, expN] of [['4 图', rf.grid4 || {}, 4], ['5 图', rf.grid5 || {}, 5]]) {
+    if (g.photoCount !== expN || g.photoCountOk !== true) {
+      problems.push(label + '照片数量不对：' + g.photoCount);
+    }
+    if (g.mgContainer !== true) problems.push(label + '未进入九宫格 .xui-mg');
+    if (g.mgCols !== g.expectCols) {
+      problems.push(label + '九宫格列数不对：' + g.mgCols + '（期望 ' + g.expectCols + '）');
+    }
+    if (Array.isArray(g.badHosts) && g.badHosts.length) {
+      problems.push(label + ' .xui-mg-host 打到了含 User-Name/tweetText/reply 的祖先：' +
+        JSON.stringify(g.badHosts));
+    }
+    if ((g.shell && g.shell.badge || []).length) {
+      problems.push(label + '推文外壳被误标：' + g.shell.badge.join(','));
+    }
+    if (!g.shell || g.shell.padTop !== '12px' || g.shell.padBottom !== '12px' ||
+        g.shell.padLeft !== '16px' || g.shell.padRight !== '16px') {
+      problems.push(label + '推文外壳 padding 被破坏：' + JSON.stringify(g.shell));
+    }
+    if (!num(g.barGap) || g.barGap < 0) {
+      problems.push(label + '九宫格覆盖或重叠操作栏（barGap 应 >= 0）：' + g.barGap);
+    }
+    if (g.photosVisible !== true) problems.push(label + '存在不可见照片');
+    if (g.photoOverlap !== false) problems.push(label + '照片互相重叠');
+    if (g.unVisible !== true || g.unInside !== true) {
+      problems.push(label + ' User-Name 不可见或被裁断');
+    }
+    if (g.textVisible !== true || g.barVisible !== true) {
+      problems.push(label + '正文或操作栏不可见');
+    }
+  }
+
+  // ⑤ 相邻纯文推文
+  const pt = rf.pureText || {};
+  if (!num(pt.articleH) || pt.articleH < 60) {
+    problems.push('相邻纯文推文被压扁（article 高应 >= 60px）：' + pt.articleH);
+  }
+  if (pt.unVisible !== true || pt.textVisible !== true || pt.barVisible !== true) {
+    problems.push('相邻纯文推文内容不可见：' + JSON.stringify({
+      un: pt.unVisible, text: pt.textVisible, bar: pt.barVisible
+    }));
+  }
+  if (pt.overlapWithPrev !== false) problems.push('相邻纯文推文与上一条重叠');
+  if ((pt.shellBadge || []).length) {
+    problems.push('相邻纯文推文外壳被误标：' + pt.shellBadge.join(','));
+  }
+
+  console.log('  v0.5.7 真实多壳推文流：' + (rf.articleCount || 0) + ' 条，列宽=' + rf.colWidth +
+    'px，相邻间隙=' + JSON.stringify((rf.adjacent || []).map(function (x) { return x.gap; })) +
+    '，cellInnerDiv .xui-wide-inner=' + JSON.stringify(rf.cellWideInner));
   console.log('无头 Edge 实测（1920×1080，真实 X 结构：header flex-grow 居中 + main > div 固定 990px + sidebar 350px）：');
   console.log('  header 可视宽 ' + data.headerWidth + 'px（含居中留白），nav 实际宽 ' + data.navWidth + 'px');
   console.log('  列宽 700  → primaryColumn 可视宽 ' + data.w700 + 'px');

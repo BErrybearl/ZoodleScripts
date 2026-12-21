@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X UI Enhancer · 放大字号 + 时间线 + 去噪 + 媒体下载
 // @namespace    zoodle-scripts/x-ui-enhancer
-// @version      0.5.6
+// @version      0.5.7
 // @description  放大 X/Twitter 字号、加宽时间线、行高与加粗、媒体自适应；三大去噪（推广/页面杂物/布局精简）；多图九宫格与媒体下载（点击下载时按需解析视频直链，零常驻监听）。右下角胶囊按钮就地展开分类式设置浮层（可拖动/可隐藏/记忆位置），实时生效并持久化，支持导出/导入。
 // @author       zoodle-scripts
 // @match        https://x.com/*
@@ -21,7 +21,7 @@
 // @noframes
 // ==/UserScript==
 /*
- * X UI Enhancer v0.5.6
+ * X UI Enhancer v0.5.7
  * 单文件用户脚本，分层结构：
  *   ① 常量与配置 Schema   ② 样式引擎   ③ 布局与主题   ④ 媒体解析与下载
  *   ⑤ 推文截图引擎        ⑥ DOM 增量引擎   ⑦ 声明式设置面板   ⑧ 路由与启动
@@ -32,7 +32,7 @@
  * 并在点击下载 / 截图时向 X 的 CDN 请求该媒体文件本身。
  */
 (function () {
-  'use strict'; const VERSION = '0.5.6'; const STORE_KEY = 'xui-settings-v2';
+  'use strict'; const VERSION = '0.5.7'; const STORE_KEY = 'xui-settings-v2';
   const CAT_IDS = ['read', 'width', 'denoise', 'media', 'advanced'];
   // ===========================================================================
   // ① 常量与配置 Schema
@@ -125,13 +125,13 @@ article[data-testid="tweet"] .xui-act-group { max-width:none !important; width:1
 .xui-vhost{ padding-top:0 !important; padding-bottom:0 !important; width:100% !important; max-width:100% !important; min-width:0 !important; height:auto !important; min-height:0 !important; aspect-ratio:var(--xui-vr, 16 / 9) !important; max-height:min(560px, 68vh) !important; overflow:hidden !important; box-sizing:border-box !important; }
 .xui-vchain{ width:100% !important; max-width:100% !important; min-width:0 !important; height:100% !important; max-height:100% !important; min-height:0 !important; aspect-ratio:auto !important; margin-left:0 !important; margin-right:0 !important; }
 .xui-vhost [data-testid="videoComponent"]:not(:fullscreen):not(:-webkit-full-screen), .xui-vhost [data-testid="videoPlayer"]:not(:fullscreen):not(:-webkit-full-screen){ width:100% !important; max-width:100% !important; min-width:0 !important; height:100% !important; max-height:100% !important; min-height:0 !important; aspect-ratio:auto !important; }
-.xui-vhost video:not(:fullscreen):not(:-webkit-full-screen){ width:100% !important; height:100% !important; max-width:100% !important; max-height:100% !important; object-fit:contain !important; }
+.xui-vhost video:not(:fullscreen):not(:-webkit-full-screen){ width:100% !important; height:100% !important; max-width:100% !important; max-height:none !important; object-fit:contain !important; }
 .xui-vhost [data-testid="tweetPhoto"]{ width:100% !important; max-width:100% !important; min-width:0 !important; height:100% !important; max-height:100% !important; min-height:0 !important; margin:0 !important; padding:0 !important; aspect-ratio:auto !important; }
 .xui-vhost [data-testid="tweetPhoto"] > div{ width:100% !important; height:100% !important; min-height:0 !important; padding-top:0 !important; padding-bottom:0 !important; aspect-ratio:auto !important; }
 .xui-vhost [data-testid="tweetPhoto"] img{ width:100% !important; height:100% !important; max-width:100% !important; max-height:100% !important; object-fit:cover !important; }
 html.xui-video-floor [data-testid="primaryColumn"] article .xui-vhost [data-testid="videoComponent"]:not(:fullscreen):not(:-webkit-full-screen), html.xui-video-floor [data-testid="primaryColumn"] article .xui-vhost [data-testid="videoPlayer"]:not(:fullscreen):not(:-webkit-full-screen){ min-width:0 !important; max-width:100% !important; }
 .xui-vhost [data-testid="videoPlayer"]:fullscreen, .xui-vhost [data-testid="videoPlayer"]:-webkit-full-screen, .xui-vhost [data-testid="videoComponent"]:fullscreen, .xui-vhost [data-testid="videoComponent"]:-webkit-full-screen, .xui-vhost :fullscreen [data-testid="videoPlayer"], .xui-vhost :fullscreen [data-testid="videoComponent"]{ width:100% !important; height:100% !important; max-width:100% !important; max-height:100% !important; min-width:0 !important; min-height:0 !important; aspect-ratio:auto !important; }
-.xui-vhost :fullscreen [data-testid="videoPlayer"] video, .xui-vhost :-webkit-full-screen [data-testid="videoPlayer"] video, .xui-vhost :fullscreen [data-testid="videoComponent"] video, .xui-vhost :-webkit-full-screen [data-testid="videoComponent"] video, .xui-vhost video:fullscreen, .xui-vhost video:-webkit-full-screen{ width:100% !important; height:100% !important; max-width:none !important; max-height:none !important; object-fit:contain !important; }
+.xui-vhost [data-testid="videoPlayer"]:fullscreen video, .xui-vhost [data-testid="videoPlayer"]:-webkit-full-screen video, .xui-vhost [data-testid="videoComponent"]:fullscreen video, .xui-vhost [data-testid="videoComponent"]:-webkit-full-screen video, .xui-vhost :fullscreen [data-testid="videoPlayer"] video, .xui-vhost :-webkit-full-screen [data-testid="videoPlayer"] video, .xui-vhost :fullscreen [data-testid="videoComponent"] video, .xui-vhost :-webkit-full-screen [data-testid="videoComponent"] video, .xui-vhost video:fullscreen, .xui-vhost video:-webkit-full-screen{ width:100% !important; height:100% !important; max-width:none !important; max-height:none !important; object-fit:contain !important; }
 /* 多图九宫格（v0.5.2：外层比例占位盒清零 + 嵌套 flex 展平） */
 .xui-mg-host{ padding-top:0 !important; padding-bottom:0 !important; height:auto !important; max-height:none !important; min-width:0 !important; min-height:0 !important; aspect-ratio:auto !important; overflow:hidden !important; transform:none !important; position:relative !important; inset:auto !important; width:100% !important; max-width:100% !important; }
 .xui-mg{ display:grid !important; position:relative !important; inset:auto !important; width:100% !important; max-width:100% !important; height:auto !important; align-self:stretch !important; flex:1 1 auto !important; padding:0 !important; margin:0 !important; gap:4px !important; border-radius:12px !important; overflow:hidden !important; transform:none !important; box-sizing:border-box !important; grid-template-rows:none !important; grid-auto-rows:minmax(0,1fr) !important; max-height:min(560px,68vh) !important; background:transparent !important; grid-template-areas:none !important; grid-auto-flow:row !important; }
@@ -250,22 +250,27 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     } catch (e) { /* ignore */ }
     unlockPrimaryInner(); wideDirty = false;
   }
-  // 个人主页等深层 max-width:600px 容器解除：从主列内语义种子向上爬（不碰 article 子节点、不标 primaryColumn 自身）
+  // 个人主页等深层 max-width:600px 容器解除：只从静态语义区域向上爬，绝不碰时间线虚拟列表行/轨道
   function unlockPrimaryInner(scope) {
     try {
       const isPc = (n) => !!(n && n.matches && n.matches('[data-testid="primaryColumn"]'));
+      const ignoreSel = '[data-testid="cellInnerDiv"], article[data-testid="tweet"]';
       const markUp = (start, pc) => {
         let node = start && start.parentElement;
         while (node && node !== pc) {
-          if (node.nodeType === 1 && node.classList && !(node.matches && node.matches(MEDIA_SEL))) node.classList.add('xui-wide-inner');
+          if (node.nodeType === 1 && node.classList && !(node.matches && node.matches(MEDIA_SEL))) {
+            // 节点自身是虚拟列表行或推文内节点时跳过
+            const bad = !!(node.matches && node.matches(ignoreSel));
+            if (!bad) node.classList.add('xui-wide-inner');
+          }
           node = node.parentElement;
         }
       };
       if (scope && scope.nodeType === 1) {
         const pc = scope.closest ? scope.closest('[data-testid="primaryColumn"]') : null;
-        if (pc && !isPc(scope)) { markUp(scope, pc); return; }
+        if (pc && !isPc(scope) && !(scope.matches && scope.matches(ignoreSel))) { markUp(scope, pc); return; }
       }
-      const seeds = 'section[role="region"], [data-testid="cellInnerDiv"], article[data-testid="tweet"], [data-testid="UserProfileHeader_Items"]';
+      const seeds = 'section[role="region"], [data-testid="UserProfileHeader_Items"]';
       for (const pc of document.querySelectorAll('[data-testid="primaryColumn"]')) {
         for (const s of pc.querySelectorAll(seeds)) markUp(s, pc);
       }
@@ -433,7 +438,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       }
     } catch (e) { /* ignore */ }
     attempt(() => { for (const n of document.querySelectorAll('.xui-wide-host, .xui-sidebar-host, .xui-wide-inner')) n.classList.remove('xui-wide-host', 'xui-sidebar-host', 'xui-wide-inner'); });
-    attempt(() => clearVideoFit(document));
+    attempt(() => { clearVideoFit(document); hadVfit = new WeakSet(); });
     attempt(() => resetInjected()); lastVars = {}; lastClass = {};
     attempt(() => { if (styleEl) styleEl.textContent = ''; lastCss = null; });
   }
@@ -1455,39 +1460,37 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
         if (hadVfit.has(art) || art.querySelector('.xui-vhost, .xui-vchain') || art.hasAttribute('data-xui-vsig')) clearVideoFit(art);
         return;
       }
+      // 幂等：结构签名未变且节点上类仍存在时不重复清空 / 重建
+      const sig = boxes.length + ':' + boxes.map((b) => b.getAttribute('data-testid') || b.tagName).join(',');
+      if (art.getAttribute('data-xui-vsig') === sig && art.querySelector('.xui-vhost')) return;
       clearVideoFit(art);
       const stopSel = '[data-testid="tweetText"], [data-testid="User-Name"], [data-testid="reply"], [data-testid="quoteTweet"]';
       for (const b of boxes) {
         let node = b.parentElement, depth = 0, host = null, R = NaN; const chain = [];
         while (node && node !== art && depth < 8) {
+          // 祖先自身或其内部包含文本 / 用户名 / 回复 / 引用推文，说明已爬出媒体子树
           if (node.matches && node.matches(stopSel)) break;
-          if (node.matches && node.matches(MEDIA_SEL)) { node = node.parentElement; depth++; continue; }
-          let r = NaN, pct = false;
+          if (node.querySelector && node.querySelector(stopSel)) break;
           const st = node.style || {};
-          const inlinePB = st.paddingBottom || st.paddingTop || '';
-          const m = /^([\d.]+)%$/.exec(String(inlinePB).trim());
-          if (m) { r = parseFloat(m[1]); pct = true; }
-          else {
-            let cs = null; try { cs = window.getComputedStyle(node); } catch (e) { /* ignore */ }
-            if (cs) {
-              const pb = parseFloat(cs.paddingBottom) || parseFloat(cs.paddingTop) || 0;
-              const w = node.clientWidth || (node.getBoundingClientRect ? node.getBoundingClientRect().width : 0) || 0;
-              if (pb > 0 && w > 0) r = pb / w * 100;
-            }
+          const raw = String(st.paddingBottom || st.paddingTop || '').trim();
+          // 只接受内联百分比 padding（X 比例占位盒的真实形式），绝不从 computed px 反推
+          const m = /^([\d.]+)%$/.exec(raw);
+          if (m) {
+            const r = parseFloat(m[1]);
+            if (isFinite(r) && r > 0 && r < 400) { host = node; R = r; break; }
           }
-          if (!host && isFinite(r) && r > 0 && (pct || node.clientWidth > 0)) { host = node; R = r; break; }
-          chain.push(node); node = node.parentElement; depth++;
+          if (!(node.matches && node.matches(MEDIA_SEL))) chain.push(node);
+          node = node.parentElement; depth++;
         }
-        if (host) {
-          host.classList.add('xui-vhost');
-          try { host.style.setProperty('--xui-vr', String(Math.round(1000000 / R) / 10000)); } catch (e) { /* ignore */ }
-        }
+        if (!host) continue; // 没找到比例占位盒时，绝不能给普通祖先加 .xui-vchain
+        host.classList.add('xui-vhost');
+        try { host.style.setProperty('--xui-vr', String(Math.round(1000000 / R) / 10000)); } catch (e) { /* ignore */ }
         for (const c of chain) {
           if (!c || c === b || (c.matches && c.matches(MEDIA_SEL))) continue;
           if (c.tagName === 'DIV' || c.tagName === 'A') c.classList.add('xui-vchain');
         }
       }
-      art.setAttribute('data-xui-vsig', boxes.length + ':' + boxes.map((b) => b.getAttribute('data-testid') || b.tagName).join(','));
+      art.setAttribute('data-xui-vsig', sig);
       hadVfit.add(art);
     } catch (e) { /* ignore */ }
   }
@@ -1553,9 +1556,12 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   // 向上遍历至 article（不限深度）：外层比例占位盒清零并中和中间 absolute 祖先，保证宫格留在文档流不盖操作栏
   function syncGridHosts(container, art) {
     try {
-      let anc = container.parentElement, child = container;
-      while (anc && anc !== art) {
-        if (anc.matches && anc.matches('[data-testid="tweetText"], [data-testid="User-Name"], [data-testid="reply"]')) break;
+      let anc = container.parentElement, child = container, up = 0;
+      const stopSel = '[data-testid="tweetText"], [data-testid="User-Name"], [data-testid="reply"], [role="group"]';
+      while (anc && anc !== art && up < 8) {
+        // 关键：祖先自身或其内部包含推文正文 / 用户名 / 操作栏就停止，绝不爬出纯媒体子树
+        if (anc.matches && anc.matches(stopSel)) break;
+        if (anc.querySelector && anc.querySelector(stopSel)) break;
         if (!(anc.matches && anc.matches(MEDIA_SEL))) {
           const inlinePb = anc.style && anc.style.paddingBottom;
           let cs = null; try { cs = window.getComputedStyle(anc); } catch (e) { /* ignore */ }
@@ -1570,7 +1576,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
           if (fixedH || fixedAr || (isFinite(padB) && padB > 0) || pos === 'absolute' || ownPos === 'absolute' ||
             /auto|scroll/i.test(ox) || (/translate|matrix/i.test(tf) && tf !== 'none')) anc.classList.add('xui-mg-host');
         }
-        child = anc; anc = anc.parentElement;
+        child = anc; anc = anc.parentElement; up++;
       }
     } catch (e) { /* ignore */ }
   }
@@ -2094,7 +2100,6 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     if (!art || !art.isConnected) return;
     if (settings.hidePromoted || settings.hideAdVideoPosts || settings.blockAdVideoLinks) markPromo(art);
     syncActionButtonForArticle(art);
-    unlockPrimaryInner(art);
     if (settings.mediaGrid) applyMediaGridForArticle(art, settings.mediaScheme || 'grid');
     applyVideoFitForArticle(art);
   }
