@@ -1,0 +1,23 @@
+{
+  "id": "jsonld-short-body-fallback",
+  "category": "jsonld",
+  "basis": "依据新闻页只把导语放进短 articleBody、完整内容仍在服务端 HTML 的形态人工合成，短摘要不能替代正文。",
+  "captured_at": "2026-12-21",
+  "html": "<script type=\"application/ld+json\">{\"@type\":\"NewsArticle\",\"headline\":\"数据库迁移后的三日观察\",\"articleBody\":\"结构化摘要句不应替代正文。\"}</script><main><article><h1>数据库迁移后的三日观察</h1><p>迁移后第一晚，读请求延迟短暂上升，原因是旧索引还没有完全预热，而新实例正在同步统计信息。值班工程师先关闭了自动扩容，避免把短暂的缓存冷启动误判为容量不足。</p><h2>第二天</h2><p>第二天清晨，重试次数恢复到迁移前水平，但一批报表查询仍命中旧的执行计划，需要逐项重新收集样本。团队同时比较了主库复制延迟和查询排队时间，确认两者没有同步上升。</p><h2>第三晚</h2><p>第三晚把报表与在线交易分开执行后，锁等待时间下降，工程师才确认主要瓶颈来自资源争用而不是磁盘容量。他们保留了一份按小时汇总的快照，准备在下一个结账日继续观察。</p></article></main>",
+  "url": "https://fixture.invalid/jsonld-short-body-fallback",
+  "cfg": {},
+  "expect": {
+    "title_contains": "数据库迁移后的三日观察",
+    "must_include": [
+      "迁移后第一晚，读请求延迟短暂上升",
+      "第二天清晨，重试次数恢复到迁移前水平",
+      "第三晚把报表与在线交易分开执行后"
+    ],
+    "must_exclude": [
+      "结构化摘要句不应替代正文"
+    ],
+    "min_images": 0,
+    "author_equals": null,
+    "date_contains": null
+  }
+}

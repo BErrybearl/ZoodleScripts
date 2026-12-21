@@ -1,0 +1,24 @@
+{
+  "id": "jsonld-newsarticle-body",
+  "category": "jsonld",
+  "basis": "依据新闻站点页面可见正文由脚本延迟加载，但 NewsArticle JSON-LD 已提供完整 articleBody 的公开页面形态人工合成。",
+  "captured_at": "2026-12-21",
+  "html": "<h1>港口调度系统如何减少夜间等待</h1><div id=\"app\"><div class=\"video-placeholder\">视频占位：继续播放</div></div><script type=\"application/ld+json\">{\"@context\":\"https://schema.org\",\"@type\":\"NewsArticle\",\"headline\":\"港口调度系统如何减少夜间等待\",\"author\":{\"@type\":\"Person\",\"name\":\"周岚\"},\"datePublished\":\"2026-12-18T08:30:00+08:00\",\"articleBody\":\"港口夜间等待时间缩短，首先来自靠泊计划与堆场作业顺序的统一。调度员在同一张时间窗内查看船舶预计抵达、岸桥占用和卡车预约，不再分别依赖三套表格。试点把相邻两小时的作业批次合并评估，使临时改泊次数明显减少。第二项变化是把异常原因写回计划，而不是只记录延误分钟数。这样，第二天排班时能识别反复出现的设备检修和道路拥堵。文章还强调，等待减少不等于吞吐量无上限增长，流量高峰仍会暴露堆场容量限制。因此评价效果时，要同时观察平均等待、最长等待和取消预约比例，不能只展示一张漂亮的平均曲线。\"}</script><nav><a href=\"/\">新闻首页</a><a href=\"/shipping\">航运频道</a></nav>",
+  "url": "https://fixture.invalid/jsonld-newsarticle-body",
+  "cfg": {},
+  "expect": {
+    "title_contains": "港口调度系统如何减少夜间等待",
+    "must_include": [
+      "靠泊计划与堆场作业顺序的统一",
+      "临时改泊次数明显减少",
+      "流量高峰仍会暴露堆场容量限制"
+    ],
+    "must_exclude": [
+      "视频占位",
+      "新闻首页"
+    ],
+    "min_images": 0,
+    "author_equals": "周岚",
+    "date_contains": "2026-12-18"
+  }
+}

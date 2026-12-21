@@ -1,0 +1,24 @@
+{
+  "id": "longform-footnotes-aside",
+  "category": "longform_code",
+  "basis": "依据机构研究页和长博客中常见的“多小节正文＋文末注释＋站外热门文章”结构人工合成，重点检查注释是否随正文保留。",
+  "captured_at": "2026-12-21",
+  "html": "<div class=\"page-shell\"><main><article><header><h1>延迟究竟藏在哪里</h1><p>作者：林澈</p></header><p>生产环境的延迟来自排队、复制与网络往返，不是单个平均值。只看服务端处理时间，会把客户端连接池耗尽和代理重试造成的等待全部漏掉。</p><h2>拆开一次请求</h2><p>客户端先等待连接建立，再等待服务端完成计算和持久化，最后接收响应。每一段都应该使用同一条请求标识关联，否则重试后的时间线会彼此重叠。</p><h2>误差从哪里来</h2><ul><li>长尾请求拉高平均值；</li><li>重试让同一任务出现多次；</li><li>采样时钟在虚拟机上发生漂移。</li></ul><p>因此报告至少应同时给出中位数、高分位和最大值，并保留原始样本。</p><p id=\"note\">注：样本窗口仅覆盖工作日，节假日流量没有纳入本次对照。</p></article><div class=\"recommendations\"><h2>热门文章</h2><p>热门文章：十个立竿见影的提速技巧，读完立刻让所有系统快十倍。</p><p>另一篇推荐讨论完全不同的数据库选型。</p></div></main></div>",
+  "url": "https://fixture.invalid/longform-footnotes-aside",
+  "cfg": {},
+  "expect": {
+    "title_contains": "延迟究竟藏在哪里",
+    "must_include": [
+      "排队、复制与网络往返",
+      "长尾请求拉高平均值",
+      "注：样本窗口仅覆盖工作日"
+    ],
+    "must_exclude": [
+      "热门文章：十个立竿见影的提速技巧",
+      "另一篇推荐讨论完全不同的数据库选型"
+    ],
+    "min_images": 0,
+    "author_equals": null,
+    "date_contains": null
+  }
+}

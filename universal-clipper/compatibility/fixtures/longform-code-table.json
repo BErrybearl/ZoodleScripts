@@ -1,0 +1,25 @@
+{
+  "id": "longform-code-table",
+  "category": "longform_code",
+  "basis": "依据 Python、Martin Fowler 等公开技术长文中常见的“正文段落＋结果表＋代码块＋侧栏推荐”结构人工合成，不复用当前提取器选择器。",
+  "captured_at": "2026-12-21",
+  "html": "<header><nav><a href=\"/\">首页</a><a href=\"/docs\">文档</a></nav></header><main><article><h1>可复现的性能剖析：从表格到脚本</h1><p>这篇文章记录一次本地采样实验，目标不是证明某个平均值，而是保留每一次读数及执行脚本。</p><h2>采样结果</h2><table><thead><tr><th>阶段</th><th>耗时</th><th>样本数</th></tr></thead><tbody><tr><td>冷启动</td><td>184 毫秒</td><td>20</td></tr><tr><td>缓存命中</td><td>17 毫秒</td><td>20</td></tr></tbody></table><p>表格里的原始值比摘要更重要，因为最大值决定了夜间批处理的等待时间。</p><h2>复算脚本</h2><pre><code class=\"language-js\">const samples = rows.map(readSample);\nconsole.log(samples.at(-1));</code></pre><p>只要保留输入与脚本，读者就能重新得到相同结论。</p></article><aside><h2>相关阅读</h2><p>侧栏推荐：用缓存包办一切。这里故意放入较长的推广文字，避免它因段落密度被误认为文章主体。</p><p>侧栏第二段继续介绍无关课程和订阅信息。</p></aside></main>",
+  "url": "https://fixture.invalid/longform-code-table",
+  "cfg": {},
+  "expect": {
+    "title_contains": "可复现的性能剖析",
+    "must_include": [
+      "冷启动",
+      "184 毫秒",
+      "const samples = rows.map(readSample);",
+      "只要保留输入与脚本"
+    ],
+    "must_exclude": [
+      "侧栏推荐：用缓存包办一切",
+      "侧栏第二段继续介绍无关课程"
+    ],
+    "min_images": 0,
+    "author_equals": null,
+    "date_contains": null
+  }
+}

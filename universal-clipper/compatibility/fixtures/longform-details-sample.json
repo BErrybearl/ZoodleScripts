@@ -1,0 +1,24 @@
+{
+  "id": "longform-details-sample",
+  "category": "longform_code",
+  "basis": "依据技术说明中常见的“正文说明＋可展开附录代码”结构人工合成，附录即使折叠也属于原文而不是站外控件。",
+  "captured_at": "2026-12-21",
+  "html": "<div class=\"site-nav\"><a href=\"/\">主页</a><a href=\"/archive\">归档</a></div><article><h1>用一个最小实验判断哈希碰撞</h1><p>先固定输入集合和随机种子，再记录不同桶数量下的碰撞次数。直接观察理论概率不够，因为键的分布、桶大小和取模方式都会改变实际结果。</p><p>实验应在每组参数下保留完整输入摘要，不能只写一个“平均碰撞率”，否则读者无法判断异常究竟来自某个极端样本还是整体分布。</p><details open><summary>附录：最小可复现实验</summary><pre><code>for (const seed of seeds) run(seed);</code></pre><p>附录代码使用与正文相同的样本规模，并把每次结果写入独立文件。</p></details><p>如果结果对种子高度敏感，应先扩大重复次数，而不是立即更换算法；只有跨批次的差距稳定出现，才值得修改实现。</p></article><footer><a href=\"/rss\">订阅更新</a></footer>",
+  "url": "https://fixture.invalid/longform-details-sample",
+  "cfg": {},
+  "expect": {
+    "title_contains": "用一个最小实验判断哈希碰撞",
+    "must_include": [
+      "先固定输入集合和随机种子",
+      "附录：最小可复现实验",
+      "for (const seed of seeds) run(seed);",
+      "如果结果对种子高度敏感"
+    ],
+    "must_exclude": [
+      "订阅更新"
+    ],
+    "min_images": 0,
+    "author_equals": null,
+    "date_contains": null
+  }
+}

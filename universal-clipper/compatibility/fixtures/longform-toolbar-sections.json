@@ -1,0 +1,24 @@
+{
+  "id": "longform-toolbar-sections",
+  "category": "longform_code",
+  "basis": "依据技术文档和新闻长文中常见的“文章内下载／打印工具栏＋多个语义小节”结构人工合成，工具栏不属于正文。",
+  "captured_at": "2026-12-21",
+  "html": "<main><article><div role=\"toolbar\" class=\"article-toolbar\"><button>下载 PDF</button><button>打印本文</button><a href=\"/copy\">复制全文链接</a></div><h1>在边缘节点上保持配置一致</h1><p>配置漂移通常不是一次大改动造成的，而是多个小范围例外长期累积。值班人员每次只看到自己负责的节点，更难发现两个区域之间的差异。</p><section><h2>先把默认值写清楚</h2><p>每个环境都必须声明时区、重试上限和证书路径，不能依赖继承来的隐式状态。默认值应进入版本控制，并由自动检查比较实际运行配置。</p></section><section><h2>再限制例外</h2><p>例外应带负责人和失效日期；到点自动告警比人工记忆更可靠。审核记录还要写明变更原因和回退方式，避免紧急修改永久保留。</p><p>当缓存命中率下降时，先核对配置版本，再检查节点时间，最后才判断是不是网络容量不足。</p></section></article></main>",
+  "url": "https://fixture.invalid/longform-toolbar-sections",
+  "cfg": {},
+  "expect": {
+    "title_contains": "在边缘节点上保持配置一致",
+    "must_include": [
+      "配置漂移通常不是一次大改动造成的",
+      "例外应带负责人和失效日期",
+      "当缓存命中率下降时，先核对配置版本"
+    ],
+    "must_exclude": [
+      "下载 PDF",
+      "复制全文链接"
+    ],
+    "min_images": 0,
+    "author_equals": null,
+    "date_contains": null
+  }
+}

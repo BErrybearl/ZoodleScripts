@@ -1,0 +1,23 @@
+{
+  "id": "jsonld-malformed-fallback",
+  "category": "jsonld",
+  "basis": "依据页面嵌有损坏的 JSON-LD，但服务端渲染正文仍完整的站点形态人工合成，损坏脚本不应阻止普通正文提取。",
+  "captured_at": "2026-12-21",
+  "html": "<script type=\"application/ld+json\">{\"@type\":\"Article\",\"headline\":\"坏对象\",\"articleBody\":\"这段坏 JSON 没有结束</script><main><article><h1>微电网储能调度的现场记录</h1><p>值班员先核对光伏预测，再决定储能电池在午后充电还是留到傍晚放电。天气突变时，预测误差会在中午前后集中出现，因此不能只采用清晨的一次读数。</p><p>连续三天里，第二天因为一条馈线检修临时提高备用，调度计划因此被重新计算。备用容量提高后，电池可用的充电窗口缩短，原本排定的两个充电时段只能合并执行。</p><p>记录显示，人工复核最耗时的地方不是看功率曲线，而是确认检修计划是否已经生效。值班员还需要比较现场开关状态与工单系统，避免调度指令发出一半才发现设备尚未移交。</p><p>第三天恢复原计划后，他们保留了临时方案，供下一次检修前检查相同风险。</p></article><aside><h2>推荐阅读</h2><p>编辑推荐：十分钟读懂所有电池，点击继续阅读。</p></aside></main>",
+  "url": "https://fixture.invalid/jsonld-malformed-fallback",
+  "cfg": {},
+  "expect": {
+    "title_contains": "微电网储能调度的现场记录",
+    "must_include": [
+      "值班员先核对光伏预测",
+      "第二天因为一条馈线检修临时提高备用",
+      "人工复核最耗时的地方不是看功率曲线"
+    ],
+    "must_exclude": [
+      "编辑推荐：十分钟读懂所有电池"
+    ],
+    "min_images": 0,
+    "author_equals": null,
+    "date_contains": null
+  }
+}
