@@ -167,11 +167,12 @@
     '.comment-list', '.comment-section', '.comment-area', '.comment-thread', '.comments-area', '.reply-list', '.replies',
     '.CommentList', '.Comments-container', '.ReplyList', '#comments', '#comment', '#comment-list', '#disqus_thread',
     '[data-testid="comment"]', '[data-testid="comment-list"]', '.sidebar', '.advertisement', '.ad', '.ads', '.recommend',
-    '.recommendations', '.related', '.related-posts', '.recommended-posts', '.toolbar', '.breadcrumb', '.nav', '.navbar',
+    '.recommendations', '.related', '.related-posts', '.recommended-posts', '.toolbar', '.article-toolbar', '.further-reading',
+    '.gallery-promo', '[role="toolbar"]', '.breadcrumb', '.nav', '.navbar',
     '.site-header', '.site-footer', '.share', '.social', '#uclip-panel', '#uclip-fab'];
   const NOISE_SELECTOR = NEGATIVE.join(', ');
   // Class/id 提示只识别明确的 UI 容器，避免误删代码注释等正常内容
-  const NOISE_HINT_RE = /^(?:comments?|replies|reply|recommend(?:ations|ed)?|related|sidebar|advertisement)(?:[-_]|list|section|area|thread|container|box|item|s$|$)/i;
+  const NOISE_HINT_RE = /^(?:comments?|replies|reply|recommend(?:ations|ed)?|related|sidebar|advertisement|(?:article[-_])?toolbar|further[-_]?reading|gallery[-_]?promo)(?:[-_]|list|section|area|thread|container|box|item|s$|$)/i;
   const HIDDEN_SELECTOR = '[hidden], [aria-hidden="true"], [style*="display: none"], [style*="display:none"]';
   const KILL_SELECTOR = ['script','style','noscript','iframe','object','embed','svg','math','canvas','video','audio', 'form','button','input','select','textarea','[hidden]','[aria-hidden="true"]','.hidden','.sr-only','.visually-hidden'].join(', ');
   const URL_ATTR_RE = /^(?:href|src|xlink:href|action|formaction|poster|background|ping|cite|data)$/i;
@@ -179,9 +180,9 @@
   // NEGATIVE / KILL 都是「标签/类名/id/role/data-testid」单层选择器，用查表代替逐元素 matches，
   // 单页上万节点时省下大量选择器求值（adapter.exclude 仍走 matches，因为它可以是任意复合选择器）
   const NEG_TAGS = new Set(['NAV', 'ASIDE']);
-  const NEG_CLASSES = new Set(['comment', 'comments', 'comment-list', 'comment-section', 'comment-area', 'comment-thread', 'comments-area', 'reply-list', 'replies', 'CommentList', 'Comments-container', 'ReplyList', 'sidebar', 'advertisement', 'ad', 'ads', 'recommend', 'recommendations', 'related', 'related-posts', 'recommended-posts', 'toolbar', 'breadcrumb', 'nav', 'navbar', 'site-header', 'site-footer', 'share', 'social']);
+  const NEG_CLASSES = new Set(['comment', 'comments', 'comment-list', 'comment-section', 'comment-area', 'comment-thread', 'comments-area', 'reply-list', 'replies', 'CommentList', 'Comments-container', 'ReplyList', 'sidebar', 'advertisement', 'ad', 'ads', 'recommend', 'recommendations', 'related', 'related-posts', 'recommended-posts', 'toolbar', 'article-toolbar', 'further-reading', 'gallery-promo', 'breadcrumb', 'nav', 'navbar', 'site-header', 'site-footer', 'share', 'social']);
   const NEG_IDS = new Set(['comments', 'comment', 'comment-list', 'disqus_thread', 'uclip-panel', 'uclip-fab']);
-  const NEG_ROLES = new Set(['navigation', 'banner', 'contentinfo']);
+  const NEG_ROLES = new Set(['navigation', 'banner', 'contentinfo', 'toolbar']);
   const NEG_TESTIDS = new Set(['comment', 'comment-list']);
   const KILL_TAGS = new Set(['SCRIPT','STYLE','NOSCRIPT','IFRAME','OBJECT','EMBED','SVG','MATH','CANVAS','VIDEO','AUDIO','FORM','BUTTON','INPUT','SELECT','TEXTAREA']);
   const KILL_CLASSES = new Set(['hidden', 'sr-only', 'visually-hidden']);
@@ -346,7 +347,13 @@
     const ld = extractFromJsonLd();
     if (ld) return ld;
     const semantic = ['.article-content','.post-content','.entry-content','.rich_media_content', '#article','.markdown-body','.article-body','.post-body','article','main','[role="main"]'];
-    for (const sel of semantic) { const best = bestFrom(sel, 200);
+    for (const sel of semantic) { const primary = sel === 'article' || sel === 'main' || sel === '[role="main"]';
+      let min = primary ? 80 : 200;
+      if (primary) { let count = 0;
+        try { for (const el of document.querySelectorAll(sel)) { const stat = idx.texts.get(el);
+          if (!idx.noisy.has(el) && stat && stat.trimmed >= 80) count++; } } catch (e) { /* 非法扩展选择器忽略 */ }
+        if (count !== 1) min = 200; }
+      const best = bestFrom(sel, min);
       if (best && linkDensity(best.el) < 0.5) return Object.assign(best, { via: 'semantic:' + sel, confidence: 0.8 }); }
     const body = cleanContent(document.body, adapter);
     if (!body) return null;

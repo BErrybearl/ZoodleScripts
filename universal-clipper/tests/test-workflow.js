@@ -72,6 +72,15 @@ async function readZip(blob){
   '<article><p>'+text+'</p><blockquote>这段引用讨论评论机制，应完整保存。</blockquote>'+
   '<span class="code-comment">代码注释保留</span><section class="shareholder-analysis"><p>股东分析保留</p></section></article>',{},
   (h,r)=>{assert.ok(r.md.includes('评论机制'));assert.ok(r.md.includes('代码注释保留'));assert.ok(r.md.includes('股东分析保留'));}));
+ await test('短 main 可识别，工具栏和延伸阅读不混入',()=>capture(
+  '<main><h1>维护通知</h1><p>'+text.slice(0,70)+'</p><div class="article-toolbar"><button>下载 PDF</button><a href="/copy">复制全文链接</a></div>'+
+  '<p>'+text.slice(70,140)+'</p><section class="further-reading"><p>延伸阅读污染</p></section></main>',{},
+  (h,r)=>{assert.ok(r.md.includes(text.slice(0,70)));assert.ok(!r.md.includes('复制全文链接'));assert.ok(!r.md.includes('延伸阅读污染'));}));
+ await test('多个短 article 候选时不会任选一张卡片',async()=>{
+  const short=text.slice(0,90),h=makeHarness('<article><h2>卡片一</h2><p>'+short+'</p></article><article><h2>卡片二</h2><p>'+short+'</p></article>');
+  try{await h.api.clip();assert.equal(h.api.getLastClip(),null);assert.match(h.w.document.querySelector('#uclip-status').textContent,/未能定位正文/);}
+  finally{h.close();}
+ });
  await test('可用选中文字明确剪藏范围',async()=>{
   const h=makeHarness('<article><p>'+text+'</p><p id="chosen">选中段落只需要保留这一段，超过二十字即可明确剪藏范围。</p></article>');
   try{
