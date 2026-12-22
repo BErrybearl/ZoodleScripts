@@ -1,6 +1,6 @@
 'use strict';
 /**
- * x-ui-enhancer 0.5.7 离线测试（jsdom，零外部依赖，不联网）。
+ * x-ui-enhancer 0.5.8 离线测试（jsdom，零外部依赖，不联网）。
  *
  * 覆盖（不模拟完整 X 页面 DOM，只验证可纯逻辑判定的部分）：
  *   1) 元数据完整：@name/@namespace/@version/@author/@match/@run-at/@grant/@updateURL/@downloadURL/@noframes
@@ -76,7 +76,7 @@ function staticChecks() {
   const name = readMetaLine(CODE, 'name') || '';
   eq(/X UI Enhancer/.test(name), true, '@name 含 X UI Enhancer');
   eq(readMeta(CODE, 'namespace'), 'zoodle-scripts/x-ui-enhancer', '@namespace 为中性值 zoodle-scripts/x-ui-enhancer');
-  eq(readMeta(CODE, 'version'), '0.5.7', '@version 为 0.5.7');
+  eq(readMeta(CODE, 'version'), '0.5.8', '@version 为 0.5.8');
   const author = readMetaLine(CODE, 'author') || '';
   ok(author.length > 0, '@author 已声明');
   ok(!/workhub/i.test(author) && author.indexOf('开发') < 0, '@author 不含 WorkHub/个人署名', author);
@@ -98,9 +98,10 @@ function staticChecks() {
 
   // 脚本内版本号与 @version 一致
   const codeVer = (CODE.match(/const\s+VERSION\s*=\s*['"]([^'"]+)['"]/) || [])[1];
-  eq(codeVer, '0.5.7', '脚本内 const VERSION 为 0.5.7');
+  eq(codeVer, '0.5.8', '脚本内 const VERSION 为 0.5.8');
   eq(codeVer, readMeta(CODE, 'version'), '脚本内版本号与 @version 一致');
-  ok(CODE.indexOf('X UI Enhancer v0.5.7') >= 0, '头部注释版本为 v0.5.7');
+  ok(CODE.indexOf('X UI Enhancer v0.5.8') >= 0, '头部注释版本为 v0.5.8');
+  ok(CODE.indexOf("diagnose('startup', e, true)") >= 0, 'v0.5.8：启动失败强制记录诊断');
 
   // 隐私：源码不含个人绝对路径 / WorkHub 字样
   ok(CODE.indexOf('WorkHub') < 0, '源码不含 WorkHub 字样');
@@ -568,7 +569,26 @@ async function main() {
   const api = win.__xuiEnhancer;
   ok(!!api && typeof api === 'object', 'window.__xuiEnhancer 已公开');
   ok(api && Object.isFrozen(api), '公开接口为冻结对象');
-  eq(api && api.version, '0.5.7', '__xuiEnhancer.version 为 0.5.7');
+  eq(api && api.version, '0.5.8', '__xuiEnhancer.version 为 0.5.8');
+  eq(api && typeof api.getDiagnostics, 'function', 'v0.5.8：公开诊断读取接口');
+  eq(api && typeof api.clearDiagnostics, 'function', 'v0.5.8：公开诊断清理接口');
+  eq(api && api.getSettings().debug, false, 'v0.5.8：诊断日志默认关闭');
+  const quietWarn = [];
+  const originalWarn = win.console.warn;
+  win.console.warn = (...args) => quietWarn.push(args);
+  try { api.diagnose('probe', new Error('hidden')); } catch (e) { /* 由断言报告 */ }
+  eq(api.getDiagnostics().length, 0, 'v0.5.8：关闭时不记录诊断');
+  eq(quietWarn.length, 0, 'v0.5.8：关闭时不输出控制台诊断');
+  eq(api.sanitize({ debug: true }).debug, true, 'v0.5.8：设置允许开启诊断');
+  api.clearDiagnostics();
+  const fatalWarn = [];
+  win.console.warn = (...args) => fatalWarn.push(args);
+  api.diagnose('startup-probe', new Error('forced'), true);
+  eq(api.getDiagnostics().length, 1, 'v0.5.8：启动失败即使默认关闭也记录诊断');
+  eq(fatalWarn.length, 1, 'v0.5.8：启动失败即使默认关闭也输出一条控制台诊断');
+  api.clearDiagnostics();
+  eq(api.getDiagnostics().length, 0, 'v0.5.8：诊断可清理');
+  win.console.warn = originalWarn;
   for (const fn of ['sanitize', 'clampNum', 'computeColWidth', 'availableColWidth', 'applyMediaGrid', 'safeName', 'buildName', 'origImage', 'extFromUrl']) {
     eq(typeof (api && api[fn]), 'function', '接口函数 ' + fn);
   }
