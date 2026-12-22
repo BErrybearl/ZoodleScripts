@@ -52,7 +52,7 @@ function freePort() {
 async function runEdge() {
   const port = await freePort();
   const child = spawn(edge, [
-    '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+    '--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--no-default-browser-check',
     '--disable-background-timer-throttling',
     '--user-data-dir=' + profile,
     '--window-size=1920,1080',
@@ -330,11 +330,29 @@ async function main() {
   // ⑦ 个人主页深层 max-width:600px 包装
   const prof = data.profile || {};
   if (prof.wrapInner !== true) problems.push('个人主页深层 max-width:600px 包装未标 .xui-wide-inner');
-  if (!num(prof.sectionW) || prof.sectionW <= 1000) {
-    problems.push('个人主页 section 仍被 600px 锁窄（应 > 1000px）：' + prof.sectionW);
+  if (prof.sectionInner !== true) problems.push('个人主页 section[role="region"] 自身未标 .xui-wide-inner');
+  if (!num(prof.sectionW) || Math.abs(prof.sectionW - 1200) > 2) {
+    problems.push('个人主页 section 自身 max-width:600px 未解除（应约 1200px）：' + prof.sectionW);
   }
-  if (!num(prof.articleW) || prof.articleW <= 1000) {
-    problems.push('个人主页 article 仍被 600px 锁窄（应 > 1000px）：' + prof.articleW);
+  if (!num(prof.articleW) || Math.abs(prof.articleW - 1200) > 2) {
+    problems.push('个人主页 article 未拉宽到约 1200px：' + prof.articleW);
+  }
+  const rrw = data.reactRewrite || {};
+  if (rrw.removed !== true) problems.push('v0.5.9：React 重写夹具未移除 .xui-wide-host / .xui-wide-inner');
+  if (!num(rrw.primaryWAfterRemove) || rrw.primaryWAfterRemove > 700) {
+    problems.push('v0.5.9：移除宽列类后主列应被 600px 限制（夹具未生效）：' + rrw.primaryWAfterRemove);
+  }
+  if (!num(rrw.sectionWAfterRemove) || rrw.sectionWAfterRemove > 700) {
+    problems.push('v0.5.9：移除 section 自身 .xui-wide-inner 后应回到 600px：' + rrw.sectionWAfterRemove);
+  }
+  if (rrw.hostRestored !== true || rrw.sectionInnerRestored !== true || rrw.wrapInnerRestored !== true) {
+    problems.push('v0.5.9：React 抹掉 className 后 attributes 观察器未自动恢复布局类：' + JSON.stringify(rrw));
+  }
+  if (!num(rrw.primaryWAfterRestore) || Math.abs(rrw.primaryWAfterRestore - 1200) > 2) {
+    problems.push('v0.5.9：恢复后主列宽度未回到 1200px：' + rrw.primaryWAfterRestore);
+  }
+  if (!num(rrw.sectionWAfterRestore) || Math.abs(rrw.sectionWAfterRestore - 1200) > 2) {
+    problems.push('v0.5.9：恢复后 section 宽度未回到 1200px：' + rrw.sectionWAfterRestore);
   }
 
   // ---------- v0.2.9/v0.3.0 实测判定 ----------
@@ -822,6 +840,8 @@ async function main() {
     'px, 列宽差=' + (data.grid4Vert || {}).maxWidthGap + 'px, bottomGap=' + (data.grid4Vert || {}).bottomGap + 'px');
   console.log('  v0.5.6 个人主页：wrapInner=' + (data.profile || {}).wrapInner +
     ', section=' + (data.profile || {}).sectionW + 'px, article=' + (data.profile || {}).articleW + 'px');
+  console.log('  v0.5.9 section 自身解除：sectionInner=' + (data.profile || {}).sectionInner +
+    '；React 重写 className 后恢复：' + JSON.stringify(data.reactRewrite || {}));
   console.log('  分享菜单对齐 dx=' + data.menuDx + 'px, dy=' + data.menuDy + 'px');
   console.log('  推文正文 zoom：115%→' + data.tweetZoom115 + '（高 ' + data.tweetH115 +
     'px），140%→' + data.tweetZoom140 + '（高 ' + data.tweetH140 + 'px，--xui-fs-main=' + data.tweetFsMain140 + '）');

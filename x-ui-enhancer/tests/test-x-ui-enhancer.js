@@ -1,6 +1,6 @@
 'use strict';
 /**
- * x-ui-enhancer 0.5.8 离线测试（jsdom，零外部依赖，不联网）。
+ * x-ui-enhancer 0.5.9 离线测试（jsdom，零外部依赖，不联网）。
  *
  * 覆盖（不模拟完整 X 页面 DOM，只验证可纯逻辑判定的部分）：
  *   1) 元数据完整：@name/@namespace/@version/@author/@match/@run-at/@grant/@updateURL/@downloadURL/@noframes
@@ -76,7 +76,7 @@ function staticChecks() {
   const name = readMetaLine(CODE, 'name') || '';
   eq(/X UI Enhancer/.test(name), true, '@name 含 X UI Enhancer');
   eq(readMeta(CODE, 'namespace'), 'zoodle-scripts/x-ui-enhancer', '@namespace 为中性值 zoodle-scripts/x-ui-enhancer');
-  eq(readMeta(CODE, 'version'), '0.5.8', '@version 为 0.5.8');
+  eq(readMeta(CODE, 'version'), '0.5.9', '@version 为 0.5.9');
   const author = readMetaLine(CODE, 'author') || '';
   ok(author.length > 0, '@author 已声明');
   ok(!/workhub/i.test(author) && author.indexOf('开发') < 0, '@author 不含 WorkHub/个人署名', author);
@@ -98,9 +98,9 @@ function staticChecks() {
 
   // 脚本内版本号与 @version 一致
   const codeVer = (CODE.match(/const\s+VERSION\s*=\s*['"]([^'"]+)['"]/) || [])[1];
-  eq(codeVer, '0.5.8', '脚本内 const VERSION 为 0.5.8');
+  eq(codeVer, '0.5.9', '脚本内 const VERSION 为 0.5.9');
   eq(codeVer, readMeta(CODE, 'version'), '脚本内版本号与 @version 一致');
-  ok(CODE.indexOf('X UI Enhancer v0.5.8') >= 0, '头部注释版本为 v0.5.8');
+  ok(CODE.indexOf('X UI Enhancer v0.5.9') >= 0, '头部注释版本为 v0.5.9');
   ok(CODE.indexOf("diagnose('startup', e, true)") >= 0, 'v0.5.8：启动失败强制记录诊断');
 
   // 隐私：源码不含个人绝对路径 / WorkHub 字样
@@ -381,8 +381,9 @@ function staticChecks() {
   ok(CODE.indexOf("document.getElementById('react-root')") >= 0 && CODE.indexOf("document.getElementById('layers')") >= 0,
     'v0.3.0：setupDomObserver 同时观察 #react-root 与 #layers');
   ok(CODE.indexOf('takeRecords()') >= 0, 'v0.3.0：disconnect 前 takeRecords()');
-  ok(CODE.indexOf('function scheduleTick') < 0 && /if \(document\.hidden \|\| scanning\) return;/.test(CODE),
-    'v0.2.9：删除 250ms 全页重扫，保留 scanning 守卫');
+  ok(CODE.indexOf('function scheduleTick') < 0 &&
+    /if \(document\.hidden \|\| scanning\) \{ if \(document\.hidden\) hiddenDirty = true; return; \}/.test(CODE),
+    'v0.5.9：删除 250ms 全页重扫，保留 scanning 守卫并在后台 tick 记 hiddenDirty');
   ok(CODE.indexOf('isOwnInjectedNode') >= 0 && CODE.indexOf('pendingAdded') >= 0 &&
     CODE.indexOf('flushAddedNodes') >= 0, 'v0.2.9：MutationObserver 改为增量队列（跳过自身注入节点）');
   ok(CODE.indexOf('data-xui-mg-sig') >= 0, 'v0.2.9：九宫格容器带 data-xui-mg-sig 幂等签名');
@@ -413,8 +414,9 @@ function staticChecks() {
     'v0.2.9：onRoute 不再重置 didDefaultFollowing（仅初始化声明一次）');
   ok(CODE.indexOf('var settleUntil') < 0 && CODE.indexOf('isSettling') < 0,
     'v0.2.9：删除路由安静期与重置注入链');
-  ok(/if \(document\.hidden \|\| scanning\) return;/.test(CODE) && CODE.indexOf('setInterval(') < 0,
-    'v0.2.9：后台不工作且删除 setInterval 轮询');
+  ok(/if \(document\.hidden \|\| scanning\) \{ if \(document\.hidden\) hiddenDirty = true; return; \}/.test(CODE) &&
+    CODE.indexOf('setInterval(') < 0,
+    'v0.5.9：后台不工作（记 hiddenDirty）且删除 setInterval 轮询');
   ok(CODE.indexOf("document.addEventListener('visibilitychange'") >= 0 &&
     !/visibilitychange[\s\S]{0,220}scanDynamic\(\)/.test(CODE),
     'v0.2.9：回到前台不再跑全量 scanDynamic()');
@@ -529,6 +531,35 @@ function staticChecks() {
     CODE.indexOf('function shareTweetScreenshot') >= 0, 'v0.2.8：含推文截图渲染与分享模块');
   ok(CODE.indexOf("'已复制 m3u8 直链')") >= 0, 'HLS 复制仍用专用文案');
 
+  // v0.5.9：内层解锁（含 section 自身）、观察器恢复、溢出保留与 URL 兜底
+  ok(CODE.indexOf('const INNER_SEEDS = \'section[role="region"], [data-testid="ScrollSnap-List"], [data-testid="UserProfileHeader_Items"]\';') >= 0 &&
+    CODE.indexOf('if (!start || (start.closest && start.closest(ignoreSel))) return;') >= 0 &&
+    CODE.indexOf('let node = includeSelf ? start : start.parentElement;') >= 0,
+    'v0.5.9：unlockPrimaryInner 使用 INNER_SEEDS、首行 ignore 守卫与 includeSelf');
+  ok(CODE.indexOf('const self = !(s.matches && s.matches(\'[data-testid="UserProfileHeader_Items"]\'));') >= 0,
+    'v0.5.9：section 自身打标、UserProfileHeader_Items 保持只标包装层');
+  ok(CODE.indexOf("{ childList: true, subtree: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true }") >= 0,
+    'v0.5.9：MutationObserver 观察 class 属性变更并保留旧值');
+  ok(CODE.indexOf('let layoutDirty = false;') >= 0 &&
+    CODE.indexOf("m.type === 'attributes' && m.attributeName === 'class' && m.oldValue") >= 0 &&
+    CODE.indexOf("if (oldVal.indexOf(' ' + c + ' ') >= 0 && !cl.contains(c))") >= 0,
+    'v0.5.9：仅 oldValue 含布局类且当前丢失时置 layoutDirty，防自激循环');
+  ok(CODE.indexOf("if (isOwnInjectedNode(nd)) {") >= 0 &&
+    CODE.indexOf("m.target.closest('article[data-testid=\"tweet\"]')") >= 0 &&
+    CODE.indexOf('nd.querySelector && nd.querySelector(\'[data-testid="primaryColumn"], [data-testid="sidebarColumn"]\')') >= 0,
+    'v0.5.9：removedNodes 恢复被移除的自身注入按钮并感知主列/侧栏移除');
+  ok(CODE.indexOf('for (const n of pendingAdded) {') >= 0 &&
+    CODE.indexOf('if (n.matches && n.matches(INNER_SEEDS + \', [data-testid="primaryColumn"], [data-testid="sidebarColumn"]\')) needLayout = true;') >= 0 &&
+    CODE.indexOf('const COMBINED_QUERY = \'[data-testid="primaryColumn"], [data-testid="sidebarColumn"], header[role="banner"], [role="tablist"], article[data-testid="tweet"], \' + INNER_SEEDS + \', \' + MEDIA_SEL;') >= 0 &&
+    !/COMBINED_QUERY[^\n]*\[role="group"\]/.test(CODE),
+    'v0.5.9：溢出分支提取 pendingAdded 剩余推文并检查布局种子，COMBINED_QUERY 纳入 INNER_SEEDS 且不含 role=group');
+  ok(CODE.indexOf('let sawPrimary = false, sawBanner = false, sawTablist = false, sawSidebar = false, sawSeed = false;') >= 0 &&
+    CODE.indexOf('if (sawPrimary || sawSidebar || sawSeed || layoutDirty) {') >= 0,
+    'v0.5.9：flushAddedNodes 命中 INNER_SEEDS 或 layoutDirty 时补跑布局同步');
+  ok(CODE.indexOf('const curU = currentUrl();') >= 0 &&
+    CODE.indexOf('if (lastUrl && curU && curU !== lastUrl) { lastUrl = curU; onRoute(); }') >= 0,
+    'v0.5.9：flushAddedNodes 开头增加 URL 变化兜底');
+
 }
 
 // ---------- jsdom 装载 ----------
@@ -569,7 +600,7 @@ async function main() {
   const api = win.__xuiEnhancer;
   ok(!!api && typeof api === 'object', 'window.__xuiEnhancer 已公开');
   ok(api && Object.isFrozen(api), '公开接口为冻结对象');
-  eq(api && api.version, '0.5.8', '__xuiEnhancer.version 为 0.5.8');
+  eq(api && api.version, '0.5.9', '__xuiEnhancer.version 为 0.5.9');
   eq(api && typeof api.getDiagnostics, 'function', 'v0.5.8：公开诊断读取接口');
   eq(api && typeof api.clearDiagnostics, 'function', 'v0.5.8：公开诊断清理接口');
   eq(api && api.getSettings().debug, false, 'v0.5.8：诊断日志默认关闭');
@@ -1252,6 +1283,10 @@ async function main() {
   await v056Runtime(api, win, sr, {
     wait: wait,
     makeTweet: makeTweet,
+  });
+
+  await v059Runtime(api, win, sr, {
+    wait: wait,
   });
 
   finish(ctx.dom);
@@ -3960,6 +3995,143 @@ async function v056Runtime(api, win, sr, h) {
   api.resetInjected();
   api.apply(); api.scanNow();
   await wait(10);
+}
+
+// ===================== v0.5.9 回归 =====================
+async function v059Runtime(api, win, sr, h) {
+  const doc = win.document;
+  const { wait } = h;
+  const drainRoute = async () => {
+    for (let i = 0; i < 120; i++) {
+      if (!api.getRouteTimerCount()) break;
+      await wait(50);
+    }
+  };
+
+  // ① section[role="region"] 自身带 max-width:600px，路由复查后才异步挂载 → 自动补标且不污染虚拟列表
+  const routePc = doc.createElement('div');
+  routePc.setAttribute('data-testid', 'primaryColumn');
+  const routeWrapOuter = doc.createElement('div');
+  const routeWrapInner = doc.createElement('div');
+  routePc.appendChild(routeWrapOuter); routeWrapOuter.appendChild(routeWrapInner);
+  doc.body.appendChild(routePc);
+  api.tick();
+  api.onRoute();
+  await wait(220);
+  const lateSection = doc.createElement('section');
+  lateSection.setAttribute('role', 'region'); lateSection.style.maxWidth = '600px';
+  const lateCell = doc.createElement('div'); lateCell.setAttribute('data-testid', 'cellInnerDiv');
+  const lateArt = doc.createElement('article'); lateArt.setAttribute('data-testid', 'tweet');
+  lateCell.appendChild(lateArt); lateSection.appendChild(lateCell); routeWrapInner.appendChild(lateSection);
+  await wait(140);
+  ok(lateSection.classList.contains('xui-wide-inner'),
+    'v0.5.9：路由复查后异步挂载的 section[role="region"] 自身补标 .xui-wide-inner');
+  ok(routeWrapInner.classList.contains('xui-wide-inner') && routeWrapOuter.classList.contains('xui-wide-inner'),
+    'v0.5.9：异步挂载 section 的深层包装同步解除');
+  ok(!lateCell.classList.contains('xui-wide-inner') && !lateArt.classList.contains('xui-wide-inner'),
+    'v0.5.9：异步挂载解除不污染 cellInnerDiv / article');
+  await drainRoute();
+  routePc.remove();
+  await wait(20);
+
+  // ② React 重写 className 抹掉 .xui-wide-host / .xui-wide-inner → attributes 观察器恢复，无自激循环
+  const reactWrap = doc.createElement('div');
+  const reactPc = doc.createElement('div');
+  reactPc.setAttribute('data-testid', 'primaryColumn');
+  const reactHost = doc.createElement('div');
+  const reactHost2 = doc.createElement('div');
+  const reactSection = doc.createElement('section');
+  reactSection.setAttribute('role', 'region'); reactSection.style.maxWidth = '600px';
+  reactPc.appendChild(reactHost); reactHost.appendChild(reactHost2); reactHost2.appendChild(reactSection);
+  reactWrap.appendChild(reactPc); doc.body.appendChild(reactWrap);
+  api.tick();
+  await wait(120);
+  ok(reactWrap.classList.contains('xui-wide-host') &&
+    reactHost.classList.contains('xui-wide-inner') && reactHost2.classList.contains('xui-wide-inner') &&
+    reactSection.classList.contains('xui-wide-inner'),
+    'v0.5.9：React 重写前已标记 .xui-wide-host / .xui-wide-inner');
+  let rewrites = 0;
+  const attrMo = new win.MutationObserver((recs) => { rewrites += recs.length; });
+  attrMo.observe(doc.body, { attributes: true, attributeFilter: ['class'], subtree: true });
+  reactWrap.className = 'react-rewritten';
+  reactHost.className = 'react-rewritten';
+  reactHost2.className = 'react-rewritten';
+  reactSection.className = 'react-rewritten';
+  await wait(140);
+  ok(reactWrap.classList.contains('xui-wide-host') &&
+    reactHost.classList.contains('xui-wide-inner') && reactHost2.classList.contains('xui-wide-inner') &&
+    reactSection.classList.contains('xui-wide-inner'),
+    'v0.5.9：attributes 观察器在 React 抹掉 className 后自动恢复 .xui-wide-host / .xui-wide-inner');
+  rewrites = 0;
+  await wait(160);
+  attrMo.disconnect();
+  eq(rewrites, 0, 'v0.5.9：恢复后不再重复改写 class（无自激循环）');
+  reactWrap.remove();
+  await wait(20);
+
+  // ③ React 移除 .xui-shot-btn / .xui-act-tray → removedNodes 观察器自动补回相机按钮
+  const remArt = doc.createElement('article'); remArt.setAttribute('data-testid', 'tweet');
+  const remGroup = doc.createElement('div'); remGroup.setAttribute('role', 'group');
+  const remReply = doc.createElement('button'); remReply.setAttribute('data-testid', 'reply');
+  remGroup.appendChild(remReply); remArt.appendChild(remGroup); doc.body.appendChild(remArt);
+  api.scanNow();
+  ok(!!remArt.querySelector('.xui-shot-btn'), 'v0.5.9：移除测试前已注入相机按钮');
+  remArt.querySelector('.xui-shot-btn').remove();
+  await wait(120);
+  ok(!!remArt.querySelector('.xui-shot-btn'), 'v0.5.9：React 移除 .xui-shot-btn 后自动补回相机按钮');
+  const remTray = remArt.querySelector('.xui-act-tray');
+  if (remTray) remTray.remove();
+  await wait(120);
+  ok(!!remArt.querySelector('.xui-shot-btn') && !!remArt.querySelector('.xui-act-tray'),
+    'v0.5.9：React 移除 .xui-act-tray 后自动补回相机按钮与托盘');
+  remArt.remove();
+  await wait(20);
+
+  // ④ 溢出分支不丢弃随后进入 pendingAdded 的推文与布局种子
+  const ovPc = doc.createElement('div'); ovPc.setAttribute('data-testid', 'primaryColumn');
+  const ovWrap = doc.createElement('div'); ovPc.appendChild(ovWrap); doc.body.appendChild(ovPc);
+  api.tick();
+  await wait(30);
+  const ovDummies = [];
+  for (let i = 0; i < 1010; i++) {
+    const d = doc.createElement('div'); d.className = 'xui-v059-dummy';
+    ovDummies.push(d); doc.body.appendChild(d);
+  }
+  await wait(0); // MutationObserver 已置 queueOverflowed，rAF 尚未 flush
+  const ovArt = doc.createElement('article'); ovArt.setAttribute('data-testid', 'tweet');
+  const ovGroup = doc.createElement('div'); ovGroup.setAttribute('role', 'group');
+  const ovReply = doc.createElement('button'); ovReply.setAttribute('data-testid', 'reply');
+  ovGroup.appendChild(ovReply); ovArt.appendChild(ovGroup);
+  const ovSecWrap = doc.createElement('div');
+  const ovSec = doc.createElement('section'); ovSec.setAttribute('role', 'region'); ovSec.style.maxWidth = '600px';
+  ovSecWrap.appendChild(ovSec);
+  ovWrap.appendChild(ovArt); ovWrap.appendChild(ovSecWrap);
+  await wait(180);
+  ok(!!ovArt.querySelector('.xui-shot-btn'),
+    'v0.5.9：溢出后新进入 pendingAdded 的推文不被丢弃，仍处理操作栏');
+  ok(ovSec.classList.contains('xui-wide-inner') && ovSecWrap.classList.contains('xui-wide-inner'),
+    'v0.5.9：溢出后新进入 pendingAdded 的布局种子仍触发布局同步');
+  ovDummies.forEach((d) => { try { d.remove(); } catch (e) { /* ignore */ } });
+  ovPc.remove();
+  await wait(30);
+
+  // ⑤ patchHistory 失效时，flushAddedNodes 以 currentUrl() !== lastUrl 兜底触发路由复查
+  await drainRoute();
+  eq(api.getRouteTimerCount(), 0, 'v0.5.9：URL 兜底测试前路由定时器已清空');
+  try {
+    win.History.prototype.replaceState.call(win.history, null, '', '/search?q=v059fallback');
+  } catch (e) { ok(false, 'v0.5.9：可绕过 patchHistory 改写 URL', String(e)); }
+  const fallbackNode = doc.createElement('div'); fallbackNode.className = 'xui-v059-url';
+  doc.body.appendChild(fallbackNode);
+  await wait(140);
+  ok(win.location.pathname === '/search' && doc.documentElement.classList.contains('xui-route-search'),
+    'v0.5.9：currentUrl() !== lastUrl 时 flushAddedNodes 兜底触发路由复查');
+  fallbackNode.remove();
+  try { win.History.prototype.replaceState.call(win.history, null, '', '/home'); } catch (e) { /* ignore */ }
+  api.onRoute();
+  await drainRoute();
+  api.resetInjected();
+  api.apply(); await wait(10);
 }
 
 function finish(dom) {

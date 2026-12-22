@@ -272,7 +272,7 @@
             <div id="profileWrap0">
               <div id="profileWrap1">
                 <div id="profileWrap2" style="max-width:600px;margin-left:auto;margin-right:auto;">
-                  <section role="region" id="profileSection">
+                  <section role="region" id="profileSection" style="max-width:600px;margin-left:auto;margin-right:auto;">
                     <div data-testid="cellInnerDiv" id="profileCell">
                       <article data-testid="tweet" id="profileTweet">
                         <div data-testid="User-Name"><a href="/alice">@alice</a><a href="/alice/status/126">now</a></div>
@@ -964,9 +964,41 @@
         return {
           colWidth: _q(pc().getBoundingClientRect().width),
           wrapInner: wrap.classList.contains('xui-wide-inner'),
+          sectionInner: sec.classList.contains('xui-wide-inner'),
           sectionW: _q(sec.getBoundingClientRect().width),
           articleW: _q(art.getBoundingClientRect().width)
         };
+      })();
+
+      // ---- v0.5.9：React 重写 className 擦除 .xui-wide-host / .xui-wide-inner 后自动恢复 ----
+      (function () {
+        var sec = document.getElementById('profileSection');
+        var row = document.querySelector('.xui-row');
+        var fixed = document.querySelector('.xui-fixed');
+        var wrap = document.getElementById('profileWrap2');
+        row.classList.remove('xui-wide-host');
+        fixed.classList.remove('xui-wide-host');
+        sec.classList.remove('xui-wide-inner');
+        wrap.classList.remove('xui-wide-inner');
+        out.reactRewrite = {
+          removed: !row.classList.contains('xui-wide-host') && !fixed.classList.contains('xui-wide-host') &&
+            !sec.classList.contains('xui-wide-inner') && !wrap.classList.contains('xui-wide-inner'),
+          primaryWAfterRemove: _q(pc().getBoundingClientRect().width),
+          sectionWAfterRemove: _q(sec.getBoundingClientRect().width)
+        };
+      })();
+      await wait(350);
+      (function () {
+        var sec = document.getElementById('profileSection');
+        var row = document.querySelector('.xui-row');
+        var fixed = document.querySelector('.xui-fixed');
+        var wrap = document.getElementById('profileWrap2');
+        var rr = out.reactRewrite;
+        rr.hostRestored = row.classList.contains('xui-wide-host') && fixed.classList.contains('xui-wide-host');
+        rr.sectionInnerRestored = sec.classList.contains('xui-wide-inner');
+        rr.wrapInnerRestored = wrap.classList.contains('xui-wide-inner');
+        rr.primaryWAfterRestore = _q(pc().getBoundingClientRect().width);
+        rr.sectionWAfterRestore = _q(sec.getBoundingClientRect().width);
       })();
 
 
