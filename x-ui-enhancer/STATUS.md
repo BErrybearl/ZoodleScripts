@@ -2,9 +2,9 @@
 
 ## 当前
 
-- 版本：[x-ui-enhancer.user.js](x-ui-enhancer.user.js) **0.5.9**（2,970 行）。用法见 [README.md](README.md)。
-- 0.5.9：`unlockPrimaryInner` 让 `section[role="region"]` 自身、`ScrollSnap-List` 与深层包装补 `.xui-wide-inner`，守卫 `cellInnerDiv` / `article` 防虚拟列表污染；`domObserver` 增加 `class` 旧值监听，React 抹掉布局类后自动恢复且不自激；被移除的 `.xui-act-tray` / `.xui-shot-btn` 自动补回；溢出分支保留后续推文与布局种子；`flushAddedNodes` 增加 URL 变化兜底，后台 `tick()` 同步记 `hiddenDirty`。保持零常驻监听、零 `:has()`、零容器级 `zoom`、零媒体盒 `position` 写入。
-- 离线测试：`tests/test-x-ui-enhancer.js` **1009/0**（全仓 **1179/0**）；`tests/headless-colwidth.js`（无头 Edge CDP）**PASS**：v0.5.9 实测 `section[role="region"]` 自身解除后 1200px，抹掉 `.xui-wide-host`/`.xui-wide-inner` 后先缩回 600px、观察器自动恢复回 1200px；v0.5.7 多壳 5 推文连续流间隙 0px、`cellInnerDiv` 无污染。
+- 版本：[x-ui-enhancer.user.js](x-ui-enhancer.user.js) **0.5.10**（3,039 行）。用法见 [README.md](README.md)。
+- 0.5.10：修复时间流整体偏右问题——默认三栏统一 `header`/`main` 的 `flex-basis` 并在 `availableColWidth` 中扣除可见侧栏宽度，1024–2560px 全程左右对称、零横向溢出；隐藏右栏或无侧栏（`xui-no-sidebar`）时固定 `header` 宽、对 `main` 施加 `clamp(0px, vw - nav - col, nav)` 右补偿内边距，并用 `margin:auto` 兼容行/列向 flex 实现屏幕精确水平居中（宽屏偏差 0px，窄屏平滑退让）；同步 `--xui-nav-w`/`--xui-vw` 并在诊断 tooltip 追加居中偏差。保持零常驻监听、零 `:has()`、零容器级 `zoom`、零媒体盒 `position` 写入。
+- 离线测试：`tests/test-x-ui-enhancer.js` **1061/0**（全仓 **1231/0**）；`tests/headless-colwidth.js`（无头 Edge CDP）**PASS**：17 组多视口布局（1024/1280/1440/1920/2560px × 三栏/隐藏右栏/列向 `main`/搜索页/无侧栏）全部零溢出，隐藏右栏与无侧栏宽屏居中偏差 0px、三栏左右留白完全对称。
 
 ## 决定与约束
 
@@ -15,4 +15,4 @@
 
 ## 待办
 
-- 真机验证 v0.5.9：在 X 个人主页 `/<handle>` 异步挂载后确认 `section[role="region"]` 拉宽、React 重渲染后布局类自动恢复；连续滚动核对时间线间距、媒体舞台与按需视频下载。
+- 真机验证 v0.5.10：在 Edge 中刷新并更新到 v0.5.10，分别检查开启/关闭「隐藏右侧趋势栏」及个人主页、搜索页下时间流是否水平居中、无横向溢出。
