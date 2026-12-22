@@ -495,7 +495,7 @@
     pc().appendChild(art);
     return { art: art, box: box };
   }
-  (async function () {
+  if (location.search.indexOf('layout-only=1') < 0) (async function () {
     try {
       await wait(150);
       if (!window.__xuiEnhancer) throw new Error('no __xuiEnhancer');
@@ -535,6 +535,9 @@
       out.groupW1200 = Math.round(groupEl.getBoundingClientRect().width * 10) / 10;
       out.groupMaxWidth = getComputedStyle(groupEl).maxWidth;
       out.diagAfterDrag = window.__xuiEnhancer.collectColDiag();
+      out.clientWidthAtDiag = document.documentElement.clientWidth;
+      out.innerWidthAtDiag = window.innerWidth;
+      out.vwVarAtDiag = document.documentElement.style.getPropertyValue('--xui-vw').trim();
       out.fixedInlineAfter = fixed.style.width;
 
       // ---- v0.5.0：宽列单视频宽度保底（>=340px）与非全屏视频无 75vh 限高 ----
@@ -1170,6 +1173,107 @@
     out.done = true;
     document.getElementById('result').textContent = 'XUI_JSON:' + JSON.stringify(out);
     window.__xuiDone = true;
+  })();
+
+  // v0.5.10：无头多视口布局钩子（?layout-only=1 时跳过上面的功能回归）
+  (function () {
+    function q2(v) { return isFinite(v) ? Math.round(v * 100) / 100 : null; }
+    function rectOf(node) {
+      if (!node) return null;
+      var r = node.getBoundingClientRect();
+      return { left: q2(r.left), right: q2(r.right), top: q2(r.top), bottom: q2(r.bottom), width: q2(r.width), height: q2(r.height) };
+    }
+    function shadow() { var h = document.getElementById('xui-host'); return h && h.shadowRoot; }
+    function row(key) {
+      var sr = shadow();
+      return sr ? sr.querySelector('.xui-row[data-key="' + key + '"]') : null;
+    }
+    function applyNow() { if (window.__xuiEnhancer) window.__xuiEnhancer.apply(); }
+
+    function measureLayout() {
+      var docEl = document.documentElement, body = document.body;
+      var vw = docEl.clientWidth || window.innerWidth || 0;
+      var header = document.querySelector('header[role="banner"]');
+      var nav = header ? header.querySelector('nav') : null;
+      var pc = document.querySelector('[data-testid="primaryColumn"]');
+      var sidebar = document.querySelector('[data-testid="sidebarColumn"]');
+      var main = document.querySelector('main[role="main"]');
+      var hr = rectOf(header), nr = rectOf(nav), pr = rectOf(pc), sr = rectOf(sidebar), mr = rectOf(main);
+      var sideVisible = !!(sidebar && sr && sr.width > 0 && getComputedStyle(sidebar).display !== 'none');
+      var overflow = Math.max((docEl.scrollWidth || 0) - vw, body ? (body.scrollWidth || 0) - vw : 0, 0);
+      return {
+        vw: q2(vw), header: hr, nav: nr, pc: pr, sidebar: sr, main: mr,
+        pcCenterOffset: pr ? q2(pr.left + pr.width / 2 - vw / 2) : null,
+        leftMargin: nr ? nr.left : (pr ? pr.left : null),
+        rightMargin: sideVisible && sr ? q2(vw - sr.right) : (pr ? q2(vw - pr.right) : null),
+        overflow: q2(overflow),
+        padR: main ? q2(parseFloat(getComputedStyle(main).paddingRight) || 0) : null,
+        sidebarDisplay: sidebar ? getComputedStyle(sidebar).display : null,
+        navVar: docEl.style.getPropertyValue('--xui-nav-w').trim(),
+        vwVar: docEl.style.getPropertyValue('--xui-vw').trim(),
+        colVar: docEl.style.getPropertyValue('--xui-col').trim(),
+        hasNoSidebar: docEl.classList.contains('xui-no-sidebar'),
+        hasRouteSearch: docEl.classList.contains('xui-route-search')
+      };
+    }
+    function setHideTrends(on) {
+      var box = row('hideTrends'), cb = box ? box.querySelector('input[type="checkbox"]') : null;
+      if (!cb) return false;
+      cb.checked = !!on;
+      cb.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    }
+    function setColWidth(value) {
+      var box = row('colWidth'), rng = box ? box.querySelector('input[type="range"]') : null;
+      if (!rng) return false;
+      rng.value = String(value);
+      rng.dispatchEvent(new Event('input', { bubbles: true }));
+      rng.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    }
+    function setSidebarVisible(on) {
+      var sc = document.querySelector('[data-testid="sidebarColumn"]');
+      if (!sc) return false;
+      if (on) sc.style.removeProperty('display');
+      else sc.style.setProperty('display', 'none', 'important');
+      applyNow(); return true;
+    }
+    function setMainColumn(on) {
+      var main = document.querySelector('main[role="main"]');
+      if (!main) return false;
+      if (on) main.style.flexDirection = 'column';
+      else main.style.removeProperty('flex-direction');
+      applyNow(); return true;
+    }
+    function setSearchRoute(on) {
+      try {
+        window.history.replaceState({}, '', on ? '/search?q=xui-layout' : '/layout?layout-only=1');
+      } catch (e) { return false; }
+      applyNow();
+      return /^\/search(?:\/|$)/.test(location.pathname);
+    }
+    function resetLayout() {
+      setSearchRoute(false);
+      setMainColumn(false);
+      setSidebarVisible(true);
+      setHideTrends(false);
+      setColWidth(900);
+      applyNow();
+      return true;
+    }
+
+    window.__xuiMeasureLayout = measureLayout;
+    window.__xuiSetHideTrends = setHideTrends;
+    window.__xuiSetColWidth = setColWidth;
+    window.__xuiSetSidebarVisible = setSidebarVisible;
+    window.__xuiSetMainColumn = setMainColumn;
+    window.__xuiSetSearchRoute = setSearchRoute;
+    window.__xuiLayoutReset = resetLayout;
+    window.__xuiLayoutHooks = Object.freeze({
+      measure: measureLayout, setHideTrends: setHideTrends, setColWidth: setColWidth,
+      setSidebarVisible: setSidebarVisible, setMainColumn: setMainColumn, setSearchRoute: setSearchRoute, reset: resetLayout
+    });
+    window.__xuiLayoutReady = true;
   })();
 
   // v0.5.0：全屏规则实测（由无头运行器通过 CDP userGesture 调用，确保 requestFullscreen 可用）

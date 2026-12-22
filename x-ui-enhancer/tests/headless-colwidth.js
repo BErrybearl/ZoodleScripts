@@ -14,10 +14,12 @@
  *   ⑦ 详情页被拉高的操作栏里 .xui-shot-btn align-self:center，与 reply 垂直中心偏差 <= 2px
  *   ⑧ 嵌套两层 [dir="auto"] 的 computed zoom 不叠乘（仍为单倍）
  *   ⑨ 胶囊等比缩放、推文截图 Canvas、onRoute 零 resize 且不销毁注入物
+ *   ⑩ v0.5.10：CDP 多视口实测三栏对称、隐藏右栏/无侧栏居中、column main 与溢出
  * 运行：node x-ui-enhancer/tests/headless-colwidth.js
  * 需要本机 Edge；找不到时退出码 0 并打印 SKIP（不阻塞离线套件）。
  */
 const fs = require('node:fs');
+const http = require('node:http');
 const os = require('node:os');
 const net = require('node:net');
 const path = require('node:path');
@@ -47,6 +49,97 @@ function freePort() {
       s.close(() => resolve(p));
     });
   });
+}
+
+function startLayoutServer() {
+  return new Promise((resolve, reject) => {
+    const htmlText = fs.readFileSync(html, 'utf8');
+    const userJs = fs.readFileSync(path.join(__dirname, '..', 'x-ui-enhancer.user.js'), 'utf8');
+    const server = http.createServer((req, res) => {
+      let pathname = '/';
+      try { pathname = decodeURIComponent(new URL(req.url || '/', 'http://127.0.0.1').pathname); } catch (e) { /* ignore */ }
+      if (pathname === '/x-ui-enhancer.user.js') {
+        res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(userJs);
+      } else if (pathname === '/' || pathname === '/layout' || pathname === '/search' || pathname === '/home') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(htmlText);
+      } else {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('not found');
+      }
+    });
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port }));
+  });
+}
+
+async function cdpEval(send, expression) {
+  const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+  if (r && r.exceptionDetails) throw new Error(r.exceptionDetails.text || 'CDP evaluate exception');
+  return r && r.result ? r.result.value : undefined;
+}
+
+async function runLayoutPhase(send) {
+  const { server, port } = await startLayoutServer();
+  try {
+    await send('Page.enable');
+    await send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
+    const origin = 'http://127.0.0.1:' + port;
+    await send('Page.navigate', { url: origin + '/layout?layout-only=1' });
+    let ready = false;
+    for (let i = 0; i < 120; i++) {
+      try {
+        ready = await cdpEval(send,
+          "!!(location.protocol==='http:' && location.origin==='" + origin + "' && (document.readyState==='interactive' || document.readyState==='complete') && window.__xuiLayoutReady && window.__xuiMeasureLayout && window.__xuiEnhancer && document.getElementById('xui-host') && document.getElementById('xui-host').shadowRoot && document.getElementById('xui-host').shadowRoot.querySelector('.xui-row[data-key=\"hideTrends\"] input[type=\"checkbox\"]'))");
+        if (ready) break;
+      } catch (e) { /* retry */ }
+      await sleep(50);
+    }
+    if (!ready) {
+      let diag = '';
+      try {
+        diag = await cdpEval(send,
+          "JSON.stringify({href:location.href,ready:document.readyState,layoutReady:!!window.__xuiLayoutReady,enhancer:!!window.__xuiEnhancer,host:!!document.getElementById('xui-host'),body:(document.body&&document.body.innerText||'').slice(0,200)})");
+      } catch (e) { diag = String(e && e.message || e); }
+      return { error: 'layout hook 未就绪 ' + diag, viewports: [] };
+    }
+    await sleep(120);
+
+    const scenarios = [
+      { name: 'three-col-1920', vw: 1920, vh: 1080, hideTrends: false, colWidth: 900, sidebarVisible: true, mainColumn: false, searchRoute: false },
+      { name: 'three-col-1440', vw: 1440, vh: 900, hideTrends: false, colWidth: 900, sidebarVisible: true, mainColumn: false, searchRoute: false },
+      { name: 'three-col-1280', vw: 1280, vh: 800, hideTrends: false, colWidth: 900, sidebarVisible: true, mainColumn: false, searchRoute: false },
+      { name: 'three-col-1024', vw: 1024, vh: 768, hideTrends: false, colWidth: 900, sidebarVisible: true, mainColumn: false, searchRoute: false },
+      { name: 'three-col-2560', vw: 2560, vh: 1440, hideTrends: false, colWidth: 900, sidebarVisible: true, mainColumn: false, searchRoute: false },
+      { name: 'hidden-wide-1920-900', vw: 1920, vh: 1080, hideTrends: true, colWidth: 900, sidebarVisible: true, mainColumn: false, searchRoute: false },
+      { name: 'hidden-wide-1920-1100', vw: 1920, vh: 1080, hideTrends: true, colWidth: 1100, sidebarVisible: true, mainColumn: false, searchRoute: false },
+      { name: 'hidden-wide-2560-900', vw: 2560, vh: 1440, hideTrends: true, colWidth: 900, sidebarVisible: true, mainColumn: false, searchRoute: false },
+      { name: 'hidden-wide-2560-1100', vw: 2560, vh: 1440, hideTrends: true, colWidth: 1100, sidebarVisible: true, mainColumn: false, searchRoute: false },
+      { name: 'hidden-column-1920-1100', vw: 1920, vh: 1080, hideTrends: true, colWidth: 1100, sidebarVisible: true, mainColumn: true, searchRoute: false },
+      { name: 'hidden-column-2560-1100', vw: 2560, vh: 1440, hideTrends: true, colWidth: 1100, sidebarVisible: true, mainColumn: true, searchRoute: false },
+      { name: 'hidden-narrow-1440', vw: 1440, vh: 900, hideTrends: true, colWidth: 900, sidebarVisible: true, mainColumn: false, searchRoute: false },
+      { name: 'hidden-narrow-1280', vw: 1280, vh: 800, hideTrends: true, colWidth: 900, sidebarVisible: true, mainColumn: false, searchRoute: false },
+      { name: 'hidden-narrow-1024', vw: 1024, vh: 768, hideTrends: true, colWidth: 700, sidebarVisible: true, mainColumn: false, searchRoute: false },
+      { name: 'search-with-sidebar-1920', vw: 1920, vh: 1080, hideTrends: true, colWidth: 900, sidebarVisible: true, mainColumn: false, searchRoute: true },
+      { name: 'search-no-sidebar-1920', vw: 1920, vh: 1080, hideTrends: true, colWidth: 900, sidebarVisible: false, mainColumn: false, searchRoute: true },
+      { name: 'no-sidebar-1920', vw: 1920, vh: 1080, hideTrends: false, colWidth: 900, sidebarVisible: false, mainColumn: false, searchRoute: false },
+    ];
+    const viewports = [];
+    for (const sc of scenarios) {
+      await send('Emulation.setDeviceMetricsOverride', { width: sc.vw, height: sc.vh, deviceScaleFactor: 1, mobile: false });
+      await sleep(40);
+      await cdpEval(send, `(function(){var h=window.__xuiLayoutHooks;h.reset();h.setColWidth(${sc.colWidth});h.setHideTrends(${sc.hideTrends});h.setSidebarVisible(${sc.sidebarVisible});h.setMainColumn(${sc.mainColumn});h.setSearchRoute(${sc.searchRoute});return true;})()`);
+      await sleep(100);
+      const measured = await cdpEval(send, 'window.__xuiMeasureLayout()');
+      viewports.push(Object.assign({ name: sc.name, expectVw: sc.vw, expectCol: sc.colWidth, mainColumn: sc.mainColumn, searchRoute: sc.searchRoute, sidebarVisible: sc.sidebarVisible }, measured || {}));
+    }
+    return { viewports };
+  } catch (e) {
+    return { error: String(e && e.message || e), viewports: [] };
+  } finally {
+    await new Promise((resolve) => server.close(() => resolve()));
+  }
 }
 
 async function runEdge() {
@@ -152,6 +245,8 @@ async function runEdge() {
       data.verticalFullscreen = { error: String(e && e.message || e) };
     }
 
+    data.layout = await runLayoutPhase(send);
+
     try { await send('Browser.close'); } catch (e) { /* ignore */ }
     return data;
   } finally {
@@ -206,8 +301,10 @@ async function main() {
     problems.push('诊断 actual 与实际可视宽度不一致：' + d.actual + ' vs ' + data.wAfterRewrite);
   }
   if (!num(d.cssVar) || d.cssVar <= 0) problems.push('诊断未读到 --xui-col');
-  if (num(d.available) && num(data.w1200) && d.available < 1300) {
-    problems.push('available 仍被 header 居中留白误扣：' + d.available);
+  const expectedAvail = (num(data.clientWidthAtDiag) ? data.clientWidthAtDiag : 1920) - 275 - 350 - 16;
+  if (num(d.available) && Math.abs(d.available - expectedAvail) > 2) {
+    problems.push('v0.5.10：available 应扣除可见侧栏 350 与边距 16（期望约 ' + expectedAvail + '，实际 ' + d.available +
+      '，clientWidth=' + data.clientWidthAtDiag + '，--xui-vw=' + data.vwVarAtDiag + '）');
   }
   if (data.grid2 !== false) problems.push('2 图仍被套进宫格（应保持原生）');
   if (data.grid3 !== true) problems.push('3 图没有进入宫格');
@@ -757,6 +854,100 @@ async function main() {
     problems.push('相邻纯文推文外壳被误标：' + pt.shellBadge.join(','));
   }
 
+  // ---------- v0.5.10 多视口布局回归 ----------
+  const layoutPhase = data.layout || {};
+  if (layoutPhase.error) problems.push('v0.5.10 多视口布局阶段失败：' + layoutPhase.error);
+  const layoutRows = Array.isArray(layoutPhase.viewports) ? layoutPhase.viewports : [];
+  const layoutByName = {};
+  for (const row of layoutRows) layoutByName[row.name] = row;
+  const mustLayout = (name) => {
+    const row = layoutByName[name];
+    if (!row) problems.push('v0.5.10 缺少布局场景：' + name);
+    return row || null;
+  };
+  for (const row of layoutRows) {
+    if (!num(row.vw) || Math.abs(row.vw - row.expectVw) > 1) {
+      problems.push(row.name + ' vw 不对：' + row.vw + '（期望 ' + row.expectVw + '）');
+    }
+    if (row.vwVar !== row.expectVw + 'px') {
+      problems.push(row.name + ' --xui-vw 未同步：' + row.vwVar);
+    }
+    if (row.navVar !== '275px') problems.push(row.name + ' --xui-nav-w 不对：' + row.navVar);
+    if (!num(parseFloat(row.colVar)) || parseFloat(row.colVar) <= 0) {
+      problems.push(row.name + ' --xui-col 无有效值：' + row.colVar);
+    }
+    if (!num(row.overflow) || row.overflow > 1) {
+      problems.push(row.name + ' 页面横向溢出：' + row.overflow);
+    }
+  }
+
+  for (const row of layoutRows) {
+    if (!/^three-col-/.test(row.name)) continue;
+    if (!row.nav || !row.pc || !row.sidebar) { problems.push(row.name + ' 缺少 nav/pc/sidebar 几何'); continue; }
+    if (!num(row.leftMargin) || !num(row.rightMargin) || Math.abs(row.leftMargin - row.rightMargin) > 2) {
+      problems.push(row.name + ' 三栏整体未左右对称：left=' + row.leftMargin + ', right=' + row.rightMargin);
+    }
+    if (row.nav.right > row.pc.left + 0.5) problems.push(row.name + ' nav 与主列重叠：' + row.nav.right + ' > ' + row.pc.left);
+    if (row.pc.right > row.sidebar.left + 0.5) problems.push(row.name + ' 主列与右栏重叠：' + row.pc.right + ' > ' + row.sidebar.left);
+    if (row.sidebarDisplay === 'none' || row.hasNoSidebar !== false) problems.push(row.name + ' 三栏状态被误隐藏侧栏');
+  }
+
+  for (const row of layoutRows) {
+    if (!/^(hidden-wide|hidden-column|hidden-narrow)-/.test(row.name)) continue;
+    const expectCol = parseFloat(row.colVar);
+    if (!row.nav || !row.pc) { problems.push(row.name + ' 缺少 nav/pc 几何'); continue; }
+    if (row.sidebarDisplay !== 'none') problems.push(row.name + ' 隐藏模式侧栏仍可见：' + row.sidebarDisplay);
+    if (row.hasNoSidebar !== true) problems.push(row.name + ' 隐藏模式未设置 xui-no-sidebar');
+    if (row.nav.right > row.pc.left + 0.5) problems.push(row.name + ' 主列与 nav 重叠：' + row.nav.right + ' > ' + row.pc.left);
+    if (/^hidden-narrow-/.test(row.name)) {
+      if (!num(row.pc.width) || Math.abs(row.pc.width - expectCol) > 2) {
+        problems.push(row.name + ' 窄屏主列被挤压：' + row.pc.width + '（--xui-col=' + row.colVar + '）');
+      }
+      if (Math.abs(expectCol - row.expectCol) > 2) {
+        problems.push(row.name + ' 窄屏列宽未保持请求值：' + row.colVar + '（期望 ' + row.expectCol + '）');
+      }
+    } else {
+      if (!num(row.pcCenterOffset) || Math.abs(row.pcCenterOffset) > 2) {
+        problems.push(row.name + ' 主列未居中：centerOffset=' + row.pcCenterOffset);
+      }
+      if (row.mainColumn && (!row.nav || !row.pc || row.pc.top > row.nav.top + 2)) {
+        problems.push(row.name + ' flex-direction:column 时主列被垂直推下：pc.top=' + row.pc.top + ', nav.top=' + row.nav.top);
+      }
+    }
+  }
+
+  const searchSide = mustLayout('search-with-sidebar-1920');
+  if (searchSide) {
+    if (searchSide.sidebarDisplay === 'none' || searchSide.hasNoSidebar !== false || searchSide.hasRouteSearch !== true) {
+      problems.push('v0.5.10 /search 有侧栏时应保持侧栏可见：' + JSON.stringify({
+        sidebarDisplay: searchSide.sidebarDisplay, hasNoSidebar: searchSide.hasNoSidebar, route: searchSide.hasRouteSearch
+      }));
+    }
+    if (!num(searchSide.leftMargin) || !num(searchSide.rightMargin) || Math.abs(searchSide.leftMargin - searchSide.rightMargin) > 2) {
+      problems.push('/search 三栏不居中：left=' + searchSide.leftMargin + ', right=' + searchSide.rightMargin);
+    }
+  }
+  const searchNoSide = mustLayout('search-no-sidebar-1920');
+  if (searchNoSide) {
+    if (searchNoSide.hasNoSidebar !== true || searchNoSide.sidebarDisplay !== 'none' ||
+        !num(searchNoSide.pcCenterOffset) || Math.abs(searchNoSide.pcCenterOffset) > 2) {
+      problems.push('v0.5.10 /search 无侧栏时应启用 xui-no-sidebar 并居中：' + JSON.stringify({
+        hasNoSidebar: searchNoSide.hasNoSidebar, sidebarDisplay: searchNoSide.sidebarDisplay,
+        centerOffset: searchNoSide.pcCenterOffset
+      }));
+    }
+  }
+  const plainNoSide = mustLayout('no-sidebar-1920');
+  if (plainNoSide) {
+    if (plainNoSide.hasNoSidebar !== true || plainNoSide.sidebarDisplay !== 'none' ||
+        !num(plainNoSide.pcCenterOffset) || Math.abs(plainNoSide.pcCenterOffset) > 2) {
+      problems.push('v0.5.10 默认路由无侧栏时应启用 xui-no-sidebar 并居中：' + JSON.stringify({
+        hasNoSidebar: plainNoSide.hasNoSidebar, sidebarDisplay: plainNoSide.sidebarDisplay,
+        centerOffset: plainNoSide.pcCenterOffset
+      }));
+    }
+  }
+
   console.log('  v0.5.7 真实多壳推文流：' + (rf.articleCount || 0) + ' 条，列宽=' + rf.colWidth +
     'px，相邻间隙=' + JSON.stringify((rf.adjacent || []).map(function (x) { return x.gap; })) +
     '，cellInnerDiv .xui-wide-inner=' + JSON.stringify(rf.cellWideInner));
@@ -859,6 +1050,14 @@ async function main() {
     data.routeGridBefore + '→' + data.routeGridAfter + '（sig=' + data.routeGridSig + '）');
   console.log('  推文截图：canvas=' + data.shotIsCanvas + '，' + data.shotWidth + '×' + data.shotHeight +
     '，PNG 前缀=' + data.shotPngPrefix);
+  if (layoutRows.length) {
+    console.log('  v0.5.10 多视口布局（' + layoutRows.length + ' 组）：');
+    for (const row of layoutRows) {
+      console.log('    ' + row.name + '：center=' + row.pcCenterOffset + 'px, left=' + row.leftMargin +
+        'px, right=' + row.rightMargin + 'px, overflow=' + row.overflow + 'px, col=' + row.colVar +
+        ', padR=' + row.padR + 'px, sidebar=' + row.sidebarDisplay + ', noSidebar=' + row.hasNoSidebar);
+    }
+  }
   if (problems.length) {
     console.log('FAIL: ' + problems.join('；'));
     process.exit(1);
