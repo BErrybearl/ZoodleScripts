@@ -16,7 +16,7 @@ const { crc32 } = require('node:zlib');
 const { performance } = require('node:perf_hooks');
 const { makeHarness } = require('./test-harness');
 
-const EXPECTED_TESTS = 27;
+const EXPECTED_TESTS = 30;
 
 // 足够长的正文，保证语义选择器（article）能稳定命中
 const TEXT = '边界与安全测试正文讨论提取范围、图片本地化和导出净化，确保内容长度足够。'.repeat(8);
@@ -248,6 +248,82 @@ function buildImagePage() {
       assert.equal(h.requests[0].url, 'https://img.example/redir.png');
       assert.equal(result.imageSummary.localized, 0, '重定向到私网后不应采用响应');
       assert.equal(result.assets.length, 0, '重定向到私网后不应生成附件');
+    } finally {
+      h.close();
+    }
+  });
+
+  await test('SSRF：手动 302 指向私网时不向私网发请求', async () => {
+    const h = makeHarness(ssrfPage('https://img.example/redir.png'), {
+      cfg: { imageMode: 'local', autoScroll: false },
+      gmRequest: details => {
+        assert.equal(details.redirect, 'manual', 'GM 请求应要求手动处理重定向');
+        details.onload({ status: 302, responseHeaders: 'Location: http://192.168.1.1/x.png' });
+      }
+    });
+    try {
+      await h.api.clip();
+      const result = h.api.getLastClip();
+      assert.ok(result, '剪藏未完成：' + statusText(h));
+      assert.ok(h.requests.length >= 1 && h.requests.every(item => item.url === 'https://img.example/redir.png'),
+        '只能重试公网入口，内网重定向不应成为请求目标');
+      assert.equal(result.imageSummary.localized, 0, '内网重定向不应本地化');
+      assert.equal(result.assets.length, 0, '内网重定向不应生成附件');
+    } finally {
+      h.close();
+    }
+  });
+
+  await test('SSRF：公网 302 逐跳校验后正常本地化', async () => {
+    const h = makeHarness(ssrfPage('https://img.example/redir.png'), {
+      cfg: { imageMode: 'local', autoScroll: false },
+      gmRequest: details => {
+        assert.equal(details.redirect, 'manual', 'GM 请求应要求手动处理重定向');
+        if (details.url === 'https://img.example/redir.png') {
+          details.onload({ status: 302, responseHeaders: 'Location: https://cdn.example/final.png' });
+        } else if (details.url === 'https://cdn.example/final.png') {
+          details.onload({
+            status: 200,
+            response: new Blob([PNG], { type: 'image/png' }),
+            responseHeaders: 'content-type: image/png',
+            finalUrl: details.url
+          });
+        } else {
+          details.onerror();
+        }
+      }
+    });
+    try {
+      await h.api.clip();
+      const result = h.api.getLastClip();
+      assert.ok(result, '剪藏未完成：' + statusText(h));
+      assert.deepEqual(h.requests.map(item => item.url), [
+        'https://img.example/redir.png',
+        'https://cdn.example/final.png'
+      ]);
+      assert.equal(result.imageSummary.localized, 1, '逐跳校验后的公网图片应本地化');
+      assert.equal(result.assets.length, 1, '应生成一个图片附件');
+    } finally {
+      h.close();
+    }
+  });
+
+  await test('SSRF：管理器自行跟随到公网也拒绝未检查链条', async () => {
+    const h = makeHarness(ssrfPage('https://img.example/redir.png'), {
+      cfg: { imageMode: 'local', autoScroll: false },
+      gmRequest: details => details.onload({
+        status: 200,
+        response: new Blob([PNG], { type: 'image/png' }),
+        responseHeaders: 'content-type: image/png',
+        finalUrl: 'https://cdn.example/final.png'
+      })
+    });
+    try {
+      await h.api.clip();
+      const result = h.api.getLastClip();
+      assert.ok(result, '剪藏未完成：' + statusText(h));
+      assert.equal(result.imageSummary.localized, 0, '未逐跳检查的自动跳转不应本地化');
+      assert.equal(result.assets.length, 0, '未逐跳检查的自动跳转不应生成附件');
     } finally {
       h.close();
     }

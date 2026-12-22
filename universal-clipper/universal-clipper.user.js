@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         万能剪藏 · Universal Clipper
 // @namespace    https://github.com/BErrybearl/UniversalClipper
-// @version      1.5.0
+// @version      1.5.1
 // @description  通用网页剪藏：一键把文章、社区帖、文档、论坛内容转为本地 Markdown（含完整元数据与图片本地化）。内置站点适配器，可扩展。
 // @author       BErrybearl
 // @license      LicenseRef-MITNC-1.0
@@ -634,19 +634,54 @@
     if (!/^https?:$/.test(u.protocol) || u.username || u.password) return true;
     return isPrivateHost(u.hostname); }
 
-  function fetchBlob(url, timeout) { if (isPrivateUrl(url)) return Promise.reject(new Error('blocked private address'));
-    return new Promise((resolve, reject) => { GM_xmlhttpRequest({ method: 'GET', url, timeout, responseType: 'blob', anonymous: false,
-        onload: r => { // GM_xmlhttpRequest 自动跟随 3xx，读 body 前复核最终地址
-          if (r.finalUrl && isPrivateUrl(r.finalUrl)) return reject(new Error('blocked private redirect'));
-          const match = (r.responseHeaders || '').match(/content-type:\s*([^\r\n;]+)/i);
-          const type = (match ? match[1] : r.response && r.response.type || '').trim().toLowerCase();
-          if (r.status < 200 || r.status >= 300) return reject(new Error('HTTP ' + r.status));
-          if (!/^image\//.test(type)) return reject(new Error('response is not an image'));
-          if (!r.response || !(r.response instanceof Blob || r.response instanceof ArrayBuffer)) { return reject(new Error('response is not binary')); }
-          const blob = r.response instanceof Blob && r.response.type === type ? r.response : new Blob([r.response], { type });
-          if (!blob.size) return reject(new Error('empty image'));
-          resolve({ blob, type });
-        }, onerror: () => reject(new Error('network error')), ontimeout: () => reject(new Error('timeout')) }); }); }
+  const MAX_IMAGE_REDIRECTS = 5;
+  function responseHeader(res, name) {
+    const m = String(res && res.responseHeaders || '')
+      .match(new RegExp('(?:^|\\r?\\n)\\s*' + name + ':\\s*([^\\r\\n]+)', 'i'));
+    return m ? m[1].trim() : '';
+  }
+  function normalizedHttpUrl(raw, base) {
+    try { const u = new URL(raw, base || location.href); u.hash = ''; return u.href; } catch (e) { return ''; }
+  }
+  function gmBlobRequest(url, timeout) {
+    return new Promise((resolve, reject) => { let settled = false;
+      const done = (fn, value) => { if (settled) return; settled = true; fn(value); };
+      GM_xmlhttpRequest({ method: 'GET', url, timeout, responseType: 'blob', anonymous: false, redirect: 'manual',
+        onload: r => done(resolve, r),
+        onerror: () => done(reject, new Error('network error')),
+        ontimeout: () => done(reject, new Error('timeout')),
+        onabort: () => done(reject, new Error('aborted')) });
+    });
+  }
+  async function fetchBlob(url, timeout, hop = 0, seen = null) {
+    const requested = normalizedHttpUrl(url);
+    if (!requested || isPrivateUrl(requested)) throw new Error('blocked private address');
+    const res = await gmBlobRequest(requested, timeout);
+    const status = Number(res && res.status) || 0;
+    if (status >= 300 && status < 400 && status !== 304) {
+      const location = responseHeader(res, 'location');
+      if (!location) throw new Error('redirect missing location');
+      if (hop >= MAX_IMAGE_REDIRECTS) throw new Error('too many redirects');
+      const next = normalizedHttpUrl(location, requested);
+      if (!next || isPrivateUrl(next)) throw new Error('blocked private redirect');
+      const visited = seen || new Set([requested]);
+      if (visited.has(next)) throw new Error('redirect loop');
+      visited.add(next);
+      return fetchBlob(next, timeout, hop + 1, visited);
+    }
+    if (res && res.finalUrl) {
+      if (isPrivateUrl(res.finalUrl)) throw new Error('blocked private redirect');
+      if (normalizedHttpUrl(res.finalUrl, requested) !== requested) throw new Error('blocked unverified redirect');
+    }
+    const headerType = responseHeader(res, 'content-type').split(';')[0].trim().toLowerCase();
+    const type = (headerType || res && res.response && res.response.type || '').trim().toLowerCase();
+    if (status < 200 || status >= 300) throw new Error('HTTP ' + status);
+    if (!/^image\//.test(type)) throw new Error('response is not an image');
+    if (!res.response || !(res.response instanceof Blob || res.response instanceof ArrayBuffer)) { throw new Error('response is not binary'); }
+    const blob = res.response instanceof Blob && res.response.type === type ? res.response : new Blob([res.response], { type });
+    if (!blob.size) throw new Error('empty image');
+    return { blob, type };
+  }
 
   // CRC-32 查表（ZIP 需要），256 项预计算，比逐位循环快约 8 倍
   const CRC_TABLE = (() => { const table = new Uint32Array(256);
@@ -1800,6 +1835,6 @@ ${root.innerHTML}
   else document.addEventListener('DOMContentLoaded', () => ui.build());
 
   // 便于排错（isPrivateUrl / parseDate / indexDom 供边界与性能回归调用）
-  window.__universalClipper = { clip, extractContent, findAdapter, html2md, getLastClip: () => state.lastClip, ADAPTERS, cfg, version: '1.5.0', isPrivateUrl, parseDate, indexDom };
+  window.__universalClipper = { clip, extractContent, findAdapter, html2md, getLastClip: () => state.lastClip, ADAPTERS, cfg, version: '1.5.1', isPrivateUrl, parseDate, indexDom };
   log('已启动 · 适配器', ADAPTERS.map(a => a.name).join(', '));
 })();

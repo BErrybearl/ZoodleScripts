@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X UI Enhancer · 放大字号 + 时间线 + 去噪 + 媒体下载
 // @namespace    zoodle-scripts/x-ui-enhancer
-// @version      0.5.7
+// @version      0.5.8
 // @description  放大 X/Twitter 字号、加宽时间线、行高与加粗、媒体自适应；三大去噪（推广/页面杂物/布局精简）；多图九宫格与媒体下载（点击下载时按需解析视频直链，零常驻监听）。右下角胶囊按钮就地展开分类式设置浮层（可拖动/可隐藏/记忆位置），实时生效并持久化，支持导出/导入。
 // @author       zoodle-scripts
 // @match        https://x.com/*
@@ -21,7 +21,7 @@
 // @noframes
 // ==/UserScript==
 /*
- * X UI Enhancer v0.5.7
+ * X UI Enhancer v0.5.8
  * 单文件用户脚本，分层结构：
  *   ① 常量与配置 Schema   ② 样式引擎   ③ 布局与主题   ④ 媒体解析与下载
  *   ⑤ 推文截图引擎        ⑥ DOM 增量引擎   ⑦ 声明式设置面板   ⑧ 路由与启动
@@ -32,7 +32,7 @@
  * 并在点击下载 / 截图时向 X 的 CDN 请求该媒体文件本身。
  */
 (function () {
-  'use strict'; const VERSION = '0.5.7'; const STORE_KEY = 'xui-settings-v2';
+  'use strict'; const VERSION = '0.5.8'; const STORE_KEY = 'xui-settings-v2';
   const CAT_IDS = ['read', 'width', 'denoise', 'media', 'advanced'];
   // ===========================================================================
   // ① 常量与配置 Schema
@@ -45,7 +45,7 @@
     hideTrends: false, hideWhoToFollow: false, hideViewCount: false, hideGrokCallsMoney: false,
     hideSearchBar: false, hideTopBar: false, noTimelineBorder: false,
     inlineVideo: false, defaultFollowing: false,
-    downloadButtons: true, videoDownload: true, filenamePrefix: '',
+    downloadButtons: true, videoDownload: true, filenamePrefix: '', debug: false,
     mediaGrid: true, mediaScheme: 'grid', copyButtons: false, screenshotButton: true,
     customCss: '', gearPos: null, panelOpen: false, gearHidden: false, paused: false, lastCat: 'read',
   };
@@ -53,11 +53,21 @@
     'bold', 'hidePromoted', 'blockAdVideoLinks', 'hideAdVideoPosts', 'hideTrends', 'hideWhoToFollow',
     'hideViewCount', 'hideGrokCallsMoney', 'hideSearchBar', 'hideTopBar', 'noTimelineBorder', 'inlineVideo',
     'defaultFollowing', 'downloadButtons', 'videoDownload', 'mediaGrid', 'copyButtons', 'screenshotButton',
-    'panelOpen', 'gearHidden', 'paused',
+    'panelOpen', 'gearHidden', 'paused', 'debug',
   ]; const isFn = (v) => typeof v === 'function';
   const raf = (fn) => (isFn(window.requestAnimationFrame) ? window.requestAnimationFrame(fn) : setTimeout(fn, 16));
   const deepCopy = (v) => JSON.parse(JSON.stringify(v));
-  const attempt = (fn, alt) => { try { return fn(); } catch (e) { return alt; } };
+  const DIAG_LIMIT = 30;
+  const diagnosticEntries = [];
+  let diagnosticsEnabled = false;
+  function diagnose(stage, error, force) {
+    if (!force && !diagnosticsEnabled) return;
+    const message = error && error.message ? String(error.message) : String(error || '');
+    diagnosticEntries.push({ at: Date.now(), stage: String(stage || 'error'), message: message.slice(0, 300) });
+    if (diagnosticEntries.length > DIAG_LIMIT) diagnosticEntries.splice(0, diagnosticEntries.length - DIAG_LIMIT);
+    try { if (typeof console !== 'undefined' && isFn(console.warn)) console.warn('[X UI Enhancer]', String(stage || 'error'), message.slice(0, 300)); } catch (e) { /* ignore */ }
+  }
+  const attempt = (fn, alt) => { try { return fn(); } catch (e) { diagnose('attempt', e); return alt; } };
   function clampNum(v, min, max, fallback) {
     let n = typeof v === 'number' ? v : parseFloat(v); if (!isFinite(n)) return fallback;
     return n < min ? min : (n > max ? max : n);
@@ -102,7 +112,9 @@
     try { if (isFn(GM_setValue)) { GM_setValue(key, val); return; } } catch (e) { /* ignore */ }
     try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) { /* ignore */ }
   }
-  let settings = sanitize(gmGet(STORE_KEY, null)); const save = () => gmSet(STORE_KEY, settings);
+  let settings = sanitize(gmGet(STORE_KEY, null));
+  diagnosticsEnabled = !!settings.debug;
+  const save = () => { diagnosticsEnabled = !!settings.debug; gmSet(STORE_KEY, settings); };
   // ===========================================================================
   // ② 样式引擎
   // ===========================================================================
@@ -2258,6 +2270,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       desc: '自定义样式与批量操作。批量操作会二次确认。',
       items: [
         { kind: 'switch', key: 'paused', label: '暂停脚本', desc: '临时移除全部注入效果（样式 / 列宽 / 九宫格 / 下载按钮），保留已保存的设置；也可用脚本菜单「暂停 / 恢复脚本」', search: '暂停 pause 恢复 resume 关闭 停用 disabled' },
+        { kind: 'switch', key: 'debug', label: '诊断日志', desc: '在控制台记录被降级的异常，并保留最近 30 条诊断；默认关闭，不采集页面内容', search: '诊断 debug 日志 报错 排查 异常' },
         { kind: 'switch', key: 'inlineVideo', label: '视频内嵌播放', desc: '实验项，失败自动降级', search: '视频 video 内嵌 inline 实验' },
         { kind: 'switch', key: 'defaultFollowing', label: '默认停在 Following', desc: '实验项，失败自动降级', search: 'following 正在关注 默认 实验' },
         { kind: 'css', key: 'customCss', label: '自定义 CSS', desc: '追加在脚本样式之后，留空即禁用', placeholder: '例如：.r-1habvwh { color: red; }', search: '自定义 css custom 样式 兜底' },
@@ -2884,10 +2897,13 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       applyVideoFitForArticle, clearVideoFit, unlockPrimaryInner, syncGridHosts,
       detectTheme, mediaNumFromUrl, cycleColPreset, isEditable, COL_PRESETS: COL_PRESETS.slice(),
       getSettings: () => deepCopy(settings),
+      diagnose,
+      getDiagnostics: () => diagnosticEntries.map(entry => Object.assign({}, entry)),
+      clearDiagnostics: () => { diagnosticEntries.length = 0; },
       tweetMeta, extractMedia, isPromoted, textWithEmoji, showHlsInfo,
       extractTweetCardData, wrapCardLines, renderTweetCardCanvas, shareTweetScreenshot,
       tick, scanNow: () => { try { scanDynamic(); } catch (e) { /* ignore */ } },
     });
   } catch (e) { /* ignore */ }
-  try { start(); } catch (e) { /* ignore */ }
+  try { start(); } catch (e) { diagnose('startup', e, true); }
 })();
