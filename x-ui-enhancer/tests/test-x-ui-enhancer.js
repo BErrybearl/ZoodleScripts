@@ -1,6 +1,6 @@
 'use strict';
 /**
- * x-ui-enhancer 0.5.11 离线测试（jsdom，零外部依赖，不联网）。
+ * x-ui-enhancer 0.5.12 离线测试（jsdom，零外部依赖，不联网）。
  *
  * 覆盖（不模拟完整 X 页面 DOM，只验证可纯逻辑判定的部分）：
  *   1) 元数据完整：@name/@namespace/@version/@author/@match/@run-at/@grant/@updateURL/@downloadURL/@noframes
@@ -76,7 +76,7 @@ function staticChecks() {
   const name = readMetaLine(CODE, 'name') || '';
   eq(/X UI Enhancer/.test(name), true, '@name 含 X UI Enhancer');
   eq(readMeta(CODE, 'namespace'), 'zoodle-scripts/x-ui-enhancer', '@namespace 为中性值 zoodle-scripts/x-ui-enhancer');
-  eq(readMeta(CODE, 'version'), '0.5.11', '@version 为 0.5.11');
+  eq(readMeta(CODE, 'version'), '0.5.12', '@version 为 0.5.12');
   const author = readMetaLine(CODE, 'author') || '';
   ok(author.length > 0, '@author 已声明');
   ok(!/workhub/i.test(author) && author.indexOf('开发') < 0, '@author 不含 WorkHub/个人署名', author);
@@ -98,9 +98,9 @@ function staticChecks() {
 
   // 脚本内版本号与 @version 一致
   const codeVer = (CODE.match(/const\s+VERSION\s*=\s*['"]([^'"]+)['"]/) || [])[1];
-  eq(codeVer, '0.5.11', '脚本内 const VERSION 为 0.5.11');
+  eq(codeVer, '0.5.12', '脚本内 const VERSION 为 0.5.12');
   eq(codeVer, readMeta(CODE, 'version'), '脚本内版本号与 @version 一致');
-  ok(CODE.indexOf('X UI Enhancer v0.5.11') >= 0, '头部注释版本为 v0.5.11');
+  ok(CODE.indexOf('X UI Enhancer v0.5.12') >= 0, '头部注释版本为 v0.5.12');
   ok(CODE.indexOf("diagnose('startup', e, true)") >= 0, 'v0.5.8：启动失败强制记录诊断');
 
   // 隐私：源码不含个人绝对路径 / WorkHub 字样
@@ -164,14 +164,14 @@ function staticChecks() {
   ok(CODE.indexOf('header[role="banner"]{ flex:1 0 var(--xui-nav-w, 275px) !important; min-width:0 !important; }') >= 0 &&
     CODE.indexOf('main[role="main"]{ flex:1 1 auto !important; min-width:0 !important; box-sizing:border-box !important; }') >= 0 &&
     CODE.indexOf('main[role="main"]{ flex-basis:calc(var(--xui-col, 900) * 1px + 350px) !important; }') >= 0,
-    'v0.5.11：三栏默认 header/main flex-basis 对称');
+    'v0.5.12：三栏默认 header/main flex-basis 对称');
   ok(CODE.indexOf('html.xui-hide-trends:not(.xui-route-search) header[role="banner"],\nhtml.xui-no-sidebar header[role="banner"]{ flex:0 0 var(--xui-nav-w, 275px) !important; width:var(--xui-nav-w, 275px) !important; }') >= 0 &&
     CODE.indexOf('padding-right:clamp(0px, calc(var(--xui-vw, 100vw) - var(--xui-nav-w, 275px) - var(--xui-col, 900) * 1px), var(--xui-nav-w, 275px)) !important;') >= 0,
-    'v0.5.11：隐藏右栏/无侧栏模式固定导航并写 clamp 右补偿');
+    'v0.5.12：隐藏右栏/无侧栏模式固定导航并写 clamp 右补偿');
   ok(CODE.indexOf('var(--xui-col, 900px)') < 0 &&
     CODE.indexOf('html.xui-hide-trends:not(.xui-route-search) [data-testid="sidebarColumn"],\nhtml.xui-no-sidebar [data-testid="sidebarColumn"],\nhtml.xui-hide-trends:not(.xui-route-search) .xui-sidebar-host,\nhtml.xui-no-sidebar .xui-sidebar-host{ display:none !important; }') >= 0 &&
     CODE.indexOf('html.xui-hide-trends:not(.xui-route-search) [data-testid="primaryColumn"],\nhtml.xui-no-sidebar [data-testid="primaryColumn"]{ margin-left:auto !important; margin-right:auto !important; }') >= 0,
-    'v0.5.11：--xui-col 为无单位数字，居中只对水平 margin 使用 auto');
+    'v0.5.12：--xui-col 为无单位数字，居中只对水平 margin 使用 auto');
   ok(/\[data-testid="primaryColumn"\] \[data-testid="tweetText"\][^{]*\{[^}]*zoom:var\(--xui-fs-main, 1\) !important;/.test(CODE),
     'v0.2.9：主列内容叶级缩放 --xui-fs-main');
   ok(CODE.indexOf('[data-testid="sidebarColumn"] [dir="auto"]:not([dir="auto"] [dir="auto"]){ zoom:var(--xui-fs-sidebar, 1) !important; }') >= 0,
@@ -273,7 +273,7 @@ function staticChecks() {
   ok(CODE.indexOf('height: auto !important; object-fit: contain !important;') < 0, 'v0.2.8：删除全局强制 contain');
   ok(CODE.indexOf('main[role="main"]{ justify-content:center') < 0 &&
     CODE.indexOf('html.xui-no-sidebar [data-testid="primaryColumn"]{ margin-left:auto !important; margin-right:auto !important; }') >= 0,
-    'v0.5.11：主列用 margin:auto 水平居中，不对 main 写 justify-content');
+    'v0.5.12：主列用 margin:auto 水平居中，不对 main 写 justify-content');
   ok(CODE.indexOf('html.xui-hide-topbar [data-testid="TopBarContainer"]{ position:static !important; }') >= 0,
     'v0.2.8：hideTopBar 改为 position:static（保留导航）');
   ok(CODE.indexOf('html.xui-hide-grok a[href="/i/grok"], html.xui-hide-grok a[href^="/i/grok"], html.xui-hide-grok [data-testid="grok"]') >= 0,
@@ -412,17 +412,17 @@ function staticChecks() {
     'v0.3.0：measureNavWidth 仅 navW > 0 才置已测，tick 开头重测');
   ok(CODE.indexOf('function hasVisibleSidebar') >= 0 && CODE.indexOf('function measureSidebarWidth') >= 0 &&
     CODE.indexOf('function layoutPadRight') >= 0,
-    'v0.5.11：含 hasVisibleSidebar / measureSidebarWidth / layoutPadRight 纯辅助函数');
+    'v0.5.12：含 hasVisibleSidebar / measureSidebarWidth / layoutPadRight 纯辅助函数');
   ok(CODE.indexOf("setVarCached(root.style, '--xui-nav-w'") >= 0 &&
     CODE.indexOf("setVarCached(root.style, '--xui-vw'") >= 0 &&
     CODE.indexOf("toggleClassCached(root, 'xui-no-sidebar'") >= 0 &&
     CODE.indexOf("if (hasPc) toggleClassCached(root, 'xui-no-sidebar', false);") >= 0,
-    'v0.5.11：--xui-nav-w / --xui-vw / xui-no-sidebar 已接入并受主列挂载守卫');
+    'v0.5.12：--xui-nav-w / --xui-vw / xui-no-sidebar 已接入并受主列挂载守卫');
   ok(CODE.indexOf('main[role="main"]{ justify-content:center') < 0 &&
     CODE.indexOf('html.xui-hide-trends .xui-wide-host{ flex-grow:1; }') < 0 &&
     CODE.indexOf("setProperty('width', value, 'important')") < 0 &&
     CODE.indexOf("setProperty('flex', '0 0 auto', 'important')") < 0,
-    'v0.5.11 红线：不依赖 main justify-content，不写主列/祖先内联 layout style');
+    'v0.5.12 红线：不依赖 main justify-content，不写主列/祖先内联 layout style');
   ok(CODE.indexOf('document.documentElement.clientWidth') >= 0 && CODE.indexOf('document.documentElement.clientHeight') >= 0,
     'v0.3.0：视口宽高优先 documentElement.clientWidth/clientHeight');
   ok(CODE.indexOf('if (!hostEl || !hostEl.isConnected || queueOverflowed)') >= 0,
@@ -481,6 +481,8 @@ function staticChecks() {
     'v0.5.11：截图取图多策略（GM→createImageBitmap→页面 fetch→crossOrigin img）与候选 URL 降级');
   ok(CODE.indexOf('up < 14') >= 0 && CODE.indexOf("csAr && csAr !== 'auto'") >= 0,
     'v0.5.11：九宫格祖先占位识别加深到 14 层并识别 computed aspect-ratio / min-height / 多余高度');
+  ok(CODE.indexOf('function sweepNarrowInner(pc)') >= 0 && CODE.indexOf('sweepNarrowInner(pc);') >= 0 && CODE.indexOf('inRange(cs.maxWidth, 560, 640)') >= 0 && CODE.indexOf('[role=\"menu\"]') >= 0,
+    'v0.5.12：个人主页头部按计算样式扫描无语义 600px 包装（限频，跳过推文单元/媒体/虚拟列表轨道）');
   ok(CODE.indexOf('剪贴板写入被拒绝，已改为保存 PNG') >= 0,
     'v0.3.0：剪贴板被拒 toast 文案');
   ok(CODE.indexOf('xui-inline-video') < 0, 'v0.3.0：删除死类 xui-inline-video');
@@ -491,7 +493,7 @@ function staticChecks() {
     CODE.indexOf('html.xui-no-sidebar .xui-wide-host{ flex-grow:1 !important; }') >= 0 &&
     CODE.indexOf("classList.contains('xui-sidebar-host')") >= 0 &&
     CODE.indexOf('div:has(') < 0,
-    'v0.5.11：隐藏右栏/无侧栏同时覆盖侧栏与 .xui-wide-host（不依赖 :has，搜索路由豁免）');
+    'v0.5.12：隐藏右栏/无侧栏同时覆盖侧栏与 .xui-wide-host（不依赖 :has，搜索路由豁免）');
   ok(CODE.indexOf('html.xui-no-border [data-testid="primaryColumn"] article, html.xui-no-border [data-testid="primaryColumn"] [data-testid="cellInnerDiv"]{ border-bottom-color:transparent !important; }') >= 0 &&
     CODE.indexOf('html.xui-no-border [data-testid="primaryColumn"] [data-testid="cellInnerDiv"] > div { border-bottom-color: transparent !important; }') >= 0 &&
     CODE.indexOf('border-bottom-color: transparent !important; border-color: transparent !important;') < 0,
@@ -633,7 +635,7 @@ async function main() {
   const api = win.__xuiEnhancer;
   ok(!!api && typeof api === 'object', 'window.__xuiEnhancer 已公开');
   ok(api && Object.isFrozen(api), '公开接口为冻结对象');
-  eq(api && api.version, '0.5.11', '__xuiEnhancer.version 为 0.5.11');
+  eq(api && api.version, '0.5.12', '__xuiEnhancer.version 为 0.5.12');
   eq(api && typeof api.getDiagnostics, 'function', 'v0.5.8：公开诊断读取接口');
   eq(api && typeof api.clearDiagnostics, 'function', 'v0.5.8：公开诊断清理接口');
   eq(api && api.getSettings().debug, false, 'v0.5.8：诊断日志默认关闭');
@@ -2109,10 +2111,10 @@ async function v028Runtime(api, win, sr, h) {
     'v0.5.0：样式表操作栏 425px 解除改用 .xui-act-group（零 :has）');
   ok(styleText.indexOf('html.xui-hide-trends:not(.xui-route-search) .xui-sidebar-host,') >= 0 &&
     styleText.indexOf('html.xui-no-sidebar .xui-sidebar-host{ display:none !important; }') >= 0,
-    'v0.5.11：样式表在 hideTrends 与无侧栏模式隐藏右栏（搜索路由豁免）');
+    'v0.5.12：样式表在 hideTrends 与无侧栏模式隐藏右栏（搜索路由豁免）');
   ok(styleText.indexOf('main[role="main"]{ justify-content:center') < 0 &&
     styleText.indexOf('html.xui-no-sidebar [data-testid="primaryColumn"]{ margin-left:auto !important; margin-right:auto !important; }') >= 0,
-    'v0.5.11：样式表以水平 margin:auto 居中主列');
+    'v0.5.12：样式表以水平 margin:auto 居中主列');
   ok(styleText.indexOf('html.xui-hide-topbar [data-testid="TopBarContainer"]{ position:static !important; }') >= 0,
     'v0.2.8：样式表 hideTopBar 用 position:static');
   ok(styleText.indexOf('display: none !important; }\nhtml.xui-no-border') < 0, 'v0.2.8：hideTopBar 不再 display:none');
@@ -4173,7 +4175,7 @@ async function v059Runtime(api, win, sr, h) {
   api.apply(); await wait(10);
 }
 
-// ===================== v0.5.11 回归 =====================
+// ===================== v0.5.12 回归 =====================
 async function v0510Runtime(api, win, sr, h) {
   const doc = win.document, root = doc.documentElement;
   const { wait } = h;
@@ -4205,14 +4207,14 @@ async function v0510Runtime(api, win, sr, h) {
   hdr.getBoundingClientRect = () => rect(400);
   nav.getBoundingClientRect = () => rect(270);
   api.measureNavWidth();
-  eq(root.style.getPropertyValue('--xui-nav-w'), '270px', 'v0.5.11：measureNavWidth 写入实测 --xui-nav-w');
+  eq(root.style.getPropertyValue('--xui-nav-w'), '270px', 'v0.5.12：measureNavWidth 写入实测 --xui-nav-w');
   hdr.remove();
   api.measureNavWidth();
-  eq(root.style.getPropertyValue('--xui-nav-w'), '275px', 'v0.5.11：未测到 nav 时 --xui-nav-w 回退 275px');
+  eq(root.style.getPropertyValue('--xui-nav-w'), '275px', 'v0.5.12：未测到 nav 时 --xui-nav-w 回退 275px');
   nav.getBoundingClientRect = () => rect(275);
   doc.body.appendChild(hdr);
   api.measureNavWidth();
-  eq(root.style.getPropertyValue('--xui-nav-w'), '275px', 'v0.5.11：恢复实测 275px 导航宽度');
+  eq(root.style.getPropertyValue('--xui-nav-w'), '275px', 'v0.5.12：恢复实测 275px 导航宽度');
 
   // (2) 侧栏可见性、宽度与 availableColWidth（含搜索页/隐藏侧栏/1024/下限）
   const pc = doc.createElement('div'); pc.setAttribute('data-testid', 'primaryColumn');
@@ -4222,82 +4224,82 @@ async function v0510Runtime(api, win, sr, h) {
   doc.body.appendChild(pc); doc.body.appendChild(side);
   setSwitch('hideTrends', false); setCol(900); api.apply();
 
-  ok(api.hasVisibleSidebar(), 'v0.5.11：默认三栏 hasVisibleSidebar 为 true');
-  eq(api.measureSidebarWidth(), 350, 'v0.5.11：measureSidebarWidth 取实测 350px');
-  eq(api.availableColWidth(1e9), 1920 - 275 - 350 - 16, 'v0.5.11：1920 可用列宽扣除可见侧栏 350 与 16 边距');
+  ok(api.hasVisibleSidebar(), 'v0.5.12：默认三栏 hasVisibleSidebar 为 true');
+  eq(api.measureSidebarWidth(), 350, 'v0.5.12：measureSidebarWidth 取实测 350px');
+  eq(api.availableColWidth(1e9), 1920 - 275 - 350 - 16, 'v0.5.12：1920 可用列宽扣除可见侧栏 350 与 16 边距');
   side.getBoundingClientRect = () => rect(600);
-  eq(api.measureSidebarWidth(), 350, 'v0.5.11：侧栏实测宽度 >500 时回退 350px');
+  eq(api.measureSidebarWidth(), 350, 'v0.5.12：侧栏实测宽度 >500 时回退 350px');
   side.getBoundingClientRect = () => rect(350);
 
   setSwitch('hideTrends', true);
-  ok(!api.hasVisibleSidebar(), 'v0.5.11：hideTrends=true 非搜索路由直接判定侧栏不可见');
-  eq(api.measureSidebarWidth(), 0, 'v0.5.11：侧栏不可见时 measureSidebarWidth 返回 0');
-  eq(api.availableColWidth(1e9), 1920 - 275 - 24, 'v0.5.11：无可见侧栏时 availableColWidth 保持 24px 边距');
+  ok(!api.hasVisibleSidebar(), 'v0.5.12：hideTrends=true 非搜索路由直接判定侧栏不可见');
+  eq(api.measureSidebarWidth(), 0, 'v0.5.12：侧栏不可见时 measureSidebarWidth 返回 0');
+  eq(api.availableColWidth(1e9), 1920 - 275 - 24, 'v0.5.12：无可见侧栏时 availableColWidth 保持 24px 边距');
 
   setPath('/search?q=v0510');
   api.apply();
-  ok(api.hasVisibleSidebar(), 'v0.5.11：/search 下 hideTrends 不隐藏既有侧栏');
-  eq(api.availableColWidth(1e9), 1279, 'v0.5.11：/search 有侧栏时可用宽度为 1279px');
+  ok(api.hasVisibleSidebar(), 'v0.5.12：/search 下 hideTrends 不隐藏既有侧栏');
+  eq(api.availableColWidth(1e9), 1279, 'v0.5.12：/search 有侧栏时可用宽度为 1279px');
   ok(root.classList.contains('xui-route-search') && !root.classList.contains('xui-no-sidebar'),
-    'v0.5.11：/search 有侧栏时 xui-route-search 生效且不切 xui-no-sidebar');
+    'v0.5.12：/search 有侧栏时 xui-route-search 生效且不切 xui-no-sidebar');
 
   setVw(1024);
-  eq(api.availableColWidth(1e9), 1024 - 275 - 350 - 16, 'v0.5.11：1024px 有侧栏时可用列宽为 383px');
+  eq(api.availableColWidth(1e9), 1024 - 275 - 350 - 16, 'v0.5.12：1024px 有侧栏时可用列宽为 383px');
   setVw(800);
-  eq(api.availableColWidth(1e9), 360, 'v0.5.11：有侧栏时 availableColWidth 下限 360px');
+  eq(api.availableColWidth(1e9), 360, 'v0.5.12：有侧栏时 availableColWidth 下限 360px');
   setVw(1920);
 
   side.style.display = 'none'; api.apply();
   ok(!api.hasVisibleSidebar() && root.classList.contains('xui-no-sidebar'),
-    'v0.5.11：搜索页无可见侧栏时启用 xui-no-sidebar');
+    'v0.5.12：搜索页无可见侧栏时启用 xui-no-sidebar');
   setVw(1024);
-  eq(api.availableColWidth(1e9), 1024 - 275 - 24, 'v0.5.11：1024px 无侧栏时可用列宽为 725px');
+  eq(api.availableColWidth(1e9), 1024 - 275 - 24, 'v0.5.12：1024px 无侧栏时可用列宽为 725px');
   setVw(700);
-  eq(api.availableColWidth(1e9), 480, 'v0.5.11：无侧栏时 availableColWidth 下限 480px');
+  eq(api.availableColWidth(1e9), 480, 'v0.5.12：无侧栏时 availableColWidth 下限 480px');
   setVw(1920);
   side.style.display = 'block'; api.apply();
   ok(api.hasVisibleSidebar() && !root.classList.contains('xui-no-sidebar'),
-    'v0.5.11：搜索页侧栏恢复可见后移除 xui-no-sidebar');
+    'v0.5.12：搜索页侧栏恢复可见后移除 xui-no-sidebar');
 
   setPath('/home'); setSwitch('hideTrends', false); api.apply();
   ok(api.hasVisibleSidebar() && !root.classList.contains('xui-no-sidebar'),
-    'v0.5.11：回 /home 且 hideTrends=false 时侧栏与三栏模式恢复');
+    'v0.5.12：回 /home 且 hideTrends=false 时侧栏与三栏模式恢复');
   side.style.display = 'none'; api.apply();
   ok(!api.hasVisibleSidebar() && root.classList.contains('xui-no-sidebar'),
-    'v0.5.11：默认路由手动无侧栏时启用 xui-no-sidebar');
-  eq(api.availableColWidth(1e9), 1920 - 275 - 24, 'v0.5.11：默认路由无侧栏时可用列宽按无侧栏公式');
+    'v0.5.12：默认路由手动无侧栏时启用 xui-no-sidebar');
+  eq(api.availableColWidth(1e9), 1920 - 275 - 24, 'v0.5.12：默认路由无侧栏时可用列宽按无侧栏公式');
   side.style.display = 'block'; api.apply();
-  ok(!root.classList.contains('xui-no-sidebar'), 'v0.5.11：默认路由恢复侧栏后移除 xui-no-sidebar');
+  ok(!root.classList.contains('xui-no-sidebar'), 'v0.5.12：默认路由恢复侧栏后移除 xui-no-sidebar');
 
   // (3) 未挂载 primaryColumn 时不误切 xui-no-sidebar
   pc.remove(); side.style.display = 'none'; setSwitch('hideTrends', true);
   ok(!root.classList.contains('xui-no-sidebar'),
-    'v0.5.11：primaryColumn 未挂载时 apply 不误切 xui-no-sidebar');
+    'v0.5.12：primaryColumn 未挂载时 apply 不误切 xui-no-sidebar');
   doc.body.appendChild(pc); api.apply();
   ok(root.classList.contains('xui-no-sidebar'),
-    'v0.5.11：primaryColumn 挂载后 apply 按 !hasVisibleSidebar 切 xui-no-sidebar');
+    'v0.5.12：primaryColumn 挂载后 apply 按 !hasVisibleSidebar 切 xui-no-sidebar');
   side.style.display = 'block'; setSwitch('hideTrends', false); api.apply();
   ok(!root.classList.contains('xui-no-sidebar') && root.classList.contains('xui-hide-trends') === false,
-    'v0.5.11：切换回有侧栏三栏后类状态正确');
+    'v0.5.12：切换回有侧栏三栏后类状态正确');
 
   // (4) layoutPadRight 纯函数
-  eq(api.layoutPadRight(1920, 275, 900), 275, 'v0.5.11：layoutPadRight 宽屏封顶 navW');
-  eq(api.layoutPadRight(1440, 275, 900), 265, 'v0.5.11：layoutPadRight 按剩余空间计算右补偿');
-  eq(api.layoutPadRight(1024, 275, 700), 49, 'v0.5.11：layoutPadRight 1024px 窄屏右补偿 49px');
-  eq(api.layoutPadRight(1024, 275, 900), 0, 'v0.5.11：layoutPadRight 空间不足时下限 0');
-  eq(api.layoutPadRight(NaN, 275, 900), 0, 'v0.5.11：layoutPadRight 非有限 vw 返回 0');
-  eq(api.layoutPadRight(1920, Infinity, 900), 0, 'v0.5.11：layoutPadRight 非有限 navW 返回 0');
-  eq(api.layoutPadRight(1920, 275, NaN), 0, 'v0.5.11：layoutPadRight 非有限 col 返回 0');
+  eq(api.layoutPadRight(1920, 275, 900), 275, 'v0.5.12：layoutPadRight 宽屏封顶 navW');
+  eq(api.layoutPadRight(1440, 275, 900), 265, 'v0.5.12：layoutPadRight 按剩余空间计算右补偿');
+  eq(api.layoutPadRight(1024, 275, 700), 49, 'v0.5.12：layoutPadRight 1024px 窄屏右补偿 49px');
+  eq(api.layoutPadRight(1024, 275, 900), 0, 'v0.5.12：layoutPadRight 空间不足时下限 0');
+  eq(api.layoutPadRight(NaN, 275, 900), 0, 'v0.5.12：layoutPadRight 非有限 vw 返回 0');
+  eq(api.layoutPadRight(1920, Infinity, 900), 0, 'v0.5.12：layoutPadRight 非有限 navW 返回 0');
+  eq(api.layoutPadRight(1920, 275, NaN), 0, 'v0.5.12：layoutPadRight 非有限 col 返回 0');
 
   // (5) apply / applyColumnWidth / resize 同步 --xui-vw 与 --xui-nav-w
   setVw(1440); api.measureNavWidth(); api.apply();
-  eq(root.style.getPropertyValue('--xui-vw'), '1440px', 'v0.5.11：apply 写入 --xui-vw');
-  eq(root.style.getPropertyValue('--xui-nav-w'), '275px', 'v0.5.11：apply 写入 --xui-nav-w');
+  eq(root.style.getPropertyValue('--xui-vw'), '1440px', 'v0.5.12：apply 写入 --xui-vw');
+  eq(root.style.getPropertyValue('--xui-nav-w'), '275px', 'v0.5.12：apply 写入 --xui-nav-w');
   setVw(1600); api.applyColumnWidth(900);
-  eq(root.style.getPropertyValue('--xui-vw'), '1600px', 'v0.5.11：applyColumnWidth 写入 --xui-vw');
-  eq(root.style.getPropertyValue('--xui-nav-w'), '275px', 'v0.5.11：applyColumnWidth 写入 --xui-nav-w');
+  eq(root.style.getPropertyValue('--xui-vw'), '1600px', 'v0.5.12：applyColumnWidth 写入 --xui-vw');
+  eq(root.style.getPropertyValue('--xui-nav-w'), '275px', 'v0.5.12：applyColumnWidth 写入 --xui-nav-w');
   setVw(1366); win.dispatchEvent(new win.Event('resize')); await wait(60);
-  eq(root.style.getPropertyValue('--xui-vw'), '1366px', 'v0.5.11：window resize 立即 rAF 同步 --xui-vw');
+  eq(root.style.getPropertyValue('--xui-vw'), '1366px', 'v0.5.12：window resize 立即 rAF 同步 --xui-vw');
   await wait(130);
 
   // (6) collectColDiag 的 centerOffset 与 updateColDiag 标题（不改 textContent 格式）
@@ -4306,19 +4308,19 @@ async function v0510Runtime(api, win, sr, h) {
   sr.querySelector('.xui-navitem[data-cat="width"]').click();
   pc.getBoundingClientRect = () => ({ width: 900, left: 522.3, right: 1422.3, top: 0, bottom: 20, height: 20 });
   const d = api.collectColDiag();
-  eq(d.centerOffset, 12.3, 'v0.5.11：collectColDiag centerOffset 保留 1 位小数');
+  eq(d.centerOffset, 12.3, 'v0.5.12：collectColDiag centerOffset 保留 1 位小数');
   api.apply();
   const diagBox = (sr.querySelector('[data-diag="colWidth"]') || { querySelector: () => null }).querySelector('.xui-diagval');
   ok(!!diagBox && diagBox.title.indexOf('居中偏差 12.3px') >= 0,
-    'v0.5.11：updateColDiag 在 title 追加居中偏差', diagBox && diagBox.title);
+    'v0.5.12：updateColDiag 在 title 追加居中偏差', diagBox && diagBox.title);
   ok(!!diagBox && diagBox.textContent.indexOf('居中偏差') < 0,
-    'v0.5.11：updateColDiag 不改变 textContent 格式');
+    'v0.5.12：updateColDiag 不改变 textContent 格式');
 
-  // (7) v0.5.11 红线：零 :has(、不写主列内联布局样式
+  // (7) v0.5.12 红线：零 :has(、不写主列内联布局样式
   ok(css().indexOf(':has(') < 0 && css().indexOf('main[role="main"]{ justify-content:center') < 0,
-    'v0.5.11 红线：CSS 不含 :has(，也不对 main 写 justify-content:center');
+    'v0.5.12 红线：CSS 不含 :has(，也不对 main 写 justify-content:center');
   ok(pc.style.width === '' && pc.style.marginLeft === '' && pc.style.marginRight === '' && pc.style.position === '',
-    'v0.5.11 红线：脚本不向 primaryColumn 写入内联布局 style');
+    'v0.5.12 红线：脚本不向 primaryColumn 写入内联布局 style');
 
   pc.remove(); side.remove(); hdr.remove();
   api.apply(); await wait(20);

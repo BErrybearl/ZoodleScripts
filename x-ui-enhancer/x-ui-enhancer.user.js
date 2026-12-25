@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X UI Enhancer · 放大字号 + 时间线 + 去噪 + 媒体下载
 // @namespace    zoodle-scripts/x-ui-enhancer
-// @version      0.5.11
+// @version      0.5.12
 // @description  放大 X/Twitter 字号、加宽时间线、行高与加粗、媒体自适应；三大去噪（推广/页面杂物/布局精简）；多图九宫格与媒体下载（点击下载时按需解析视频直链，零常驻监听）。右下角胶囊按钮就地展开分类式设置浮层（可拖动/可隐藏/记忆位置），实时生效并持久化，支持导出/导入。
 // @author       zoodle-scripts
 // @match        https://x.com/*
@@ -21,7 +21,7 @@
 // @noframes
 // ==/UserScript==
 /*
- * X UI Enhancer v0.5.11
+ * X UI Enhancer v0.5.12
  * 单文件用户脚本，分层结构：
  *   ① 常量与配置 Schema   ② 样式引擎   ③ 布局与主题   ④ 媒体解析与下载
  *   ⑤ 推文截图引擎        ⑥ DOM 增量引擎   ⑦ 声明式设置面板   ⑧ 路由与启动
@@ -32,7 +32,7 @@
  * 并在点击下载 / 截图时向 X 的 CDN 请求该媒体文件本身。
  */
 (function () {
-  'use strict'; const VERSION = '0.5.11'; const STORE_KEY = 'xui-settings-v2';
+  'use strict'; const VERSION = '0.5.12'; const STORE_KEY = 'xui-settings-v2';
   const CAT_IDS = ['read', 'width', 'denoise', 'media', 'advanced'];
   // ===========================================================================
   // ① 常量与配置 Schema
@@ -285,6 +285,30 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   }
   // 个人主页等深层 max-width:600px 容器解除：只从静态语义区域向上爬，绝不碰时间线虚拟列表行/轨道
   const INNER_SEEDS = 'section[role="region"], [data-testid="ScrollSnap-List"], [data-testid="UserProfileHeader_Items"]';
+  // 个人主页等非时间线区域：X 常把 max-width:600px / width:600px 写在没有语义标记的深层包装上，
+  // 种子爬升够不到；按计算样式扫描主列子树（剪掉推文单元 / 媒体 / 菜单弹层 / 虚拟列表轨道），仅个人主页类页面、限频执行
+  let lastNarrowSweep = 0;
+  function sweepNarrowInner(pc) {
+    try {
+      if (!pc || !pc.isConnected) return; const now = Date.now(); if (now - lastNarrowSweep < 500) return;
+      lastNarrowSweep = now; const pcW = pc.getBoundingClientRect().width; if (!(pcW > 660)) return;
+      if (!pc.querySelector('[data-testid="UserName"], [data-testid="UserDescription"], [data-testid="UserProfileHeader_Items"], [data-testid="ScrollSnap-List"]')) return;
+      const skip = '[data-testid="cellInnerDiv"], article[data-testid="tweet"], [role="menu"], [role="tooltip"], [role="dialog"]'; let budget = 600;
+      const inRange = (raw, lo, hi) => { const v = parseFloat(raw); return /px$/i.test(String(raw)) && isFinite(v) && v >= lo && v <= hi; };
+      const walk = (node, depth) => {
+        if (depth > 18) return;
+        for (const ch of node.children) {
+          if (budget-- <= 0) return; if (ch.nodeType !== 1) continue;
+          if (ch.matches(skip) || ch.matches(MEDIA_SEL) || ch.tagName === 'svg' || ch.tagName === 'SVG') continue;
+          const st = ch.style; if (st && st.height && /px$/.test(st.height) && /relative|absolute/.test(st.position || '')) continue; // 虚拟列表轨道
+          const cs = window.getComputedStyle(ch);
+          if (ch.classList && !ch.classList.contains('xui-wide-inner') && (inRange(cs.maxWidth, 560, 640) || inRange(cs.width, 590, 610)) && ch.parentElement && ch.parentElement.getBoundingClientRect().width > 640) ch.classList.add('xui-wide-inner');
+          walk(ch, depth + 1);
+        }
+      };
+      walk(pc, 0);
+    } catch (e) { /* ignore */ }
+  }
   function unlockPrimaryInner(scope) {
     try {
       const isPc = (n) => !!(n && n.matches && n.matches('[data-testid="primaryColumn"]'));
@@ -309,6 +333,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
         }
       }
       for (const pc of document.querySelectorAll('[data-testid="primaryColumn"]')) {
+        sweepNarrowInner(pc);
         for (const s of pc.querySelectorAll(INNER_SEEDS)) {
           const self = !(s.matches && s.matches('[data-testid="UserProfileHeader_Items"]'));
           markUp(s, pc, self);

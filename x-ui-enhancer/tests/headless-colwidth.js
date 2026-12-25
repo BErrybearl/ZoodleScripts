@@ -426,7 +426,8 @@ async function main() {
 
   // ⑦ 个人主页深层 max-width:600px 包装
   const prof = data.profile || {};
-  if (prof.wrapInner !== true) problems.push('个人主页深层 max-width:600px 包装未标 .xui-wide-inner');
+  if (!(prof.headW1 >= prof.colWidth - 2 && prof.headW2 >= prof.colWidth - 2)) problems.push('v0.5.12：个人主页头部无语义 600px 包装未拉宽：' + prof.headW1 + '/' + prof.headW2 + ' vs ' + prof.colWidth);
+if (prof.wrapInner !== true) problems.push('个人主页深层 max-width:600px 包装未标 .xui-wide-inner');
   if (prof.sectionInner !== true) problems.push('个人主页 section[role="region"] 自身未标 .xui-wide-inner');
   if (!num(prof.sectionW) || Math.abs(prof.sectionW - 1200) > 2) {
     problems.push('个人主页 section 自身 max-width:600px 未解除（应约 1200px）：' + prof.sectionW);
