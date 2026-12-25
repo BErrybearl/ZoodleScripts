@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X UI Enhancer · 放大字号 + 时间线 + 去噪 + 媒体下载
 // @namespace    zoodle-scripts/x-ui-enhancer
-// @version      0.5.12
+// @version      0.6.0
 // @description  放大 X/Twitter 字号、加宽时间线、行高与加粗、媒体自适应；三大去噪（推广/页面杂物/布局精简）；多图九宫格与媒体下载（点击下载时按需解析视频直链，零常驻监听）。右下角胶囊按钮就地展开分类式设置浮层（可拖动/可隐藏/记忆位置），实时生效并持久化，支持导出/导入。
 // @author       zoodle-scripts
 // @match        https://x.com/*
@@ -21,7 +21,7 @@
 // @noframes
 // ==/UserScript==
 /*
- * X UI Enhancer v0.5.12
+ * X UI Enhancer v0.6.0
  * 单文件用户脚本，分层结构：
  *   ① 常量与配置 Schema   ② 样式引擎   ③ 布局与主题   ④ 媒体解析与下载
  *   ⑤ 推文截图引擎        ⑥ DOM 增量引擎   ⑦ 声明式设置面板   ⑧ 路由与启动
@@ -32,7 +32,7 @@
  * 并在点击下载 / 截图时向 X 的 CDN 请求该媒体文件本身。
  */
 (function () {
-  'use strict'; const VERSION = '0.5.12'; const STORE_KEY = 'xui-settings-v2';
+  'use strict'; const VERSION = '0.6.0'; const STORE_KEY = 'xui-settings-v2';
   const CAT_IDS = ['read', 'width', 'denoise', 'media', 'advanced'];
   // ===========================================================================
   // ① 常量与配置 Schema
@@ -171,7 +171,7 @@ html.xui-video-floor [data-testid="primaryColumn"] article .xui-mg [data-testid=
 /* v0.5.10：三栏整体对称；隐藏右栏/无侧栏时用 margin:auto 水平居中，不依赖 main 的 flex-direction */
 header[role="banner"]{ flex:1 0 var(--xui-nav-w, 275px) !important; min-width:0 !important; }
 main[role="main"]{ flex:1 1 auto !important; min-width:0 !important; box-sizing:border-box !important; }
-main[role="main"]{ flex-basis:calc(var(--xui-col, 900) * 1px + 350px) !important; }
+main[role="main"]{ flex-basis:calc(var(--xui-col, 900) * 1px + var(--xui-sb-w, 350px)) !important; }
 html.xui-hide-trends:not(.xui-route-search) header[role="banner"],
 html.xui-no-sidebar header[role="banner"]{ flex:0 0 var(--xui-nav-w, 275px) !important; width:var(--xui-nav-w, 275px) !important; }
 html.xui-hide-trends:not(.xui-route-search) main[role="main"],
@@ -287,18 +287,21 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   const INNER_SEEDS = 'section[role="region"], [data-testid="ScrollSnap-List"], [data-testid="UserProfileHeader_Items"]';
   // 个人主页等非时间线区域：X 常把 max-width:600px / width:600px 写在没有语义标记的深层包装上，
   // 种子爬升够不到；按计算样式扫描主列子树（剪掉推文单元 / 媒体 / 菜单弹层 / 虚拟列表轨道），仅个人主页类页面、限频执行
-  let lastNarrowSweep = 0;
+  let lastNarrowSweep = 0, sweptPcPath = new WeakMap();
   function sweepNarrowInner(pc) {
     try {
-      if (!pc || !pc.isConnected) return; const now = Date.now(); if (now - lastNarrowSweep < 500) return;
+      if (!pc || !pc.isConnected) return;
+      const cur = currentUrl();
+      if (!layoutDirty && sweptPcPath.get(pc) === cur) return;
+      const now = Date.now(); if (now - lastNarrowSweep < 500) return;
       lastNarrowSweep = now; const pcW = pc.getBoundingClientRect().width; if (!(pcW > 660)) return;
       if (!pc.querySelector('[data-testid="UserName"], [data-testid="UserDescription"], [data-testid="UserProfileHeader_Items"], [data-testid="ScrollSnap-List"]')) return;
-      const skip = '[data-testid="cellInnerDiv"], article[data-testid="tweet"], [role="menu"], [role="tooltip"], [role="dialog"]'; let budget = 600;
+      const skip = '[data-testid="cellInnerDiv"], article[data-testid="tweet"], [role="menu"], [role="tooltip"], [role="dialog"]'; let budget = 150;
       const inRange = (raw, lo, hi) => { const v = parseFloat(raw); return /px$/i.test(String(raw)) && isFinite(v) && v >= lo && v <= hi; };
       const walk = (node, depth) => {
-        if (depth > 18) return;
+        if (depth > 12) return;
         for (const ch of node.children) {
-          if (budget-- <= 0) return; if (ch.nodeType !== 1) continue;
+          if (budget-- <= 0) return;
           if (ch.matches(skip) || ch.matches(MEDIA_SEL) || ch.tagName === 'svg' || ch.tagName === 'SVG') continue;
           const st = ch.style; if (st && st.height && /px$/.test(st.height) && /relative|absolute/.test(st.position || '')) continue; // 虚拟列表轨道
           const cs = window.getComputedStyle(ch);
@@ -306,7 +309,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
           walk(ch, depth + 1);
         }
       };
-      walk(pc, 0);
+      walk(pc, 0); if (budget > 0) sweptPcPath.set(pc, cur);
     } catch (e) { /* ignore */ }
   }
   function unlockPrimaryInner(scope) {
@@ -355,12 +358,14 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     if (root && root.style) setVarCached(root.style, '--xui-nav-w', `${navWidthCache || 275}px`);
     return navWidthCache;
   }
+  let lastSidebarW = 350, routeSettlingUntil = 0;
   const viewportW = () => attempt(() => document.documentElement.clientWidth || window.innerWidth || 0, window.innerWidth || 0);
   const viewportH = () => attempt(() => document.documentElement.clientHeight || window.innerHeight || 0, window.innerHeight || 0);
   function syncViewportVars(root) {
     if (!root || !root.style) return;
     setVarCached(root.style, '--xui-vw', `${viewportW()}px`);
     setVarCached(root.style, '--xui-nav-w', `${navWidthCache || 275}px`);
+    setVarCached(root.style, '--xui-sb-w', `${lastSidebarW || 350}px`);
   }
   function hasVisibleSidebar() {
     try {
@@ -379,9 +384,12 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       const sc = document.querySelector('[data-testid="sidebarColumn"]');
       if (sc) {
         const w = sc.getBoundingClientRect().width;
-        if (isFinite(w) && w > 0 && w <= 500) return w;
+        if (isFinite(w) && w > 0 && w <= 500) {
+          if (w >= 200) lastSidebarW = w;
+          return w;
+        }
       }
-      return 350;
+      return lastSidebarW || 350;
     } catch (e) { return 0; }
   }
   function layoutPadRight(vw, navW, colPx) {
@@ -487,10 +495,16 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       'xui-hide-grok': settings.hideGrokCallsMoney, 'xui-hide-search': settings.hideSearchBar,
       'xui-no-border': settings.noTimelineBorder, 'xui-route-search': isSearchRoute(),
     }; for (const k of Object.keys(cls)) toggleClassCached(root, k, cls[k]);
-    if (hasPc) toggleClassCached(root, 'xui-no-sidebar', false);
+    const hideSide = settings.hideTrends && !isSearchRoute();
+    const sc = !hideSide && hasPc ? document.querySelector('[data-testid="sidebarColumn"]') : null;
+    if (hasPc && sc && root.classList.contains('xui-no-sidebar')) toggleClassCached(root, 'xui-no-sidebar', false);
+    const sideVis = !hideSide && !!sc && hasVisibleSidebar();
     const colPx = currentColPx();
     syncViewportVars(root); setVarCached(root.style, '--xui-col', String(colPx));
-    if (hasPc) toggleClassCached(root, 'xui-no-sidebar', !hasVisibleSidebar());
+    if (hasPc) {
+      if (!sideVis && !hideSide && !sc && routeSettlingUntil > Date.now()) { /* 路由过渡期内暂不闪切无侧栏态 */ }
+      else toggleClassCached(root, 'xui-no-sidebar', !sideVis);
+    }
     if (wideDirty) markWideAncestors();
     toggleClassCached(root, 'xui-video-floor', colPx >= 750 && viewportH() >= 620); updateColDiag();
   }
@@ -553,6 +567,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     attempt(() => { for (const n of document.querySelectorAll('.xui-wide-host, .xui-sidebar-host, .xui-wide-inner')) n.classList.remove('xui-wide-host', 'xui-sidebar-host', 'xui-wide-inner'); });
     attempt(() => { clearVideoFit(document); hadVfit = new WeakSet(); });
     attempt(() => resetInjected()); lastVars = {}; lastClass = {};
+    routeSettlingUntil = 0; sweptPcPath = new WeakMap();
     attempt(() => { if (styleEl) styleEl.textContent = ''; lastCss = null; });
   }
   function setPaused(v) {
@@ -1314,6 +1329,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     if (isFloatEvent(e)) { cancelFloatHide(); return; }
     const hit = mediaHitFromTarget(e.target);
     if (!hit) { if (activeBox) scheduleFloatHide(); return; }
+    if (hit.box === activeBox && el.floatDl && !el.floatDl.hidden) { cancelFloatHide(); return; }
     const rect = hit.box.getBoundingClientRect(); if (!(rect.width > 20 && rect.height > 20)) { if (activeBox) scheduleFloatHide(); return; }
     cancelFloatHide();
     try { ensureHost(); } catch (err) { /* ignore */ }
@@ -1689,17 +1705,21 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
         if (anc.querySelector && anc.querySelector(stopSel)) break;
         if (!(anc.matches && anc.matches(MEDIA_SEL))) {
           const inlinePb = anc.style && anc.style.paddingBottom;
-          let cs = null; try { cs = window.getComputedStyle(anc); } catch (e) { /* ignore */ }
-          const padB = parseFloat(inlinePb || (cs && cs.paddingBottom) || '0');
-          let pos = child && child.style && child.style.position;
-          if (!pos && child) { try { pos = window.getComputedStyle(child).position; } catch (e) { /* ignore */ } }
-          const ownPos = (anc.style && anc.style.position) || (cs && cs.position) || '';
-          const ox = (anc.style && (anc.style.overflowX || anc.style.overflow)) || (cs && cs.overflowX) || '';
-          const tf = (anc.style && anc.style.transform) || (cs && cs.transform) || '';
           const fixedH = !!(anc.style && anc.style.height && anc.style.height !== 'auto');
           const fixedAr = !!(anc.style && anc.style.aspectRatio && anc.style.aspectRatio !== 'auto');
+          const inlinePos = (anc.style && anc.style.position) || '';
+          const childInlinePos = (child && child.style && child.style.position) || '';
+          if (fixedH || fixedAr || inlinePos === 'absolute' || childInlinePos === 'absolute' ||
+            (inlinePb && parseFloat(inlinePb) > 0)) { anc.classList.add('xui-mg-host'); child = anc; anc = anc.parentElement; up++; continue; }
+          let cs = null; try { cs = window.getComputedStyle(anc); } catch (e) { /* ignore */ }
+          const padB = parseFloat(inlinePb || (cs && cs.paddingBottom) || '0');
+          let pos = childInlinePos;
+          if (!pos && child) { try { pos = window.getComputedStyle(child).position; } catch (e) { /* ignore */ } }
+          const ownPos = inlinePos || (cs && cs.position) || '';
+          const ox = (anc.style && (anc.style.overflowX || anc.style.overflow)) || (cs && cs.overflowX) || '';
+          const tf = (anc.style && anc.style.transform) || (cs && cs.transform) || '';
           const csAr = (cs && cs.aspectRatio) || '', csMinH = cs ? parseFloat(cs.minHeight) : 0;
-          if (fixedH || fixedAr || (csAr && csAr !== 'auto') || (isFinite(csMinH) && csMinH > 0) || (isFinite(padB) && padB > 0) || extraHeightOver(anc, child) || pos === 'absolute' || ownPos === 'absolute' ||
+          if ((csAr && csAr !== 'auto') || (isFinite(csMinH) && csMinH > 0) || (isFinite(padB) && padB > 0) || extraHeightOver(anc, child) || pos === 'absolute' || ownPos === 'absolute' ||
             /auto|scroll/i.test(ox) || (/translate|matrix/i.test(tf) && tf !== 'none')) anc.classList.add('xui-mg-host');
         }
         child = anc; anc = anc.parentElement; up++;
@@ -2050,11 +2070,17 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       const e = /\.(png|webp|gif|jpe?g)(?=$|[?#])/i.exec(u) || /[?&]format=(png|webp|gif|jpe?g)/i.exec(u);
       return e ? 'image/' + e[1].toLowerCase().replace('jpg', 'jpeg') : '';
     };
+    const activeReqs = new Set();
+    const abortAll = () => {
+      for (const req of activeReqs) { try { if (req && isFn(req.abort)) req.abort(); } catch (e) { /* ignore */ } }
+      activeReqs.clear();
+    };
     const viaGM = (u) => new Promise((resolve) => {
       if (!isFn(GM_xmlhttpRequest)) { resolve(null); return; }
-      let settled = false; const finish = (r) => { if (!settled) { settled = true; resolve(r); } };
+      let settled = false, req = null;
+      const finish = (r) => { if (!settled) { settled = true; if (req) activeReqs.delete(req); resolve(r); } };
       try {
-        GM_xmlhttpRequest({ method: 'GET', url: u, responseType: 'arraybuffer', timeout: 8000,
+        req = GM_xmlhttpRequest({ method: 'GET', url: u, responseType: 'arraybuffer', timeout: 8000,
           onload: (res) => {
             try {
               const ok = res && (res.status === 0 || (res.status >= 200 && res.status < 300)) && res.response;
@@ -2064,6 +2090,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
             } catch (e) { diagnose('shot-gm-decode', e); finish(null); }
           },
           onerror: () => { diagnose('shot-gm-error', u); finish(null); }, ontimeout: () => { diagnose('shot-gm-timeout', u); finish(null); }, onabort: () => finish(null) });
+        if (req && !settled) activeReqs.add(req);
       } catch (e) { diagnose('shot-gm-throw', e); finish(null); }
     });
     const viaFetch = (u) => {
@@ -2083,8 +2110,8 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     let cancelled = false; const step = (fn) => (r) => (usable(r) || cancelled ? r : fn());
     const attemptOne = (u) => (cancelled ? Promise.resolve(null) : viaGM(u).then(step(() => viaFetch(u))).then(step(() => loadUrl(u, false))).then((r) => (usable(r) ? r : null)));
     const run = candidates.reduce((p, u) => p.then((got) => (usable(got) ? got : attemptOne(u))), Promise.resolve(null));
-    let dl = 0; const deadline = new Promise((resolve) => { dl = setTimeout(() => { cancelled = true; resolve(null); }, 22000); });
-    return Promise.race([run, deadline]).then((r) => { clearTimeout(dl); cancelled = true; if (!usable(r)) diagnose('shot-image-failed', src); return usable(r) ? r : null; }, () => { clearTimeout(dl); cancelled = true; return null; });
+    let dl = 0; const deadline = new Promise((resolve) => { dl = setTimeout(() => { cancelled = true; abortAll(); resolve(null); }, 22000); });
+    return Promise.race([run, deadline]).then((r) => { clearTimeout(dl); cancelled = true; abortAll(); if (!usable(r)) diagnose('shot-image-failed', src); return usable(r) ? r : null; }, () => { clearTimeout(dl); cancelled = true; abortAll(); return null; });
   }
   // 圆角矩形：优先 ctx.roundRect，缺失时用轻量 arcTo 兜底
   function addRoundRect(ctx, x, y, w, h, r) {
@@ -2218,6 +2245,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       const data = extractTweetCardData(article), urls = [data.avatarUrl || '', ...(data.images || [])];
       return Promise.all(urls.map((u) => (u ? fetchImageAsBitmap(u) : Promise.resolve(null)))).then((results) => {
         const loaded = { avatar: results[0] || null, images: results.slice(1), hasVideo: !!data.hasVideo }, canvas = renderTweetCardCanvas(data, loaded);
+        for (const bmp of [loaded.avatar, ...loaded.images]) { try { if (bmp && isFn(bmp.close)) bmp.close(); } catch (e) { /* ignore */ } }
         return new Promise((resolve, reject) => {
           try {
             if (canvas && isFn(canvas.toBlob)) canvas.toBlob((blob) => { if (blob) resolve(blob); else reject(new Error('toBlob returned empty')); }, 'image/png');
@@ -2314,6 +2342,10 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
         try {
           if (!n || n.nodeType !== 1 || !n.isConnected || isOwnInjectedNode(n)) continue;
           const tag = n.tagName, tid = n.getAttribute('data-testid'), role = n.getAttribute('role');
+          if (!n.firstElementChild && !tid && !role && tag !== 'ARTICLE' && tag !== 'HEADER') {
+            const leafArt = n.closest && n.closest('article[data-testid="tweet"]'); if (leafArt) arts.add(leafArt);
+            continue;
+          }
           if (tid === 'primaryColumn') sawPrimary = true; else if (tid === 'sidebarColumn') sawSidebar = true;
           else if (tid === 'tweet' && tag === 'ARTICLE') arts.add(n);
           else if (tid === 'tweetPhoto' || tid === 'videoPlayer' || tid === 'videoComponent') boxes.add(n);
@@ -2579,35 +2611,52 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     if (!hlsBox || !hlsBox.isConnected) { hlsBox = document.createElement('div'); hlsBox.className = 'xui-hlsinfo'; wrap.appendChild(hlsBox); }
     return hlsBox;
   }
-  function showHlsInfo(url, desc) {
+  function renderHlsModal(title, desc, url, btnsHtml, toastMsg, fallbackMsg, selectInput) {
     try {
       const box = ensureHlsBox();
-      if (!box) { toast('该视频为 HLS 流式，m3u8 直链：' + url); return; }
-      box.__xuiMeta = null; box.__xuiIdx = 0; box.__xuiBtn = null;
-      box.innerHTML = '<div class="xui-hlstitle">该视频是流式（HLS），没有直连 mp4</div><div class="xui-hlsdesc">' + esc(desc || '可用 ffmpeg / Gopeed / N_m3u8DL-RE 等外部工具下载下面的 m3u8；或复制到播放器。') + '</div><div class="xui-hlsrow"><input class="xui-hlsurl" type="text" readonly spellcheck="false"><button class="xui-btn xui-hlscopy" type="button">复制</button><button class="xui-btn xui-hlscmd" type="button">复制 ffmpeg 命令</button><button class="xui-btn xui-hlsclose" type="button">关闭</button></div>';
-      const inp = box.querySelector('.xui-hlsurl'); if (inp) { inp.value = url; try { inp.focus(); inp.select(); } catch (e) { /* ignore */ } }
-      toast('该视频为 HLS，已给出 m3u8 直链');
-    } catch (e) { try { toast('该视频为流式 HLS，m3u8 直链：' + url); } catch (e2) { /* ignore */ } }
+      if (!box) { if (fallbackMsg) toast(fallbackMsg); return null; }
+      box.__xuiMeta = null; box.__xuiIdx = 0; box.__xuiBtn = null; box.__xuiUrl = '';
+      box.innerHTML = `<div class="xui-hlstitle">${esc(title)}</div><div class="xui-hlsdesc">${esc(desc)}</div><div class="xui-hlsrow"><input class="xui-hlsurl" type="text" readonly spellcheck="false"><button class="xui-btn xui-hlscopy" type="button">复制</button>${btnsHtml}<button class="xui-btn xui-hlsclose" type="button">关闭</button></div>`;
+      const inp = box.querySelector('.xui-hlsurl');
+      if (inp) { inp.value = url; if (selectInput) { try { inp.focus(); inp.select(); } catch (e) { /* ignore */ } } }
+      if (toastMsg) toast(toastMsg);
+      return box;
+    } catch (e) { if (fallbackMsg) try { toast(fallbackMsg); } catch (e2) { /* ignore */ } return null; }
+  }
+  function showHlsInfo(url, desc) {
+    renderHlsModal(
+      '该视频是流式（HLS），没有直连 mp4',
+      desc || '可用 ffmpeg / Gopeed / N_m3u8DL-RE 等外部工具下载下面的 m3u8；或复制到播放器。',
+      url,
+      '<button class="xui-btn xui-hlscmd" type="button">复制 ffmpeg 命令</button>',
+      '该视频为 HLS，已给出 m3u8 直链',
+      '该视频为 HLS 流式，m3u8 直链：' + url,
+      true
+    );
   }
   function showUrlFallback(url, reason) {
-    try {
-      const box = ensureHlsBox();
-      const safe = safeMediaUrl(url) || '';
-      if (!box) { toast('下载失败：' + (reason || '') + '，直链：' + url); return; }
-      box.__xuiMeta = null; box.__xuiIdx = 0; box.__xuiBtn = null;
-      box.innerHTML = '<div class="xui-hlstitle">下载失败，已保留直链</div><div class="xui-hlsdesc">' + esc(reason || '无法自动保存，请复制直链或手动打开下载。') + '</div><div class="xui-hlsrow"><input class="xui-hlsurl" type="text" readonly spellcheck="false"><button class="xui-btn xui-hlscopy" type="button">复制</button>' + (safe ? '<a class="xui-btn xui-hlsopen" target="_blank" rel="noopener" href="' + esc(safe) + '">打开链接</a>' : '') + '<button class="xui-btn xui-hlsclose" type="button">关闭</button></div>';
-      const inp = box.querySelector('.xui-hlsurl'); if (inp) inp.value = url;
-    } catch (e) { /* ignore */ }
+    const safe = safeMediaUrl(url) || '';
+    renderHlsModal(
+      '下载失败，已保留直链',
+      reason || '无法自动保存，请复制直链或手动打开下载。',
+      url,
+      safe ? '<a class="xui-btn xui-hlsopen" target="_blank" rel="noopener" href="' + esc(safe) + '">打开链接</a>' : '',
+      '',
+      '下载失败：' + (reason || '') + '，直链：' + url,
+      false
+    );
   }
   function showHlsAudioChoice(masterUrl, meta, idx, btn) {
-    try {
-      const box = ensureHlsBox();
-      if (!box) { toast('该 HLS 为音画分离流，master：' + masterUrl); return; }
-      box.__xuiMeta = meta; box.__xuiIdx = idx; box.__xuiBtn = btn; box.__xuiUrl = masterUrl;
-      box.innerHTML = '<div class="xui-hlstitle">该视频是音画分离（独立音频轨）</div><div class="xui-hlsdesc">为避免静默产出无声视频，请用下面最高清 master m3u8 配合外部工具下载；也可只下载视频轨（无音频）。</div><div class="xui-hlsrow"><input class="xui-hlsurl" type="text" readonly spellcheck="false"><button class="xui-btn xui-hlscopy" type="button">复制</button><button class="xui-btn xui-hlscmd" type="button">复制 ffmpeg 命令</button><button class="xui-btn xui-hlsvideodl" type="button">仅下载视频轨</button><button class="xui-btn xui-hlsclose" type="button">关闭</button></div>';
-      const inp = box.querySelector('.xui-hlsurl'); if (inp) { inp.value = masterUrl; try { inp.focus(); inp.select(); } catch (e) { /* ignore */ } }
-      toast('HLS 为音画分离流，已给出 master 与选项');
-    } catch (e) { /* ignore */ }
+    const box = renderHlsModal(
+      '该视频是音画分离（独立音频轨）',
+      '为避免静默产出无声视频，请用下面最高清 master m3u8 配合外部工具下载；也可只下载视频轨（无音频）。',
+      masterUrl,
+      '<button class="xui-btn xui-hlscmd" type="button">复制 ffmpeg 命令</button><button class="xui-btn xui-hlsvideodl" type="button">仅下载视频轨</button>',
+      'HLS 为音画分离流，已给出 master 与选项',
+      '该 HLS 为音画分离流，master：' + masterUrl,
+      true
+    );
+    if (box) { box.__xuiMeta = meta; box.__xuiIdx = idx; box.__xuiBtn = btn; box.__xuiUrl = masterUrl; }
   }
   function startHlsVideoOnlyDownload(url, meta, idx, btn) {
     if (typeof GM_xmlhttpRequest !== 'function') { showHlsInfo(url); return; }
@@ -3019,10 +3068,11 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   function onRoute() {
     try {
       clearRouteRechecks();
+      routeSettlingUntil = Date.now() + 250;
       if (routePending) { routeDirty = true; return; }
       routePending = raf(() => {
         routePending = 0; reconcileRoute(); clearRouteRechecks();
-        for (const delay of [150, 400, 900]) {
+        for (const delay of [150, 450]) {
           const id = setTimeout(() => { routeRechecks = routeRechecks.filter((x) => x !== id); try { reconcileRoute(); } catch (e) { /* ignore */ } }, delay);
           routeRechecks.push(id);
         }

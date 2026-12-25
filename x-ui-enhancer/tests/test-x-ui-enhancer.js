@@ -76,7 +76,7 @@ function staticChecks() {
   const name = readMetaLine(CODE, 'name') || '';
   eq(/X UI Enhancer/.test(name), true, '@name 含 X UI Enhancer');
   eq(readMeta(CODE, 'namespace'), 'zoodle-scripts/x-ui-enhancer', '@namespace 为中性值 zoodle-scripts/x-ui-enhancer');
-  eq(readMeta(CODE, 'version'), '0.5.12', '@version 为 0.5.12');
+  eq(readMeta(CODE, 'version'), '0.6.0', '@version 为 0.6.0');
   const author = readMetaLine(CODE, 'author') || '';
   ok(author.length > 0, '@author 已声明');
   ok(!/workhub/i.test(author) && author.indexOf('开发') < 0, '@author 不含 WorkHub/个人署名', author);
@@ -98,9 +98,9 @@ function staticChecks() {
 
   // 脚本内版本号与 @version 一致
   const codeVer = (CODE.match(/const\s+VERSION\s*=\s*['"]([^'"]+)['"]/) || [])[1];
-  eq(codeVer, '0.5.12', '脚本内 const VERSION 为 0.5.12');
+  eq(codeVer, '0.6.0', '脚本内 const VERSION 为 0.6.0');
   eq(codeVer, readMeta(CODE, 'version'), '脚本内版本号与 @version 一致');
-  ok(CODE.indexOf('X UI Enhancer v0.5.12') >= 0, '头部注释版本为 v0.5.12');
+  ok(CODE.indexOf('X UI Enhancer v0.6.0') >= 0, '头部注释版本为 v0.6.0');
   ok(CODE.indexOf("diagnose('startup', e, true)") >= 0, 'v0.5.8：启动失败强制记录诊断');
 
   // 隐私：源码不含个人绝对路径 / WorkHub 字样
@@ -163,8 +163,8 @@ function staticChecks() {
     'v0.2.9：primaryColumn 宽度纯 CSS min(--xui-col, 100%)');
   ok(CODE.indexOf('header[role="banner"]{ flex:1 0 var(--xui-nav-w, 275px) !important; min-width:0 !important; }') >= 0 &&
     CODE.indexOf('main[role="main"]{ flex:1 1 auto !important; min-width:0 !important; box-sizing:border-box !important; }') >= 0 &&
-    CODE.indexOf('main[role="main"]{ flex-basis:calc(var(--xui-col, 900) * 1px + 350px) !important; }') >= 0,
-    'v0.5.12：三栏默认 header/main flex-basis 对称');
+    CODE.indexOf('main[role="main"]{ flex-basis:calc(var(--xui-col, 900) * 1px + var(--xui-sb-w, 350px)) !important; }') >= 0,
+    'v0.6.0：三栏默认 header/main flex-basis 对称（引用实测 --xui-sb-w）');
   ok(CODE.indexOf('html.xui-hide-trends:not(.xui-route-search) header[role="banner"],\nhtml.xui-no-sidebar header[role="banner"]{ flex:0 0 var(--xui-nav-w, 275px) !important; width:var(--xui-nav-w, 275px) !important; }') >= 0 &&
     CODE.indexOf('padding-right:clamp(0px, calc(var(--xui-vw, 100vw) - var(--xui-nav-w, 275px) - var(--xui-col, 900) * 1px), var(--xui-nav-w, 275px)) !important;') >= 0,
     'v0.5.12：隐藏右栏/无侧栏模式固定导航并写 clamp 右补偿');
@@ -416,8 +416,8 @@ function staticChecks() {
   ok(CODE.indexOf("setVarCached(root.style, '--xui-nav-w'") >= 0 &&
     CODE.indexOf("setVarCached(root.style, '--xui-vw'") >= 0 &&
     CODE.indexOf("toggleClassCached(root, 'xui-no-sidebar'") >= 0 &&
-    CODE.indexOf("if (hasPc) toggleClassCached(root, 'xui-no-sidebar', false);") >= 0,
-    'v0.5.12：--xui-nav-w / --xui-vw / xui-no-sidebar 已接入并受主列挂载守卫');
+    CODE.indexOf("if (hasPc && sc && root.classList.contains('xui-no-sidebar')) toggleClassCached(root, 'xui-no-sidebar', false);") >= 0,
+    'v0.6.0：--xui-nav-w / --xui-vw / xui-no-sidebar 已接入并受主列挂载守卫（零冗余删类回流）');
   ok(CODE.indexOf('main[role="main"]{ justify-content:center') < 0 &&
     CODE.indexOf('html.xui-hide-trends .xui-wide-host{ flex-grow:1; }') < 0 &&
     CODE.indexOf("setProperty('width', value, 'important')") < 0 &&
@@ -635,7 +635,7 @@ async function main() {
   const api = win.__xuiEnhancer;
   ok(!!api && typeof api === 'object', 'window.__xuiEnhancer 已公开');
   ok(api && Object.isFrozen(api), '公开接口为冻结对象');
-  eq(api && api.version, '0.5.12', '__xuiEnhancer.version 为 0.5.12');
+  eq(api && api.version, '0.6.0', '__xuiEnhancer.version 为 0.6.0');
   eq(api && typeof api.getDiagnostics, 'function', 'v0.5.8：公开诊断读取接口');
   eq(api && typeof api.clearDiagnostics, 'function', 'v0.5.8：公开诊断清理接口');
   eq(api && api.getSettings().debug, false, 'v0.5.8：诊断日志默认关闭');
@@ -2805,8 +2805,8 @@ async function v051Runtime(api, win, sr, h) {
   const styleText = (doc.getElementById('xui-style') || {}).textContent || '';
 
   // ① 路由：/search 切词与 Tab 参数（仅 search 变化）也触发 onRoute 并同步 xui-route-search
-  ok(CODE.indexOf('function reconcileRoute') >= 0 && CODE.indexOf('[150, 400, 900]') >= 0,
-    'v0.5.6：onRoute 抽出 reconcileRoute 并安排 150/400/900ms 三次轻量复查');
+  ok(CODE.indexOf('function reconcileRoute') >= 0 && CODE.indexOf('[150, 450]') >= 0,
+    'v0.6.0：onRoute 抽出 reconcileRoute 并安排 150/450ms 两次轻量复查');
   let routeEv = 0;
   const onLoc = () => { routeEv += 1; };
   win.addEventListener('xui:locationchange', onLoc);
@@ -3114,16 +3114,16 @@ async function v052Runtime(api, win, sr, h) {
   // ④ routeRechecks 定时器：计入 getRouteTimerCount，onRoute/teardownPaused/pagehide 清理
   api.onRoute();
   await wait(40);
-  eq(api.getRouteTimerCount(), 3, 'v0.5.6：getRouteTimerCount 包含三次 routeRechecks');
+  eq(api.getRouteTimerCount(), 2, 'v0.6.0：getRouteTimerCount 包含两次 routeRechecks');
   api.onRoute();
   eq(api.getRouteTimerCount(), 1, 'v0.5.2：onRoute 入口清理旧 routeRechecks 后仅剩新 rAF');
   await wait(40);
-  eq(api.getRouteTimerCount(), 3, 'v0.5.6：新 routeRechecks 已排入');
+  eq(api.getRouteTimerCount(), 2, 'v0.6.0：新 routeRechecks 已排入');
   win.dispatchEvent(new win.Event('pagehide'));
   eq(api.getRouteTimerCount(), 0, 'v0.5.2：pagehide 清理全部 routeRechecks');
   api.onRoute();
   await wait(40);
-  eq(api.getRouteTimerCount(), 3, 'v0.5.6：再次排入三次复查');
+  eq(api.getRouteTimerCount(), 2, 'v0.6.0：再次排入两次复查');
   api.teardownPaused();
   eq(api.getRouteTimerCount(), 0, 'v0.5.2：teardownPaused 清理全部 routeRechecks');
   await wait(960);
@@ -4321,6 +4321,28 @@ async function v0510Runtime(api, win, sr, h) {
     'v0.5.12 红线：CSS 不含 :has(，也不对 main 写 justify-content:center');
   ok(pc.style.width === '' && pc.style.marginLeft === '' && pc.style.marginRight === '' && pc.style.position === '',
     'v0.5.12 红线：脚本不向 primaryColumn 写入内联布局 style');
+
+  // (8) v0.6.0 布局防跳动、热路径优化、边界修复与精简重构回归
+  ok(css().indexOf('scrollbar-gutter:stable') < 0, 'v0.6.0：不强制全局 scrollbar-gutter:stable，避免无滚动条/叠层滚动条下偏左 7.5px');
+  ok(root.style.getPropertyValue('--xui-sb-w') === '350px', 'v0.6.0：syncViewportVars 写入 --xui-sb-w');
+  ok(CODE.indexOf('bmp.close()') >= 0, 'v0.6.0：截图渲染后释放 ImageBitmap 显存');
+  ok(CODE.indexOf('const activeReqs = new Set()') >= 0 && CODE.indexOf('req.abort()') >= 0,
+    'v0.6.0：fetchImageAsBitmap 超时真正 abort 在途 GM 请求');
+  ok(CODE.indexOf('function renderHlsModal(') >= 0, 'v0.6.0：合并 HLS/直链/音画分离弹窗模板辅助');
+  ok(CODE.indexOf('if (budget > 0) sweptPcPath.set(pc, cur);') >= 0, 'v0.6.0：sweepNarrowInner 仅在种子存在且未耗尽预算时缓存');
+  api.setPaused(true);
+  eq(root.style.getPropertyValue('--xui-sb-w'), '', 'v0.6.0：teardownPaused 清理 --xui-sb-w');
+  eq(root.style.getPropertyValue('--xui-vw'), '', 'v0.6.0：teardownPaused 清理 --xui-vw');
+  eq(root.style.getPropertyValue('--xui-nav-w'), '', 'v0.6.0：teardownPaused 清理 --xui-nav-w');
+  ok(!root.classList.contains('xui-no-sidebar'), 'v0.6.0：teardownPaused 清理 xui-no-sidebar');
+  api.setPaused(false);
+  // 路由过渡期防闪跳：onRoute() 后 250ms 内侧栏短暂缺失时不立刻切 xui-no-sidebar
+  api.onRoute(); await wait(25);
+  side.remove(); api.apply();
+  ok(!root.classList.contains('xui-no-sidebar'), 'v0.6.0：路由过渡期内侧栏短暂缺失不闪跳 xui-no-sidebar');
+  await wait(260);
+  api.apply();
+  ok(root.classList.contains('xui-no-sidebar'), 'v0.6.0：过渡期结束后真实无侧栏才切换 xui-no-sidebar');
 
   pc.remove(); side.remove(); hdr.remove();
   api.apply(); await wait(20);
