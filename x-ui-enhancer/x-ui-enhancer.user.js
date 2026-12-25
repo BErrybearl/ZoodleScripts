@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X UI Enhancer · 放大字号 + 时间线 + 去噪 + 媒体下载
 // @namespace    zoodle-scripts/x-ui-enhancer
-// @version      0.5.10
+// @version      0.5.11
 // @description  放大 X/Twitter 字号、加宽时间线、行高与加粗、媒体自适应；三大去噪（推广/页面杂物/布局精简）；多图九宫格与媒体下载（点击下载时按需解析视频直链，零常驻监听）。右下角胶囊按钮就地展开分类式设置浮层（可拖动/可隐藏/记忆位置），实时生效并持久化，支持导出/导入。
 // @author       zoodle-scripts
 // @match        https://x.com/*
@@ -21,7 +21,7 @@
 // @noframes
 // ==/UserScript==
 /*
- * X UI Enhancer v0.5.10
+ * X UI Enhancer v0.5.11
  * 单文件用户脚本，分层结构：
  *   ① 常量与配置 Schema   ② 样式引擎   ③ 布局与主题   ④ 媒体解析与下载
  *   ⑤ 推文截图引擎        ⑥ DOM 增量引擎   ⑦ 声明式设置面板   ⑧ 路由与启动
@@ -32,7 +32,7 @@
  * 并在点击下载 / 截图时向 X 的 CDN 请求该媒体文件本身。
  */
 (function () {
-  'use strict'; const VERSION = '0.5.10'; const STORE_KEY = 'xui-settings-v2';
+  'use strict'; const VERSION = '0.5.11'; const STORE_KEY = 'xui-settings-v2';
   const CAT_IDS = ['read', 'width', 'denoise', 'media', 'advanced'];
   // ===========================================================================
   // ① 常量与配置 Schema
@@ -132,7 +132,7 @@ article[data-testid="tweet"] .xui-act-group { max-width:none !important; width:1
 /* 媒体自适应：不侵入 X 媒体 DOM，视频自然填满容器 */
 [data-testid="tweetPhoto"] img{ max-width:100% !important; }[data-testid="videoPlayer"] video, [data-testid="videoComponent"] video{ width:100% !important; height:100% !important; max-width:100% !important; max-height:none !important; object-fit:contain !important; }:fullscreen video, :-webkit-full-screen video, video:fullscreen, video:-webkit-full-screen, :fullscreen [data-testid="videoPlayer"] video, :-webkit-full-screen [data-testid="videoPlayer"] video, :fullscreen [data-testid="videoComponent"] video, :-webkit-full-screen [data-testid="videoComponent"] video{ max-width:none !important; max-height:none !important; width:100% !important; height:100% !important; object-fit:contain !important; }[data-testid="videoPlayer"]:fullscreen, [data-testid="videoPlayer"]:-webkit-full-screen, [data-testid="videoComponent"]:fullscreen, [data-testid="videoComponent"]:-webkit-full-screen, :fullscreen [data-testid="videoPlayer"], :-webkit-full-screen [data-testid="videoPlayer"], :fullscreen [data-testid="videoComponent"], :-webkit-full-screen [data-testid="videoComponent"]{ width:100% !important; height:100% !important; max-width:100% !important; max-height:100% !important; min-width:0 !important; }
 /* 宽列单视频可读宽度保底（由 JS 切换根类，非全屏） */
-.xui-video-floor [data-testid="primaryColumn"] article [data-testid="videoComponent"]:not(:fullscreen){ min-width:340px !important; max-width:100% !important; }
+.xui-video-floor [data-testid="primaryColumn"] article [data-testid="videoComponent"]:not(:fullscreen){ min-width:min(340px, 100%) !important; max-width:100% !important; }
 /* 视频 / 混排媒体舞台：把随宽度无界放大的 padding-bottom 占比占位换成有界 aspect-ratio 舞台（不写 position/display，不用 :has） */
 .xui-vhost{ padding-top:0 !important; padding-bottom:0 !important; width:100% !important; max-width:100% !important; min-width:0 !important; height:auto !important; min-height:0 !important; aspect-ratio:var(--xui-vr, 16 / 9) !important; max-height:min(560px, 68vh) !important; overflow:hidden !important; box-sizing:border-box !important; }
 .xui-vchain{ width:100% !important; max-width:100% !important; min-width:0 !important; height:100% !important; max-height:100% !important; min-height:0 !important; aspect-ratio:auto !important; margin-left:0 !important; margin-right:0 !important; }
@@ -1641,12 +1641,24 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       return true;
     } catch (e) { return false; }
   }
+  // 祖先仅包裹当前子链（其余兄弟均不占流内高度）却比子链高出 >8px：说明有占位高度，需要清零
+  function extraHeightOver(anc, child) {
+    try {
+      if (!anc || !child || !anc.children) return false;
+      for (const s of anc.children) {
+        if (s === child) continue; const cs = window.getComputedStyle(s);
+        if (cs.display === 'none' || cs.position === 'absolute' || cs.position === 'fixed') continue;
+        if (s.getBoundingClientRect().height > 0) return false;
+      }
+      return anc.getBoundingClientRect().height > child.getBoundingClientRect().height + 8;
+    } catch (e) { return false; }
+  }
   // 向上遍历至 article（不限深度）：外层比例占位盒清零并中和中间 absolute 祖先，保证宫格留在文档流不盖操作栏
   function syncGridHosts(container, art) {
     try {
       let anc = container.parentElement, child = container, up = 0;
       const stopSel = '[data-testid="tweetText"], [data-testid="User-Name"], [data-testid="reply"], [role="group"]';
-      while (anc && anc !== art && up < 8) {
+      while (anc && anc !== art && up < 14) {
         // 关键：祖先自身或其内部包含推文正文 / 用户名 / 操作栏就停止，绝不爬出纯媒体子树
         if (anc.matches && anc.matches(stopSel)) break;
         if (anc.querySelector && anc.querySelector(stopSel)) break;
@@ -1661,7 +1673,8 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
           const tf = (anc.style && anc.style.transform) || (cs && cs.transform) || '';
           const fixedH = !!(anc.style && anc.style.height && anc.style.height !== 'auto');
           const fixedAr = !!(anc.style && anc.style.aspectRatio && anc.style.aspectRatio !== 'auto');
-          if (fixedH || fixedAr || (isFinite(padB) && padB > 0) || pos === 'absolute' || ownPos === 'absolute' ||
+          const csAr = (cs && cs.aspectRatio) || '', csMinH = cs ? parseFloat(cs.minHeight) : 0;
+          if (fixedH || fixedAr || (csAr && csAr !== 'auto') || (isFinite(csMinH) && csMinH > 0) || (isFinite(padB) && padB > 0) || extraHeightOver(anc, child) || pos === 'absolute' || ownPos === 'absolute' ||
             /auto|scroll/i.test(ox) || (/translate|matrix/i.test(tf) && tf !== 'none')) anc.classList.add('xui-mg-host');
         }
         child = anc; anc = anc.parentElement; up++;
@@ -1989,25 +2002,64 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     } catch (e2) { /* ignore */ }
     return lines;
   }
-  // 仅在点击截图时拉取头像/媒体 blob，避开画布污染；失败回退 null
+  // 仅在点击截图时拉取头像/媒体，避开画布污染；多策略 + 多候选 URL 逐级回退，全部失败才回 null（v0.5.11）
   function fetchImageAsBitmap(url) {
     const src = String(url == null ? '' : url); if (!src) return Promise.resolve(null);
+    const usable = (r) => !!(r && (r.naturalWidth || r.width));
     const loadUrl = (obj, revoke) => new Promise((resolve) => {
       const img = new Image(); let done = false, timer = 0;
       const finish = (r) => { if (done) return; done = true; if (timer) clearTimeout(timer); if (revoke) { try { URL.revokeObjectURL(obj); } catch (e) { /* ignore */ } } resolve(r); };
-      timer = setTimeout(() => finish(null), 8000); img.onload = () => finish(img); img.onerror = () => finish(null);
+      timer = setTimeout(() => { finish(null); try { img.src = ''; } catch (e) { /* ignore */ } }, 8000); img.onload = () => finish(img); img.onerror = () => finish(null);
       try { if (revoke) img.decoding = 'async'; else img.crossOrigin = 'anonymous'; img.src = obj; } catch (e) { finish(null); }
     });
     const loadBlob = (blob) => { let obj = ''; try { obj = URL.createObjectURL(blob); } catch (e) { return Promise.resolve(null); } return loadUrl(obj, true); };
-    if (!isFn(GM_xmlhttpRequest)) return loadUrl(src, false);
-    return new Promise((resolve) => {
+    // blob → ImageBitmap（不受页面 CSP img-src / blob: 限制，不污染画布）；不可用或失败再退回 objectURL + <img>
+    const decodeBlob = (blob) => {
+      if (!blob || !(blob.size > 0)) return Promise.resolve(null);
+      const viaUrl = () => loadBlob(blob);
+      if (typeof createImageBitmap !== 'function') return viaUrl();
+      return Promise.resolve().then(() => createImageBitmap(blob)).then((bmp) => (usable(bmp) ? bmp : viaUrl()), viaUrl);
+    };
+    const typeOf = (headers, u) => {
+      const m = /content-type:\s*([^\r\n;]+)/i.exec(String(headers || '')); if (m && /^image\//i.test(m[1].trim())) return m[1].trim();
+      const e = /\.(png|webp|gif|jpe?g)(?=$|[?#])/i.exec(u) || /[?&]format=(png|webp|gif|jpe?g)/i.exec(u);
+      return e ? 'image/' + e[1].toLowerCase().replace('jpg', 'jpeg') : '';
+    };
+    const viaGM = (u) => new Promise((resolve) => {
+      if (!isFn(GM_xmlhttpRequest)) { resolve(null); return; }
       let settled = false; const finish = (r) => { if (!settled) { settled = true; resolve(r); } };
       try {
-        GM_xmlhttpRequest({ method: 'GET', url: src, responseType: 'blob', timeout: 8000,
-          onload: (res) => { try { if (res && res.status >= 200 && res.status < 300 && res.response) loadBlob(res.response).then(finish, () => finish(null)); else finish(null); } catch (e) { finish(null); } },
-          onerror: () => finish(null), ontimeout: () => finish(null), onabort: () => finish(null) });
-      } catch (e) { finish(null); }
+        GM_xmlhttpRequest({ method: 'GET', url: u, responseType: 'arraybuffer', timeout: 8000,
+          onload: (res) => {
+            try {
+              const ok = res && (res.status === 0 || (res.status >= 200 && res.status < 300)) && res.response;
+              if (!ok) { diagnose('shot-gm-status', 'HTTP ' + (res && res.status) + ' ' + u); finish(null); return; }
+              const buf = res.response, blob = buf instanceof Blob ? buf : new Blob([buf], { type: typeOf(res.responseHeaders, u) });
+              decodeBlob(blob).then(finish, () => finish(null));
+            } catch (e) { diagnose('shot-gm-decode', e); finish(null); }
+          },
+          onerror: () => { diagnose('shot-gm-error', u); finish(null); }, ontimeout: () => { diagnose('shot-gm-timeout', u); finish(null); }, onabort: () => finish(null) });
+      } catch (e) { diagnose('shot-gm-throw', e); finish(null); }
     });
+    const viaFetch = (u) => {
+      if (typeof fetch !== 'function') return Promise.resolve(null);
+      let ctl = null, timer = 0; try { ctl = typeof AbortController === 'function' ? new AbortController() : null; } catch (e) { ctl = null; }
+      if (ctl) timer = setTimeout(() => { try { ctl.abort(); } catch (e) { /* ignore */ } }, 8000);
+      return Promise.resolve().then(() => fetch(u, { mode: 'cors', credentials: 'omit', cache: 'force-cache', signal: ctl ? ctl.signal : undefined }))
+        .then((r) => (r && r.ok ? r.blob() : null)).then((b) => decodeBlob(b))
+        .catch((e) => { diagnose('shot-fetch', e); return null; }).then((r) => { if (timer) clearTimeout(timer); return r; });
+    };
+    // 候选：先试请求的（最高清）地址，再逐级降到 X 一定存在的较小尺寸，避免个别原图 / 400x400 404 时整张图缺失
+    const candidates = []; const push = (u) => { if (u && candidates.indexOf(u) < 0) candidates.push(u); };
+    push(src);
+    if (/_400x400(?=\.|\?|$)/i.test(src)) { push(src.replace(/_400x400(?=\.|\?|$)/i, '_bigger')); push(src.replace(/_400x400(?=\.|\?|$)/i, '_normal')); }
+    if (/[?&]name=orig\b/i.test(src)) { push(src.replace(/([?&]name=)orig\b/i, '$1large')); push(src.replace(/([?&]name=)orig\b/i, '$1medium')); push(src.replace(/([?&]name=)orig\b/i, '$1small')); }
+    if (/^(data|blob):/i.test(src)) return loadUrl(src, false).then((r) => (usable(r) ? r : null));
+    let cancelled = false; const step = (fn) => (r) => (usable(r) || cancelled ? r : fn());
+    const attemptOne = (u) => (cancelled ? Promise.resolve(null) : viaGM(u).then(step(() => viaFetch(u))).then(step(() => loadUrl(u, false))).then((r) => (usable(r) ? r : null)));
+    const run = candidates.reduce((p, u) => p.then((got) => (usable(got) ? got : attemptOne(u))), Promise.resolve(null));
+    let dl = 0; const deadline = new Promise((resolve) => { dl = setTimeout(() => { cancelled = true; resolve(null); }, 22000); });
+    return Promise.race([run, deadline]).then((r) => { clearTimeout(dl); cancelled = true; if (!usable(r)) diagnose('shot-image-failed', src); return usable(r) ? r : null; }, () => { clearTimeout(dl); cancelled = true; return null; });
   }
   // 圆角矩形：优先 ctx.roundRect，缺失时用轻量 arcTo 兜底
   function addRoundRect(ctx, x, y, w, h, r) {

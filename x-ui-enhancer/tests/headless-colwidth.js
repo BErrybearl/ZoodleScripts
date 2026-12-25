@@ -626,7 +626,7 @@ async function main() {
 
   // ②b v0.5.0：宽列单视频宽度保底 >= 340px，非全屏视频无 75vh 限高
   if (data.videoFloorClass !== true) problems.push('列宽 1200 时 html 未带 .xui-video-floor');
-  if (String(data.wideVideoMinWidth) !== '340px') {
+  if (!/^(340px|min\(340px, 100%\))$/.test(String(data.wideVideoMinWidth))) {
     problems.push('宽列 videoComponent min-width 应为 340px：' + data.wideVideoMinWidth);
   }
   if (!num(data.wideVideoWidth) || data.wideVideoWidth < 340) {
