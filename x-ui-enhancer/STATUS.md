@@ -2,9 +2,10 @@
 
 ## 当前
 
-- 版本：[x-ui-enhancer.user.js](x-ui-enhancer.user.js) **0.5.12**（约 3,130 行）。用法见 [README.md](README.md)。
-- 0.5.12：个人主页头部无语义 max-width/width:600px 深层包装按计算样式扫描解除（sweepNarrowInner，限频 500ms，只扫头部静态区，跳过推文单元/媒体/虚拟列表轨道）。\n- 0.5.11：截图取图改多策略回退（GM arraybuffer→createImageBitmap→页面 fetch→跨域 img，候选 URL 降级，22s 总超时可取消），修复头像与配图缺失；宽列视频保底改 `min(340px,100%)` 修复窄容器右侧被裁；九宫格祖先占位识别加深到 14 层并识别 computed aspect-ratio/min-height/多余高度，修复宫格下方空白。\n- 0.5.10：修复时间流整体偏右问题——默认三栏统一 `header`/`main` 的 `flex-basis` 并在 `availableColWidth` 中扣除可见侧栏宽度，1024–2560px 全程左右对称、零横向溢出；隐藏右栏或无侧栏（`xui-no-sidebar`）时固定 `header` 宽、对 `main` 施加 `clamp(0px, vw - nav - col, nav)` 右补偿内边距，并用 `margin:auto` 兼容行/列向 flex 实现屏幕精确水平居中（宽屏偏差 0px，窄屏平滑退让）；同步 `--xui-nav-w`/`--xui-vw` 并在诊断 tooltip 追加居中偏差。保持零常驻监听、零 `:has()`、零容器级 `zoom`、零媒体盒 `position` 写入。
-- 离线测试：`tests/test-x-ui-enhancer.js` **1065/0**（全仓 **1235/0**）；`tests/headless-colwidth.js`（无头 Edge CDP）**PASS**：17 组多视口布局（1024/1280/1440/1920/2560px × 三栏/隐藏右栏/列向 `main`/搜索页/无侧栏）全部零溢出，隐藏右栏与无侧栏宽屏居中偏差 0px、三栏左右留白完全对称。
+- 版本：[x-ui-enhancer.user.js](x-ui-enhancer.user.js) **0.6.0**（约 3,180 行）。用法见 [README.md](README.md)。
+- 0.6.0：缓存实测侧栏宽 `--xui-sb-w` 替代硬编码 350px，消除路由切换期间 `xui-no-sidebar` 无条件删类双回流，增加 250ms 路由过渡防闪跳护栏；`sweepNarrowInner` 改 `WeakMap` 缓存（仅种子挂载且预算未耗尽时写入，深度 12/预算 150），`flushAddedNodes` 叶节点快速剪枝，`onMediaPointerOver` 同盒早退，`syncGridHosts` 内联短路，`onRoute` 复查减为 2 次（150/450ms）；截图渲染后调用 `ImageBitmap.close()`，取图超时真正 `abort()` 在途 GM 请求；HLS/直链/音画分离弹窗合并为 `renderHlsModal`。保持零常驻监听、零 `:has()`、零容器级 `zoom`、零媒体盒 `position` 写入。
+- 0.5.10–0.5.12：修复时间流偏右与三栏对称居中、截图头像与配图多策略降级取图、宽列视频保底 `min(340px,100%)`、九宫格占位盒识别加深及个人主页无语义 600px 深层包装兜底拉宽。
+- 离线测试：`tests/test-x-ui-enhancer.js` **1077/0**（全仓 **1247/0**）；`tests/headless-colwidth.js`（无头 Edge CDP）**PASS**：17 组多视口布局零溢出，宽屏居中偏差 0px、三栏左右留白完全对称。
 
 ## 决定与约束
 
@@ -15,4 +16,4 @@
 
 ## 待办
 
-- 真机验证 v0.5.10：在 Edge 中刷新并更新到 v0.5.10，分别检查开启/关闭「隐藏右侧趋势栏」及个人主页、搜索页下时间流是否水平居中、无横向溢出。
+- 真机验证 v0.6.0：在 Edge 中更新到 v0.6.0，切换首页 / 个人主页 / 搜索页，确认主时间流与侧边栏位置稳定不跳动、滚动流畅、截图头像与配图正常显示。
