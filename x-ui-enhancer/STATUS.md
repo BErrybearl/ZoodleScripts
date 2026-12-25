@@ -2,10 +2,10 @@
 
 ## 当前
 
-- 版本：[x-ui-enhancer.user.js](x-ui-enhancer.user.js) **0.6.0**（约 3,180 行）。用法见 [README.md](README.md)。
-- 0.6.0：缓存实测侧栏宽 `--xui-sb-w` 替代硬编码 350px，消除路由切换期间 `xui-no-sidebar` 无条件删类双回流，增加 250ms 路由过渡防闪跳护栏；`sweepNarrowInner` 改 `WeakMap` 缓存（仅种子挂载且预算未耗尽时写入，深度 12/预算 150），`flushAddedNodes` 叶节点快速剪枝，`onMediaPointerOver` 同盒早退，`syncGridHosts` 内联短路，`onRoute` 复查减为 2 次（150/450ms）；截图渲染后调用 `ImageBitmap.close()`，取图超时真正 `abort()` 在途 GM 请求；HLS/直链/音画分离弹窗合并为 `renderHlsModal`。保持零常驻监听、零 `:has()`、零容器级 `zoom`、零媒体盒 `position` 写入。
-- 0.5.10–0.5.12：修复时间流偏右与三栏对称居中、截图头像与配图多策略降级取图、宽列视频保底 `min(340px,100%)`、九宫格占位盒识别加深及个人主页无语义 600px 深层包装兜底拉宽。
-- 离线测试：`tests/test-x-ui-enhancer.js` **1077/0**（全仓 **1247/0**）；`tests/headless-colwidth.js`（无头 Edge CDP）**PASS**：17 组多视口布局零溢出，宽屏居中偏差 0px、三栏左右留白完全对称。
+- 版本：[x-ui-enhancer.user.js](x-ui-enhancer.user.js) **0.6.1**（约 3,300 行）。用法见 [README.md](README.md)。
+- 0.6.1：新增 `layoutOffset`（-400~400px，默认 0）与纯函数 `computeLayoutOffsets()`，支持三栏（`--xui-off-l/r`）与单栏居中（`--xui-pad-l/r`）精确水平平移、自动限幅零溢出、零页面 `transform`；设置面板「宽度与布局」新增滑块、快捷档位（偏左 -120 / 默认居中 0 / 垂直标签 +100 / 右移 +180）与「可视化拖动对齐」（顶部 HUD 手柄 + 中线参考线 + 重置/取消/保存 + Enter/Esc）。
+- 0.6.0：缓存 `--xui-sb-w` 替代硬编码 350px，消除路由切换 `xui-no-sidebar` 双回流并增加 250ms 过渡护栏；`sweepNarrowInner` 改 `WeakMap` 缓存、`flushAddedNodes` 叶节点剪枝、`onMediaPointerOver` 早退、`syncGridHosts` 内联短路、`onRoute` 复查减为 150/450ms；截图释放 `ImageBitmap.close()`、取图超时 `abort()` 在途 GM 请求；合并 HLS 弹窗模板 `renderHlsModal`。
+- 离线测试：`tests/test-x-ui-enhancer.js` **1101/0**（全仓 **1271/0**）；`tests/headless-colwidth.js`（无头 Edge CDP）**PASS**：19 组多视口布局零溢出，三栏 `+100px` 与隐藏右栏 `+120px` 位移误差均为 0px。
 
 ## 决定与约束
 
@@ -16,4 +16,4 @@
 
 ## 待办
 
-- 真机验证 v0.6.0：在 Edge 中更新到 v0.6.0，切换首页 / 个人主页 / 搜索页，确认主时间流与侧边栏位置稳定不跳动、滚动流畅、截图头像与配图正常显示。
+- 真机验证 v0.6.1：在 Edge 垂直标签栏环境下打开「宽度与布局 → 可视化拖动对齐」或点「垂直标签 +100」，确认对齐顺手、保存后跨页面稳定且无横向溢出。
