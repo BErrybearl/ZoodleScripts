@@ -124,12 +124,14 @@ async function runLayoutPhase(send) {
       { name: 'search-with-sidebar-1920', vw: 1920, vh: 1080, hideTrends: true, colWidth: 900, sidebarVisible: true, mainColumn: false, searchRoute: true },
       { name: 'search-no-sidebar-1920', vw: 1920, vh: 1080, hideTrends: true, colWidth: 900, sidebarVisible: false, mainColumn: false, searchRoute: true },
       { name: 'no-sidebar-1920', vw: 1920, vh: 1080, hideTrends: false, colWidth: 900, sidebarVisible: false, mainColumn: false, searchRoute: false },
+      { name: 'three-col-1920-off100', vw: 1920, vh: 1080, hideTrends: false, colWidth: 900, layoutOffset: 100, sidebarVisible: true, mainColumn: false, searchRoute: false },
+      { name: 'hidden-wide-1920-off120', vw: 1920, vh: 1080, hideTrends: true, colWidth: 900, layoutOffset: 120, sidebarVisible: true, mainColumn: false, searchRoute: false },
     ];
     const viewports = [];
     for (const sc of scenarios) {
       await send('Emulation.setDeviceMetricsOverride', { width: sc.vw, height: sc.vh, deviceScaleFactor: 1, mobile: false });
       await sleep(40);
-      await cdpEval(send, `(function(){var h=window.__xuiLayoutHooks;h.reset();h.setColWidth(${sc.colWidth});h.setHideTrends(${sc.hideTrends});h.setSidebarVisible(${sc.sidebarVisible});h.setMainColumn(${sc.mainColumn});h.setSearchRoute(${sc.searchRoute});return true;})()`);
+      await cdpEval(send, `(function(){var h=window.__xuiLayoutHooks;h.reset();h.setColWidth(${sc.colWidth});h.setHideTrends(${sc.hideTrends});h.setSidebarVisible(${sc.sidebarVisible});h.setMainColumn(${sc.mainColumn});h.setSearchRoute(${sc.searchRoute});h.setLayoutOffset(${sc.layoutOffset || 0});return true;})()`);
       await sleep(100);
       const measured = await cdpEval(send, 'window.__xuiMeasureLayout()');
       viewports.push(Object.assign({ name: sc.name, expectVw: sc.vw, expectCol: sc.colWidth, mainColumn: sc.mainColumn, searchRoute: sc.searchRoute, sidebarVisible: sc.sidebarVisible }, measured || {}));
@@ -883,7 +885,7 @@ if (prof.wrapInner !== true) problems.push('个人主页深层 max-width:600px �
   }
 
   for (const row of layoutRows) {
-    if (!/^three-col-/.test(row.name)) continue;
+    if (!/^three-col-/.test(row.name) || /-off\d+$/.test(row.name)) continue;
     if (!row.nav || !row.pc || !row.sidebar) { problems.push(row.name + ' 缺少 nav/pc/sidebar 几何'); continue; }
     if (!num(row.leftMargin) || !num(row.rightMargin) || Math.abs(row.leftMargin - row.rightMargin) > 2) {
       problems.push(row.name + ' 三栏整体未左右对称：left=' + row.leftMargin + ', right=' + row.rightMargin);
@@ -894,7 +896,7 @@ if (prof.wrapInner !== true) problems.push('个人主页深层 max-width:600px �
   }
 
   for (const row of layoutRows) {
-    if (!/^(hidden-wide|hidden-column|hidden-narrow)-/.test(row.name)) continue;
+    if (!/^(hidden-wide|hidden-column|hidden-narrow)-/.test(row.name) || /-off\d+$/.test(row.name)) continue;
     const expectCol = parseFloat(row.colVar);
     if (!row.nav || !row.pc) { problems.push(row.name + ' 缺少 nav/pc 几何'); continue; }
     if (row.sidebarDisplay !== 'none') problems.push(row.name + ' 隐藏模式侧栏仍可见：' + row.sidebarDisplay);
@@ -946,6 +948,21 @@ if (prof.wrapInner !== true) problems.push('个人主页深层 max-width:600px �
         hasNoSidebar: plainNoSide.hasNoSidebar, sidebarDisplay: plainNoSide.sidebarDisplay,
         centerOffset: plainNoSide.pcCenterOffset
       }));
+    }
+  }
+  const threeBase = mustLayout('three-col-1920');
+  const threeOff100 = mustLayout('three-col-1920-off100');
+  if (threeBase && threeOff100) {
+    const dlNav = threeOff100.leftMargin - threeBase.leftMargin;
+    const dlPc = threeOff100.pcCenterOffset - threeBase.pcCenterOffset;
+    if (Math.abs(dlNav - 100) > 2 || Math.abs(dlPc - 100) > 2 || !num(threeOff100.overflow) || threeOff100.overflow > 1) {
+      problems.push('v0.6.1 三栏 layoutOffset=+100 位移异常：dlNav=' + dlNav + ', dlPc=' + dlPc + ', overflow=' + threeOff100.overflow);
+    }
+  }
+  const hidOff120 = mustLayout('hidden-wide-1920-off120');
+  if (hidOff120) {
+    if (!num(hidOff120.pcCenterOffset) || Math.abs(hidOff120.pcCenterOffset - 120) > 2 || !num(hidOff120.overflow) || hidOff120.overflow > 1) {
+      problems.push('v0.6.1 隐藏右栏 layoutOffset=+120 居中偏移异常：centerOffset=' + hidOff120.pcCenterOffset + ', overflow=' + hidOff120.overflow);
     }
   }
 

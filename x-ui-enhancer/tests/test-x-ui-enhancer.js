@@ -76,7 +76,7 @@ function staticChecks() {
   const name = readMetaLine(CODE, 'name') || '';
   eq(/X UI Enhancer/.test(name), true, '@name 含 X UI Enhancer');
   eq(readMeta(CODE, 'namespace'), 'zoodle-scripts/x-ui-enhancer', '@namespace 为中性值 zoodle-scripts/x-ui-enhancer');
-  eq(readMeta(CODE, 'version'), '0.6.0', '@version 为 0.6.0');
+  eq(readMeta(CODE, 'version'), '0.6.1', '@version 为 0.6.1');
   const author = readMetaLine(CODE, 'author') || '';
   ok(author.length > 0, '@author 已声明');
   ok(!/workhub/i.test(author) && author.indexOf('开发') < 0, '@author 不含 WorkHub/个人署名', author);
@@ -98,9 +98,9 @@ function staticChecks() {
 
   // 脚本内版本号与 @version 一致
   const codeVer = (CODE.match(/const\s+VERSION\s*=\s*['"]([^'"]+)['"]/) || [])[1];
-  eq(codeVer, '0.6.0', '脚本内 const VERSION 为 0.6.0');
+  eq(codeVer, '0.6.1', '脚本内 const VERSION 为 0.6.1');
   eq(codeVer, readMeta(CODE, 'version'), '脚本内版本号与 @version 一致');
-  ok(CODE.indexOf('X UI Enhancer v0.6.0') >= 0, '头部注释版本为 v0.6.0');
+  ok(CODE.indexOf('X UI Enhancer v0.6.1') >= 0, '头部注释版本为 v0.6.1');
   ok(CODE.indexOf("diagnose('startup', e, true)") >= 0, 'v0.5.8：启动失败强制记录诊断');
 
   // 隐私：源码不含个人绝对路径 / WorkHub 字样
@@ -161,13 +161,14 @@ function staticChecks() {
   ok(/\[data-testid="primaryColumn"\]\{[^}]*width:min\(calc\(var\(--xui-col, 900\) \* 1px\), 100%\) !important;/.test(CODE) &&
     /\[data-testid="primaryColumn"\]\{[^}]*max-width:min\(calc\(var\(--xui-col, 900\) \* 1px\), 100%\) !important;/.test(CODE),
     'v0.2.9：primaryColumn 宽度纯 CSS min(--xui-col, 100%)');
-  ok(CODE.indexOf('header[role="banner"]{ flex:1 0 var(--xui-nav-w, 275px) !important; min-width:0 !important; }') >= 0 &&
+  ok(CODE.indexOf('header[role="banner"]{ flex:1 0 calc(var(--xui-nav-w, 275px) + var(--xui-off-l, 0px)) !important; min-width:0 !important; }') >= 0 &&
     CODE.indexOf('main[role="main"]{ flex:1 1 auto !important; min-width:0 !important; box-sizing:border-box !important; }') >= 0 &&
-    CODE.indexOf('main[role="main"]{ flex-basis:calc(var(--xui-col, 900) * 1px + var(--xui-sb-w, 350px)) !important; }') >= 0,
-    'v0.6.0：三栏默认 header/main flex-basis 对称（引用实测 --xui-sb-w）');
+    CODE.indexOf('main[role="main"]{ flex-basis:calc(var(--xui-col, 900) * 1px + var(--xui-sb-w, 350px) + var(--xui-off-r, 0px)) !important; }') >= 0,
+    'v0.6.1：三栏默认 header/main flex-basis 对称（引用 --xui-sb-w 与 --xui-off-l/--xui-off-r）');
   ok(CODE.indexOf('html.xui-hide-trends:not(.xui-route-search) header[role="banner"],\nhtml.xui-no-sidebar header[role="banner"]{ flex:0 0 var(--xui-nav-w, 275px) !important; width:var(--xui-nav-w, 275px) !important; }') >= 0 &&
-    CODE.indexOf('padding-right:clamp(0px, calc(var(--xui-vw, 100vw) - var(--xui-nav-w, 275px) - var(--xui-col, 900) * 1px), var(--xui-nav-w, 275px)) !important;') >= 0,
-    'v0.5.12：隐藏右栏/无侧栏模式固定导航并写 clamp 右补偿');
+    CODE.indexOf('padding-left:var(--xui-pad-l, 0px) !important;') >= 0 &&
+    CODE.indexOf('padding-right:var(--xui-pad-r, clamp(0px, calc(var(--xui-vw, 100vw) - var(--xui-nav-w, 275px) - var(--xui-col, 900) * 1px), var(--xui-nav-w, 275px))) !important;') >= 0,
+    'v0.6.1：隐藏右栏/无侧栏模式固定导航并写 --xui-pad-l / --xui-pad-r 补偿');
   ok(CODE.indexOf('var(--xui-col, 900px)') < 0 &&
     CODE.indexOf('html.xui-hide-trends:not(.xui-route-search) [data-testid="sidebarColumn"],\nhtml.xui-no-sidebar [data-testid="sidebarColumn"],\nhtml.xui-hide-trends:not(.xui-route-search) .xui-sidebar-host,\nhtml.xui-no-sidebar .xui-sidebar-host{ display:none !important; }') >= 0 &&
     CODE.indexOf('html.xui-hide-trends:not(.xui-route-search) [data-testid="primaryColumn"],\nhtml.xui-no-sidebar [data-testid="primaryColumn"]{ margin-left:auto !important; margin-right:auto !important; }') >= 0,
@@ -635,7 +636,7 @@ async function main() {
   const api = win.__xuiEnhancer;
   ok(!!api && typeof api === 'object', 'window.__xuiEnhancer 已公开');
   ok(api && Object.isFrozen(api), '公开接口为冻结对象');
-  eq(api && api.version, '0.6.0', '__xuiEnhancer.version 为 0.6.0');
+  eq(api && api.version, '0.6.1', '__xuiEnhancer.version 为 0.6.1');
   eq(api && typeof api.getDiagnostics, 'function', 'v0.5.8：公开诊断读取接口');
   eq(api && typeof api.clearDiagnostics, 'function', 'v0.5.8：公开诊断清理接口');
   eq(api && api.getSettings().debug, false, 'v0.5.8：诊断日志默认关闭');
@@ -4343,6 +4344,52 @@ async function v0510Runtime(api, win, sr, h) {
   await wait(260);
   api.apply();
   ok(root.classList.contains('xui-no-sidebar'), 'v0.6.0：过渡期结束后真实无侧栏才切换 xui-no-sidebar');
+
+  // (9) v0.6.1 水平居中偏移 layoutOffset + 可视化拖动对齐 HUD
+  eq(api.sanitize({ layoutOffset: 999 }).layoutOffset, 400, 'v0.6.1：layoutOffset 上限 400');
+  eq(api.sanitize({ layoutOffset: -999 }).layoutOffset, -400, 'v0.6.1：layoutOffset 下限 -400');
+  const o3_0 = api.computeLayoutOffsets(1920, 275, 900, 350, false, 0);
+  eq(o3_0.hdrExtra, 0, 'v0.6.1：三栏 offset=0 hdrExtra=0');
+  eq(o3_0.mainExtra, 0, 'v0.6.1：三栏 offset=0 mainExtra=0');
+  const o3_p = api.computeLayoutOffsets(1920, 275, 900, 350, false, 100);
+  eq(o3_p.eff, 100, 'v0.6.1：三栏 offset=+100 eff=100');
+  eq(o3_p.hdrExtra, 200, 'v0.6.1：三栏 offset=+100 hdrExtra=200');
+  const o3_m = api.computeLayoutOffsets(1920, 275, 900, 350, false, -100);
+  eq(o3_m.eff, -100, 'v0.6.1：三栏 offset=-100 eff=-100');
+  eq(o3_m.mainExtra, 200, 'v0.6.1：三栏 offset=-100 mainExtra=200');
+  const o3_cap = api.computeLayoutOffsets(1920, 275, 900, 350, false, 400);
+  eq(o3_cap.eff, 197, 'v0.6.1：三栏 offset=+400 自动限幅至 maxShift=197');
+  const o1_0 = api.computeLayoutOffsets(1920, 275, 900, 0, true, 0);
+  eq(o1_0.padL, 0, 'v0.6.1：居中模式 offset=0 padL=0');
+  eq(o1_0.padR, 275, 'v0.6.1：居中模式 offset=0 padR=275');
+  const o1_p = api.computeLayoutOffsets(1920, 275, 900, 0, true, 120);
+  eq(o1_p.eff, 120, 'v0.6.1：居中模式 offset=+120 eff=120');
+  eq(o1_p.padR, 35, 'v0.6.1：居中模式 offset=+120 padR=35');
+  const o1_p2 = api.computeLayoutOffsets(1920, 275, 900, 0, true, 200);
+  eq(o1_p2.padL, 125, 'v0.6.1：居中模式 offset=+200 转用 padL=125');
+  eq(o1_p2.padR, 0, 'v0.6.1：居中模式 offset=+200 padR=0');
+  const o1_m = api.computeLayoutOffsets(1920, 275, 900, 0, true, -100);
+  eq(o1_m.eff, -100, 'v0.6.1：居中模式 offset=-100 eff=-100');
+  eq(o1_m.padR, 475, 'v0.6.1：居中模式 offset=-100 padR=475');
+  const hostShadow = doc.getElementById('xui-host') && doc.getElementById('xui-host').shadowRoot;
+  ok(!!(hostShadow && hostShadow.querySelector('.xui-row[data-key="layoutOffset"] input.xui-range')),
+    'v0.6.1：设置面板「宽度与布局」含 layoutOffset 滑块');
+  ok(!!(hostShadow && hostShadow.querySelector('[data-action="dragAlign"]')),
+    'v0.6.1：设置面板含「可视化拖动对齐」按钮');
+  api.openDragAlign();
+  ok(!!(hostShadow && hostShadow.querySelector('.xui-align-hud') && hostShadow.querySelector('.xui-align-guide')),
+    'v0.6.1：openDragAlign 挂载 HUD 与中线参考线');
+  ok(api.closeDragAlign(false) === true, 'v0.6.1：closeDragAlign(false) 正常关闭并还原');
+  ok(!(hostShadow && hostShadow.querySelector('.xui-align-hud')), 'v0.6.1：关闭后移除 HUD');
+  api.openDragAlign();
+  const offsetRange = hostShadow.querySelector('.xui-row[data-key="layoutOffset"] input.xui-range');
+  offsetRange.value = '100'; offsetRange.dispatchEvent(new win.Event('input', { bubbles: true }));
+  await wait(30);
+  api.closeDragAlign(true);
+  eq(api.getSettings().layoutOffset, 100, 'v0.6.1：closeDragAlign(true) 保存偏移值');
+  offsetRange.value = '0'; offsetRange.dispatchEvent(new win.Event('change', { bubbles: true }));
+  await wait(20);
+  eq(api.getSettings().layoutOffset, 0, 'v0.6.1：重置 layoutOffset 为 0');
 
   pc.remove(); side.remove(); hdr.remove();
   api.apply(); await wait(20);

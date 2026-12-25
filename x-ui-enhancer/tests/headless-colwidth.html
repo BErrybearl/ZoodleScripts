@@ -1255,12 +1255,18 @@
       applyNow();
       return /^\/search(?:\/|$)/.test(location.pathname);
     }
+    function setLayoutOffset(val) {
+      var rng = shadow() && shadow().querySelector('.xui-row[data-key="layoutOffset"] input[type="range"]');
+      if (rng) { rng.value = String(val); rng.dispatchEvent(new Event('change', { bubbles: true })); }
+      applyNow(); return true;
+    }
     function resetLayout() {
       setSearchRoute(false);
       setMainColumn(false);
       setSidebarVisible(true);
       setHideTrends(false);
       setColWidth(900);
+      setLayoutOffset(0);
       applyNow();
       return true;
     }
@@ -1268,12 +1274,13 @@
     window.__xuiMeasureLayout = measureLayout;
     window.__xuiSetHideTrends = setHideTrends;
     window.__xuiSetColWidth = setColWidth;
+    window.__xuiSetLayoutOffset = setLayoutOffset;
     window.__xuiSetSidebarVisible = setSidebarVisible;
     window.__xuiSetMainColumn = setMainColumn;
     window.__xuiSetSearchRoute = setSearchRoute;
     window.__xuiLayoutReset = resetLayout;
     window.__xuiLayoutHooks = Object.freeze({
-      measure: measureLayout, setHideTrends: setHideTrends, setColWidth: setColWidth,
+      measure: measureLayout, setHideTrends: setHideTrends, setColWidth: setColWidth, setLayoutOffset: setLayoutOffset,
       setSidebarVisible: setSidebarVisible, setMainColumn: setMainColumn, setSearchRoute: setSearchRoute, reset: resetLayout
     });
     window.__xuiLayoutReady = true;
