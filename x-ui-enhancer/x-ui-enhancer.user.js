@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         X UI Enhancer · 放大字号 + 时间线 + 去噪 + 媒体下载
 // @namespace    zoodle-scripts/x-ui-enhancer
-// @version      0.6.1
-// @description  放大 X/Twitter 字号、加宽时间线、行高与加粗、媒体自适应；三大去噪（推广/页面杂物/布局精简）；多图九宫格与媒体下载（点击下载时按需解析视频直链，零常驻监听）。右下角胶囊按钮就地展开分类式设置浮层（可拖动/可隐藏/记忆位置），实时生效并持久化，支持导出/导入。
+// @version      0.7.0
+// @description  放大 X/Twitter 字号、加宽时间线、行高与加粗、媒体自适应；三大去噪（推广/页面杂物/布局精简）；多图九宫格与媒体下载（点击下载时按需解析视频直链，零常驻监听）；双架构自适应（旧版 React Native Web + 新版 Tailwind/Base UI/XDS data-app-frame）。右下角胶囊按钮就地展开分类式设置浮层（可拖动/可隐藏/记忆位置），实时生效并持久化，支持导出/导入。
 // @author       zoodle-scripts
 // @match        https://x.com/*
 // @match        https://twitter.com/*
@@ -21,7 +21,7 @@
 // @noframes
 // ==/UserScript==
 /*
- * X UI Enhancer v0.6.1
+ * X UI Enhancer v0.7.0
  * 单文件用户脚本，分层结构：
  *   ① 常量与配置 Schema   ② 样式引擎   ③ 布局与主题   ④ 媒体解析与下载
  *   ⑤ 推文截图引擎        ⑥ DOM 增量引擎   ⑦ 声明式设置面板   ⑧ 路由与启动
@@ -32,7 +32,7 @@
  * 并在点击下载 / 截图时向 X 的 CDN 请求该媒体文件本身。
  */
 (function () {
-  'use strict'; const VERSION = '0.6.1'; const STORE_KEY = 'xui-settings-v2';
+  'use strict'; const VERSION = '0.7.0'; const STORE_KEY = 'xui-settings-v2';
   const CAT_IDS = ['read', 'width', 'denoise', 'media', 'advanced'];
   // ===========================================================================
   // ① 常量与配置 Schema
@@ -68,6 +68,31 @@
     try { if (typeof console !== 'undefined' && isFn(console.warn)) console.warn('[X UI Enhancer]', String(stage || 'error'), message.slice(0, 300)); } catch (e) { /* ignore */ }
   }
   const attempt = (fn, alt) => { try { return fn(); } catch (e) { diagnose('attempt', e); return alt; } };
+  let ttPolicy = undefined;
+  function getTtPolicy() {
+    if (ttPolicy !== undefined) return ttPolicy;
+    ttPolicy = null;
+    try {
+      const tt = (typeof window !== 'undefined' && window.trustedTypes)
+        || (typeof globalThis !== 'undefined' && globalThis.trustedTypes)
+        || null;
+      if (!tt) return null;
+      if (isFn(tt.getPolicy)) {
+        try { const existing = tt.getPolicy('x-ui-enhancer'); if (existing) { ttPolicy = existing; return ttPolicy; } } catch (e) { /* ignore */ }
+      }
+      if (isFn(tt.createPolicy)) {
+        ttPolicy = tt.createPolicy('x-ui-enhancer', { createHTML: (s) => s });
+      }
+    } catch (e) { ttPolicy = null; }
+    return ttPolicy;
+  }
+  function setSafeHtml(node, html) {
+    if (!node) return;
+    const s = String(html == null ? '' : html);
+    const p = getTtPolicy();
+    if (p && isFn(p.createHTML)) { node.innerHTML = p.createHTML(s); return; }
+    node.innerHTML = s;
+  }
   function clampNum(v, min, max, fallback) {
     let n = typeof v === 'number' ? v : parseFloat(v); if (!isFinite(n)) return fallback;
     return n < min ? min : (n > max ? max : n);
@@ -197,6 +222,61 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
 /* 操作栏紧凑托盘 + 统一按钮尺寸与对齐（v0.5.2：20px 行盒 + ::before 光晕不外扩行高） */
 .xui-act-tray{ display:inline-flex !important; align-items:center !important; align-self:center !important; gap:6px !important; height:20px !important; flex-shrink:0 !important; line-height:1 !important; margin-left:6px !important; overflow:visible !important; }.xui-dl-all, .xui-copy-btn, .xui-shot-btn{ position:relative; display:inline-flex; align-items:center; justify-content:center; align-self:center !important; vertical-align:middle; height:20px; padding:0; margin:0; border:none; border-radius:999px; background:transparent; color:rgb(83, 100, 113) !important; font:inherit; line-height:1; opacity:.9; flex-shrink:0; overflow:visible; cursor:pointer; transition:color .12s, opacity .12s; }.xui-dl-all, .xui-copy-btn{ padding:0 4px; }.xui-dl-all{ gap:4px; font-size:13px; }.xui-shot-btn{ width:20px; }.xui-dl-all svg, .xui-copy-btn svg, .xui-shot-btn svg{ width:18.75px; height:18.75px; display:block; flex-shrink:0; }.xui-dl-all::before, .xui-copy-btn::before, .xui-shot-btn::before{ content:''; position:absolute; inset:-7px; border-radius:999px; background:transparent; pointer-events:none; transition:background .15s; }.xui-dl-all:hover::before, .xui-copy-btn:hover::before, .xui-shot-btn:hover::before{ background:rgba(29,155,240,.12); }.xui-dl-all:hover, .xui-copy-btn:hover, .xui-shot-btn:hover{ opacity:1; color:#1d9bf0 !important; }
 .xui-shot-btn[data-state="busy"]{ opacity:1; color:#1d9bf0 !important; }.xui-shot-btn[data-state="done"]{ opacity:1; color:#00ba7c !important; }.xui-shot-btn[data-state="fail"]{ opacity:1; color:#f4212e !important; }
+/* ==== XDS（Tailwind CSS + Base UI + data-app-frame）双架构适配 ==== */
+:root, [data-app-frame], .xui-xds-main, .xui-xds-grid-outer, .xui-xds-grid-inner{ --x-main-column-width:calc(var(--xui-col, 900) * 1px) !important; --x-timeline-max-width:calc(var(--xui-col, 900) * 1px) !important; }
+[data-app-frame]{ max-width:100% !important; width:100% !important; min-width:0 !important; box-sizing:border-box !important; }
+[data-app-frame] main, .xui-xds-main{ width:min(calc(var(--xui-col, 900) * 1px), 100%) !important; max-width:min(calc(var(--xui-col, 900) * 1px), 100%) !important; min-width:0 !important; box-sizing:border-box !important; }
+[data-app-frame-nav]{ min-width:0 !important; }
+html.xui-xds:not(.xui-hide-trends):not(.xui-no-sidebar) .xui-xds-grid-outer,
+html.xui-xds.xui-route-search:not(.xui-no-sidebar) .xui-xds-grid-outer{ display:grid !important; grid-template-columns:auto minmax(0, calc(var(--xui-col, 900) * 1px + var(--xui-sb-w, 350px))) !important; justify-content:center !important; padding-left:var(--xui-off-l, 0px) !important; padding-right:var(--xui-off-r, 0px) !important; width:100% !important; max-width:100% !important; box-sizing:border-box !important; }
+html.xui-xds:not(.xui-hide-trends):not(.xui-no-sidebar) .xui-xds-grid-inner,
+html.xui-xds.xui-route-search:not(.xui-no-sidebar) .xui-xds-grid-inner{ display:grid !important; grid-template-columns:minmax(0, calc(var(--xui-col, 900) * 1px)) minmax(0, 1fr) !important; width:100% !important; max-width:100% !important; min-width:0 !important; box-sizing:border-box !important; }
+html.xui-xds [data-app-frame] aside, html.xui-xds .xui-xds-aside{ min-width:0 !important; }
+html.xui-xds.xui-hide-trends:not(.xui-route-search) [data-app-frame] aside,
+html.xui-xds.xui-no-sidebar [data-app-frame] aside,
+html.xui-xds.xui-hide-trends:not(.xui-route-search) .xui-xds-aside,
+html.xui-xds.xui-no-sidebar .xui-xds-aside{ display:none !important; }
+html.xui-xds.xui-hide-trends:not(.xui-route-search) .xui-xds-grid-outer,
+html.xui-xds.xui-no-sidebar .xui-xds-grid-outer{ display:grid !important; grid-template-columns:auto minmax(0, 1fr) !important; justify-content:stretch !important; padding-left:0 !important; padding-right:0 !important; width:100% !important; max-width:100% !important; box-sizing:border-box !important; }
+html.xui-xds.xui-hide-trends:not(.xui-route-search) .xui-xds-grid-inner,
+html.xui-xds.xui-no-sidebar .xui-xds-grid-inner{ display:grid !important; grid-template-columns:minmax(0, 1fr) !important; width:100% !important; max-width:100% !important; min-width:0 !important; padding-left:var(--xui-pad-l, 0px) !important; padding-right:var(--xui-pad-r, clamp(0px, calc(var(--xui-vw, 100vw) - var(--xui-nav-w, 275px) - var(--xui-col, 900) * 1px), var(--xui-nav-w, 275px))) !important; box-sizing:border-box !important; }
+html.xui-xds.xui-hide-trends:not(.xui-route-search) [data-app-frame] main,
+html.xui-xds.xui-no-sidebar [data-app-frame] main,
+html.xui-xds.xui-hide-trends:not(.xui-route-search) .xui-xds-main,
+html.xui-xds.xui-no-sidebar .xui-xds-main{ margin-left:auto !important; margin-right:auto !important; }
+/* XDS 操作栏、排版与字号缩放（防嵌套叠乘） */
+div[role="article"] .xui-act-group{ max-width:none !important; width:100% !important; }
+[id$="-text"]{ line-height:var(--xui-lh, 1.5) !important; }html.xui-bold [id$="-text"]{ font-weight:500 !important; }
+[data-app-frame] main [id$="-text"]:not([id$="-text"] *, [id$="-attachments"] *),
+[data-app-frame] main [id$="-author"]:not([id$="-author"] *, [id$="-attachments"] *),
+[data-app-frame] main [id$="-time"]:not([id$="-time"] *, [id$="-attachments"] *),
+[data-app-frame] main [id$="-attachments"] [id$="-text"]:not([id$="-text"] *),
+[data-app-frame] main [id$="-attachments"] [id$="-author"]:not([id$="-author"] *){ zoom:var(--xui-fs-main, 1) !important; }
+[data-app-frame-nav] nav a span:not(span *), [data-app-frame] nav a span:not(span *){ zoom:var(--xui-gs, 1) !important; }
+[data-app-frame] aside [dir="auto"]:not([dir="auto"] [dir="auto"]), [data-app-frame] aside a span:not(span *){ zoom:var(--xui-fs-sidebar, 1) !important; }
+[role="dialog"] [id$="-text"]:not([data-app-frame] main *, [id$="-text"] *),
+[role="dialog"] [id$="-author"]:not([data-app-frame] main *, [id$="-author"] *){ zoom:var(--xui-fs-modal, 1) !important; }
+/* XDS 媒体九宫格与视频自适应 */
+.xui-mg a[href*="/photo/"] img, .xui-mg-cell > img, .xui-mg-cell video{ width:100% !important; height:100% !important; max-height:none !important; object-fit:cover !important; display:block !important; }
+.xui-vhost a[href*="/photo/"] img{ width:100% !important; height:100% !important; max-width:100% !important; max-height:100% !important; object-fit:cover !important; }
+.xui-video-floor [data-app-frame] main div[role="article"] [id$="-attachments"] video:not(:fullscreen){ min-width:min(340px, 100%) !important; max-width:100% !important; }
+html.xui-video-floor [data-app-frame] main div[role="article"] .xui-mg video,
+html.xui-video-floor [data-app-frame] main div[role="article"] .xui-vhost video{ min-width:0 !important; max-width:100% !important; }
+/* XDS 去噪开关 */
+html.xui-hide-who [data-app-frame] aside [aria-label*="Who to follow"],
+html.xui-hide-who [data-app-frame] aside [aria-label*="推荐"],
+html.xui-hide-who [data-app-frame] aside [aria-label*="You might like"]{ display:none !important; }
+html.xui-hide-views div[role="article"] a[href$="/analytics"],
+html.xui-hide-views div[role="article"] [data-engagement-action="view"]{ display:none !important; }
+html.xui-hide-search [data-app-frame-nav] [role="search"],
+html.xui-hide-search [data-app-frame] aside [role="search"],
+html.xui-hide-search [data-app-frame] aside input[type="search"]{ display:none !important; }
+html.xui-hide-topbar [data-app-frame] main [class*="sticky"]{ position:static !important; }
+html.xui-no-border [data-app-frame] main{ border-left-color:transparent !important; border-right-color:transparent !important; }
+html.xui-no-border [data-app-frame] main div[role="article"],
+html.xui-no-border [data-app-frame] main section > div > div{ border-bottom-color:transparent !important; }
+html.xui-hide-promoted div[role="article"][data-xui-promoted="1"]{ display:none !important; }
+html.xui-hide-advideo div[role="article"][data-xui-promoted="1"][data-xui-has-video="1"]{ display:none !important; }
 `;
   const UI_CSS = `
 :host{ all:initial; }.xui-root{ --bg:#ffffff; --fg:#0f1419; --muted:#536471; --line:#e1e8ed; --field:#f7f9f9; --accent:#1d9bf0; --danger:#f4212e; --u:calc(1px * var(--xui-ui-gs, 1)); font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Microsoft YaHei",sans-serif; font-size:13px; line-height:1.5; color:var(--fg); }.xui-root *{ box-sizing:border-box; }.xui-root[data-theme="dark"], .xui-root[data-theme="dim"]{ --bg:#15202b; --fg:#e7e9ea; --muted:#8b98a5; --line:#38444d; --field:#1e2732; }.xui-root[data-theme="lights"]{ --bg:#000000; --fg:#e7e9ea; --muted:#8b98a5; --line:#2f3336; --field:#16181c; }.xui-capsule{ position:relative; z-index:3; display:flex; align-items:center; gap:calc(6 * var(--u)); height:calc(38 * var(--u)); padding:0 calc(13 * var(--u)); border:none; border-radius:999px; cursor:grab; touch-action:none; user-select:none; background:#1d9bf0; color:#fff; font-size:calc(13.5 * var(--u)); font-weight:700; box-shadow:0 2px 10px rgba(0,0,0,.28), inset 0 0 0 1px rgba(255,255,255,.12); transition:filter .12s, transform .12s; }
@@ -271,6 +351,98 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       '--xui-lh': settings.lineHeight, '--xui-ui-gs': Math.max(0.85, Math.min(1.5, r.gs)),
     }; for (const k of Object.keys(vals)) setVarCached(st, k, vals[k]);
   }
+  // 双架构统一锚点层（旧版 React Native Web 优先，缺失自动走 XDS data-app-frame）
+  function isXdsMode() {
+    try {
+      if (document.querySelector('[data-testid="primaryColumn"]')) return false;
+      return !!document.querySelector('[data-app-frame], [data-app-frame-nav], [id$="-counts"][role="group"], [id$="-author"], [id$="-attachments"], main:not([role="main"])');
+    } catch (e) { return false; }
+  }
+  function queryPrimaryColumns() {
+    try {
+      const legacy = document.querySelectorAll('[data-testid="primaryColumn"]');
+      if (legacy.length) return Array.from(legacy);
+      const xdsMain = document.querySelectorAll('[data-app-frame] main');
+      if (xdsMain.length) return Array.from(xdsMain);
+      const m = document.querySelectorAll('main:not([role="main"])');
+      if (m.length) return Array.from(m);
+      return [];
+    } catch (e) { return []; }
+  }
+  function querySidebars() {
+    try {
+      const legacy = document.querySelectorAll('[data-testid="sidebarColumn"]');
+      if (legacy.length) return Array.from(legacy);
+      const xds = document.querySelectorAll('[data-app-frame] aside');
+      if (xds.length) return Array.from(xds);
+      const asides = document.querySelectorAll('main:not([role="main"]) ~ aside');
+      if (asides.length) return Array.from(asides);
+      return [];
+    } catch (e) { return []; }
+  }
+  function querySidebar() {
+    const list = querySidebars();
+    return list.find((s) => {
+      try { const cs = window.getComputedStyle(s); return cs && cs.display !== 'none' && s.getBoundingClientRect().width > 0; } catch (e) { return false; }
+    }) || list[0] || null;
+  }
+  function isNestedTweet(el) {
+    if (!el || el.nodeType !== 1) return true;
+    const p = el.parentElement;
+    if (!p || !p.closest) return false;
+    if (p.closest('[id$="-attachments"]')) return true;
+    if (p.closest('div[role="article"], article[data-testid="tweet"], [data-testid="quoteTweet"]')) return true;
+    return false;
+  }
+  function isTweetEl(el) {
+    if (!el || el.nodeType !== 1 || !el.matches) return false;
+    if (el.matches('article[data-testid="tweet"]')) return true;
+    if (el.matches('div[role="article"]') && !isNestedTweet(el)) return true;
+    return false;
+  }
+  function queryTweets(root) {
+    try {
+      const scope = root && root.querySelectorAll ? root : document;
+      const legacy = scope.querySelectorAll('article[data-testid="tweet"]');
+      if (legacy.length) return Array.from(legacy);
+      const out = [];
+      for (const el of scope.querySelectorAll('div[role="article"]')) {
+        if (!isNestedTweet(el)) out.push(el);
+      }
+      return out;
+    } catch (e) { return []; }
+  }
+  function closestTweet(el) {
+    try {
+      if (!el || !el.closest) return null;
+      const legacy = el.closest('article[data-testid="tweet"]');
+      if (legacy) return legacy;
+      let cur = el.closest('div[role="article"]');
+      while (cur && isNestedTweet(cur)) {
+        cur = cur.parentElement && cur.parentElement.closest ? cur.parentElement.closest('div[role="article"]') : null;
+      }
+      return cur || el.closest('article') || null;
+    } catch (e) { return null; }
+  }
+  function syncXdsColVars(colPx) {
+    try {
+      if (!isXdsMode()) return;
+      const px = (typeof colPx === 'number' && isFinite(colPx) && colPx > 0) ? `${colPx}px` : '';
+      if (!px) return;
+      const targets = [];
+      const frame = document.querySelector('[data-app-frame]');
+      if (frame) targets.push(frame);
+      for (const m of queryPrimaryColumns()) {
+        targets.push(m);
+        if (m.parentElement && m.parentElement !== frame && m.parentElement !== document.body) targets.push(m.parentElement);
+      }
+      for (const t of targets) {
+        if (!t || !t.style) continue;
+        if (t.style.getPropertyValue('--x-main-column-width') !== px) t.style.setProperty('--x-main-column-width', px, 'important');
+        if (t.style.getPropertyValue('--x-timeline-max-width') !== px) t.style.setProperty('--x-timeline-max-width', px, 'important');
+      }
+    } catch (e) { /* ignore */ }
+  }
   // 给主列到 main 之间的祖先链打 .xui-wide-host（无深度上限，只加不删；搜索/个人页路由骨架层数不固定）
   let wideDirty = true;
   function markWideAncestors() {
@@ -289,6 +461,45 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
         // 父层若同时包含主列（公共 flex 行），绝不能整层隐藏；只由 CSS 隐藏 sidebarColumn 本身
         if (p.querySelector('[data-testid="primaryColumn"]')) { p.classList.remove('xui-sidebar-host'); continue; }
         if (!p.classList.contains('xui-sidebar-host')) p.classList.add('xui-sidebar-host');
+      }
+      // XDS 双层 Grid 与主列/侧栏标记
+      if (isXdsMode()) {
+        const frame = document.querySelector('[data-app-frame]');
+        for (const m of queryPrimaryColumns()) {
+          if (m.classList && !m.classList.contains('xui-xds-main')) m.classList.add('xui-xds-main');
+          const p = m.parentElement;
+          let inner = null, outer = null;
+          if (p && p !== document.body && p !== document.documentElement && p !== frame) {
+            const pCls = String(p.className || '');
+            const hasAside = !!(p.querySelector && p.querySelector('aside'));
+            if (hasAside || /\bgrid\b/.test(pCls) || (p.matches && p.matches('.xui-xds-grid-inner'))) {
+              inner = p;
+              if (p.classList && !p.classList.contains('xui-xds-grid-inner')) p.classList.add('xui-xds-grid-inner');
+            } else if (p.classList && !p.classList.contains('xui-wide-host')) {
+              p.classList.add('xui-wide-host');
+            }
+          }
+          let anc = (inner || m).parentElement;
+          while (anc && anc !== document.body && anc !== document.documentElement) {
+            if (anc === frame) break;
+            const hasNav = !!(anc.querySelector && anc.querySelector('[data-app-frame-nav], nav'));
+            if (!outer && hasNav) {
+              outer = anc;
+              if (anc.classList && !anc.classList.contains('xui-xds-grid-outer')) anc.classList.add('xui-xds-grid-outer');
+              break;
+            }
+            if (!inner && anc.querySelector && anc.querySelector('aside')) {
+              inner = anc;
+              if (anc.classList && !anc.classList.contains('xui-xds-grid-inner')) anc.classList.add('xui-xds-grid-inner');
+            } else if (anc.classList && !anc.classList.contains('xui-wide-host')) {
+              anc.classList.add('xui-wide-host');
+            }
+            anc = anc.parentElement;
+          }
+        }
+        for (const s of querySidebars()) {
+          if (s.classList && !s.classList.contains('xui-xds-aside')) s.classList.add('xui-xds-aside');
+        }
       }
     } catch (e) { /* ignore */ }
     unlockPrimaryInner(); wideDirty = false;
@@ -361,6 +572,13 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
         const inner = hdr.querySelector('nav') || hdr.querySelector('div > div');
         navW = (inner && inner.getBoundingClientRect().width) || hdr.getBoundingClientRect().width || 0;
         const cap = Math.round(300 * gs); if (navW > cap) navW = cap;
+      } else {
+        const xdsNavWrap = document.querySelector('[data-app-frame-nav]');
+        const xdsNav = (xdsNavWrap && (xdsNavWrap.querySelector('nav') || xdsNavWrap)) || document.querySelector('[data-app-frame] nav');
+        if (xdsNav) {
+          navW = xdsNav.getBoundingClientRect().width || (xdsNavWrap ? xdsNavWrap.getBoundingClientRect().width : 0) || 0;
+          const cap = Math.round(300 * gs); if (navW > cap) navW = cap;
+        }
       }
       navWidthCache = navW || 0; if (navW > 0) navWidthMeasured = true;
     } catch (e) { navWidthCache = 0; }
@@ -408,7 +626,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   function hasVisibleSidebar() {
     try {
       if (settings.hideTrends && !isSearchRoute()) return false;
-      const sc = document.querySelector('[data-testid="sidebarColumn"]');
+      const sc = querySidebar();
       if (!sc) return false;
       const cs = window.getComputedStyle(sc);
       if (!cs || cs.display === 'none') return false;
@@ -419,7 +637,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   function measureSidebarWidth() {
     try {
       if (!hasVisibleSidebar()) return 0;
-      const sc = document.querySelector('[data-testid="sidebarColumn"]');
+      const sc = querySidebar();
       if (sc) {
         const w = sc.getBoundingClientRect().width;
         if (isFinite(w) && w > 0 && w <= 500) {
@@ -451,14 +669,14 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   const isFlexRowWithSidebar = (node) => attempt(() => {
     const cs = window.getComputedStyle(node);
     if (!/flex/.test(cs.display || '') || /column/.test(cs.flexDirection || 'row')) return false;
-    return !!(node.querySelector && node.querySelector('[data-testid="sidebarColumn"]'));
+    return !!(node.querySelector && node.querySelector('[data-testid="sidebarColumn"], aside'));
   }, false);
-  // 只同步 --xui-col 并标记主列祖先，不写主列/祖先内联 style（纯 CSS !important 生效）
+  // 只同步 --xui-col 并标记主列祖先，不写主列/祖先内联 width（纯 CSS !important 生效；XDS 同步写 --x-main-column-width）
   function applyColumnWidth(px) {
     try {
       const root = document.documentElement; if (!root) return null; let v = isFinite(px) ? px : currentColPx();
       if (!isFinite(v) || v <= 0) return null; syncViewportVars(root); setVarCached(root.style, '--xui-col', String(v));
-      markWideAncestors(); return `${Math.round(v * 100) / 100}px`;
+      syncXdsColVars(v); markWideAncestors(); return `${Math.round(v * 100) / 100}px`;
     } catch (e) { return null; }
   }
   function lengthPx(raw, node) {
@@ -496,7 +714,8 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   function collectColDiag() {
     try {
       const pcs = document.querySelectorAll('[data-testid="primaryColumn"]');
-      let pc = Array.from(pcs).find((c) => { const rr = c.getBoundingClientRect(); return rr && rr.width > 0; }) || pcs[0] || null;
+      const candidates = pcs.length ? Array.from(pcs) : queryPrimaryColumns();
+      let pc = candidates.find((c) => { const rr = c.getBoundingClientRect(); return rr && rr.width > 0; }) || candidates[0] || null;
       const out = emptyDiag(); out.available = availableColWidth(1e9);
       if (pc) {
         const r = pc.getBoundingClientRect();
@@ -525,16 +744,19 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   function apply() {
     if (settings.paused) return; ensureStyle(); const root = document.documentElement;
     if (!root) return; writeLayoutVars(root.style, fontRates());
-    const hasPc = !!document.querySelector('[data-testid="primaryColumn"]');
+    const legacyPc = document.querySelector('[data-testid="primaryColumn"]');
+    const xds = !legacyPc && isXdsMode();
+    const hasPc = !!legacyPc || (xds && queryPrimaryColumns().length > 0);
     const cls = {
       'xui-bold': settings.bold, 'xui-hide-trends': settings.hideTrends, 'xui-hide-topbar': settings.hideTopBar,
       'xui-hide-views': settings.hideViewCount, 'xui-hide-promoted': settings.hidePromoted,
       'xui-hide-advideo': settings.hideAdVideoPosts, 'xui-hide-who': settings.hideWhoToFollow,
       'xui-hide-grok': settings.hideGrokCallsMoney, 'xui-hide-search': settings.hideSearchBar,
       'xui-no-border': settings.noTimelineBorder, 'xui-route-search': isSearchRoute(),
+      'xui-xds': xds,
     }; for (const k of Object.keys(cls)) toggleClassCached(root, k, cls[k]);
     const hideSide = settings.hideTrends && !isSearchRoute();
-    const sc = !hideSide && hasPc ? document.querySelector('[data-testid="sidebarColumn"]') : null;
+    const sc = !hideSide && hasPc ? querySidebar() : null;
     if (hasPc && sc && root.classList.contains('xui-no-sidebar')) toggleClassCached(root, 'xui-no-sidebar', false);
     const sideVis = !hideSide && !!sc && hasVisibleSidebar();
     const colPx = currentColPx();
@@ -544,6 +766,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       else { centered = !sideVis; toggleClassCached(root, 'xui-no-sidebar', centered); }
     } else centered = root.classList.contains('xui-no-sidebar') || hideSide;
     syncViewportVars(root, colPx, centered); setVarCached(root.style, '--xui-col', String(colPx));
+    if (xds) syncXdsColVars(colPx);
     if (wideDirty) markWideAncestors();
     toggleClassCached(root, 'xui-video-floor', colPx >= 750 && viewportH() >= 620); updateColDiag();
   }
@@ -577,6 +800,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   function applyPreviewVars() {
     const root = document.documentElement; if (!root) return; const r = fontRates(); writeLayoutVars(root.style, r);
     const colPx = currentColPx(); setVarCached(root.style, '--xui-col', String(colPx));
+    if (isXdsMode()) syncXdsColVars(colPx);
     const o = syncViewportVars(root, colPx); updateAlignHudVal(o);
     toggleClassCached(root, 'xui-video-floor', colPx >= 750 && viewportH() >= 620);
     if (wrap) wrap.style.setProperty('--xui-ui-gs', String(Math.max(0.85, Math.min(1.5, r.gs))));
@@ -605,7 +829,15 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
         for (const prop of props) root.style.removeProperty(prop);
       }
     } catch (e) { /* ignore */ }
-    attempt(() => { for (const n of document.querySelectorAll('.xui-wide-host, .xui-sidebar-host, .xui-wide-inner')) n.classList.remove('xui-wide-host', 'xui-sidebar-host', 'xui-wide-inner'); });
+    attempt(() => {
+      for (const n of document.querySelectorAll('.xui-wide-host, .xui-sidebar-host, .xui-wide-inner, .xui-xds-main, .xui-xds-aside, .xui-xds-grid-outer, .xui-xds-grid-inner')) {
+        n.classList.remove('xui-wide-host', 'xui-sidebar-host', 'xui-wide-inner', 'xui-xds-main', 'xui-xds-aside', 'xui-xds-grid-outer', 'xui-xds-grid-inner');
+      }
+      for (const n of document.querySelectorAll('[data-app-frame], [data-app-frame] main, [data-app-frame] main *')) {
+        if (n.style && n.style.getPropertyValue('--x-main-column-width')) n.style.removeProperty('--x-main-column-width');
+        if (n.style && n.style.getPropertyValue('--x-timeline-max-width')) n.style.removeProperty('--x-timeline-max-width');
+      }
+    });
     attempt(() => { clearVideoFit(document); hadVfit = new WeakSet(); });
     attempt(() => resetInjected()); lastVars = {}; lastClass = {};
     routeSettlingUntil = 0; sweptPcPath = new WeakMap();
@@ -626,7 +858,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   }
   function detectTheme() {
     let c = null;
-    for (const sel of ['[data-testid="primaryColumn"]', '#react-root', 'body', 'html']) {
+    for (const sel of ['[data-testid="primaryColumn"]', '#react-root', '[data-app-frame]', 'main', 'body', 'html']) {
       if (c) break;
       try { const node = document.querySelector(sel); if (node) c = parseOpaqueBg(window.getComputedStyle(node).backgroundColor); } catch (e) { /* ignore */ }
     }
@@ -651,24 +883,26 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     try {
       const check = (scope) => {
         for (const sp of scope.querySelectorAll('span, div')) {
-          if (sp.closest && sp.closest('a[href], [data-testid="tweetText"]')) continue;
+          if (sp.closest && sp.closest('a[href], [data-testid="tweetText"], [id$="-text"]')) continue;
           const t = (sp.textContent || '').trim();
           if (t && t.length <= 48 && (PROMO_LABELS.test(t) || PROMO_TEXT_RE.test(t))) return true;
         }
         return false;
       };
-      for (const sc of article.querySelectorAll('[data-testid="User-Name"], [data-testid="socialContext"]')) {
+      for (const sc of article.querySelectorAll('[data-testid="User-Name"], [data-testid="socialContext"], [id$="-author"]')) {
+        if (inQuotedOrCard(sc, article)) continue;
         if (check(sc)) return true;
       }
       for (const sp of article.querySelectorAll('span')) {
-        if (sp.childElementCount || (sp.closest && sp.closest('[data-testid="tweetText"]'))) continue;
+        if (sp.childElementCount || (sp.closest && sp.closest('[data-testid="tweetText"], [id$="-text"]'))) continue;
+        if (inQuotedOrCard(sp, article)) continue;
         const s = (sp.textContent || '').trim(); if (s.length && s.length <= 48 && PROMO_TEXT_RE.test(s)) return true;
       }
     } catch (e) { /* ignore */ }
     return false;
   }
   const hasVideo = (a) => attempt(() => !!(a.querySelector('[data-testid="videoPlayer"], [data-testid="videoComponent"], video')), false);
-  // 引用推文 / 外链卡片判定：卡片包装直接排除；div[role="link"] 内含文本/卡片或跨 article 才排除，纯媒体轮播 slide 放行
+  // 引用推文 / 外链卡片判定：卡片包装直接排除；XDS 嵌套引用推文（div[role="article"] / 内层 <article>）及外链卡片排除；div[role="link"] 内含文本/卡片或跨 article 才排除，纯媒体轮播 slide 放行
   function inQuotedOrCard(b, art) {
     try {
       if (!b || !b.closest) return false;
@@ -679,12 +913,73 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
         if (inQuote || !isVideo) return true;
         return false; // 本体推文的 Video / Unified / Amplify Card 视频放行
       }
+      if (art && art.matches && art.matches('div[role="article"]')) {
+        const qDiv = b.closest('div[role="article"]');
+        if (qDiv && qDiv !== art && art.contains && art.contains(qDiv)) return true;
+        const innerArt = art.querySelector ? art.querySelector(':scope > article') : null;
+        const bArt = b.closest('article');
+        if (bArt && innerArt && bArt !== innerArt && art.contains && art.contains(bArt)) return true;
+        if (bArt && !innerArt && bArt !== art && art.contains && art.contains(bArt)) return true;
+        const att = b.closest('[id$="-attachments"]');
+        if (att && art.contains && art.contains(att)) {
+          const extA = b.closest('a[href]');
+          if (extA && att.contains && att.contains(extA)) {
+            const href = String(extA.getAttribute('href') || '');
+            const isInternal = href.charAt(0) === '/' || /^https?:\/\/(www\.)?(x|twitter)\.com\//i.test(href);
+            const isPhotoVid = /\/(photo|video)\//i.test(href);
+            const hasVid = !!(extA.querySelector && extA.querySelector('video'));
+            if (!isPhotoVid && !isInternal && !hasVid) return true;
+          }
+        }
+      }
       const link = b.closest('div[role="link"]');
       if (!link) return false;
       if (art && !(art.contains && art.contains(link))) return false;
-      if (art && b.closest('article') !== art) return true;
-      return !!(link.querySelector && link.querySelector('[data-testid="tweetText"], [data-testid="User-Name"], [data-testid*="card."]'));
+      if (art && b.closest('article') !== art && !(art.matches && art.matches('div[role="article"]'))) return true;
+      return !!(link.querySelector && link.querySelector('[data-testid="tweetText"], [data-testid="User-Name"], [data-testid*="card."], [id$="-text"], [id$="-author"]'));
     } catch (e) { return false; }
+  }
+  function xdsMediaBoxes(node, kindFilter) {
+    const out = [], seen = new Set();
+    if (!node || !node.querySelectorAll) return out;
+    const isTopArt = isTweetEl(node);
+    const excludeQuote = isTopArt || !!(node.querySelector && node.querySelector('div[role="article"], article[data-testid="tweet"]'));
+    const rawScopes = (isTopArt && node.querySelector('[id$="-attachments"]'))
+      ? Array.from(node.querySelectorAll('[id$="-attachments"]')).filter((s) => !inQuotedOrCard(s, node))
+      : [node];
+    for (const sc of rawScopes) {
+      for (const a of sc.querySelectorAll('a[href*="/photo/"]')) {
+        if (excludeQuote && inQuotedOrCard(a, node)) continue;
+        if (!a.querySelector || !a.querySelector('img')) continue;
+        if (!seen.has(a)) { seen.add(a); out.push(a); }
+      }
+      for (const img of sc.querySelectorAll('img[src*="pbs.twimg.com/media/"]')) {
+        if (excludeQuote && inQuotedOrCard(img, node)) continue;
+        if (img.closest && img.closest('a[href*="/photo/"]')) continue;
+        const p = img.parentElement;
+        const box = (p && p !== sc && !(p.matches && p.matches('[id$="-attachments"]')) && p.querySelectorAll &&
+          p.querySelectorAll('img[src*="pbs.twimg.com/media/"], video').length === 1) ? p : img;
+        if (!seen.has(box)) { seen.add(box); out.push(box); }
+      }
+      if (kindFilter === 'photo') continue;
+      for (const v of sc.querySelectorAll('video')) {
+        if (excludeQuote && inQuotedOrCard(v, node)) continue;
+        let box = v;
+        const vp = v.parentElement;
+        if (vp && vp !== sc && !(vp.matches && vp.matches('[id$="-attachments"]')) && vp.querySelectorAll &&
+          vp.querySelectorAll('video, img[src*="pbs.twimg.com/media/"]').length === 1) box = vp;
+        if (!seen.has(box)) { seen.add(box); out.push(box); }
+      }
+    }
+    return out;
+  }
+  function isPhotoBox(b) {
+    if (!b || !b.matches) return false;
+    if (b.matches('[data-testid="tweetPhoto"]')) return true;
+    if (b.matches('a[href*="/photo/"]')) return true;
+    if (b.matches('img[src*="pbs.twimg.com/media/"]')) return true;
+    if (b.closest && b.closest('[id$="-attachments"]') && b.querySelector && b.querySelector('img[src*="pbs.twimg.com/media/"]') && !b.querySelector('video')) return true;
+    return false;
   }
   // 推文本体媒体框：引用推文/外链卡片仅在 article 内排除；媒体 Tab 格子根不被排除
   function ownMediaIn(node, selector) {
@@ -699,19 +994,33 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     }
     return out;
   }
-  const ownMediaBoxes = (a) => ownMediaIn(a, MEDIA_SEL), ownPhotos = (a) => ownMediaIn(a, '[data-testid="tweetPhoto"]');
+  const ownMediaBoxes = (a) => {
+    const legacy = ownMediaIn(a, MEDIA_SEL);
+    if (legacy.length) return legacy;
+    if (a && ((a.matches && a.matches('div[role="article"]')) || (a.querySelector && a.querySelector('[id$="-attachments"]')))) return xdsMediaBoxes(a, 'all');
+    return [];
+  };
+  const ownPhotos = (a) => {
+    const legacy = ownMediaIn(a, '[data-testid="tweetPhoto"]');
+    if (legacy.length) return legacy;
+    if (a && ((a.matches && a.matches('div[role="article"]')) || (a.querySelector && a.querySelector('[id$="-attachments"]')))) return xdsMediaBoxes(a, 'photo');
+    return [];
+  };
   // GIF 媒体盒：负向信号（进度条/全屏按钮/ext_tw_video/amplify_video）优先；正向仅 tweet_video_thumb/tweet_video URL、aria-label GIF 或叶子 GIF 文案，裸 loop 不算
   function isGifBox(box) {
     try {
       if (!box || !box.querySelector) return false;
-      if (!((box.matches && box.matches('[data-testid="videoPlayer"], [data-testid="videoComponent"]')) || box.querySelector('[data-testid="videoPlayer"], [data-testid="videoComponent"]'))) return false;
+      const isLegacyVid = (box.matches && box.matches('[data-testid="videoPlayer"], [data-testid="videoComponent"]')) || !!box.querySelector('[data-testid="videoPlayer"], [data-testid="videoComponent"]');
+      const isXdsVid = !!(box.closest && box.closest('[id$="-attachments"]')) && ((box.matches && box.matches('video')) || !!box.querySelector('video'));
+      if (!isLegacyVid && !isXdsVid) return false;
       if (box.querySelector('[role="slider"]')) return false;
       for (const el of [box].concat(Array.from(box.querySelectorAll('[aria-label]')))) {
         const l = String((el.getAttribute && el.getAttribute('aria-label')) || '');
         if (/fullscreen|全屏/i.test(l)) return false;
       }
       const urls = [];
-      for (const v of box.querySelectorAll('video')) {
+      const vids = (box.matches && box.matches('video')) ? [box] : Array.from(box.querySelectorAll('video'));
+      for (const v of vids) {
         urls.push(v.getAttribute('poster'), v.getAttribute('src'), v.currentSrc, v.src);
         for (const s of v.querySelectorAll('source[src]')) urls.push(s.getAttribute('src'));
       }
@@ -724,7 +1033,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     } catch (e) { /* ignore */ }
     return false;
   }
-  const ownGridMedia = (art) => ownMediaBoxes(art).filter((b) => (b.matches && b.matches('[data-testid="tweetPhoto"]')) || isGifBox(b));
+  const ownGridMedia = (art) => ownMediaBoxes(art).filter((b) => isPhotoBox(b) || isGifBox(b));
   function origImage(u) {
     if (!u) return u; const url = String(u);
     if (!/^https:\/\/(pbs|video)\.twimg\.com\//i.test(url)) return url;
@@ -763,7 +1072,10 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   }, '');
   function boxUrl(box) {
     try {
-      if (box.matches && box.matches('[data-testid="tweetPhoto"]')) { const img = box.querySelector('img'); if (img && img.src) return { kind: 'image', url: origImage(img.src) }; }
+      if (isPhotoBox(box)) {
+        const img = (box.matches && box.matches('img')) ? box : (box.querySelector && box.querySelector('img'));
+        if (img && img.src) return { kind: 'image', url: origImage(img.src) };
+      }
       const v = (box.matches && box.matches('video')) ? box : box.querySelector('video');
       const u = v ? videoSrc(v) : null;
       if (u) return { kind: isM3u8Url(u) ? 'hls' : 'video', url: u };
@@ -775,7 +1087,8 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     try {
       const root = article || document;
       const hrefOf = (n) => (n && (n.getAttribute('href') || n.href || '')) || '';
-      const inBad = (n) => !!(n && n.closest && n.closest('[data-testid="quoteTweet"], [data-testid="card.wrapper"], [data-testid="tweetText"]'));
+      const inBad = (n) => !!(n && n.closest && n.closest('[data-testid="quoteTweet"], [data-testid="card.wrapper"], [data-testid="tweetText"], [id$="-text"]'))
+        || !!(root && root !== document && inQuotedOrCard(n, root));
       const parseLink = (link) => {
         if (!link) return false; const href = hrefOf(link);
         const full = href.match(/\/([A-Za-z0-9_]+)\/status\/(\d+)/);
@@ -783,21 +1096,21 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
         const only = href.match(/\/status\/(\d+)/); if (only) { id = only[1]; return true; }
         return false;
       };
-      // ① 推文内非引用 <time> 的祖先状态链接
+      // ① 推文内非引用 <time> 或 [id$="-time"] 的祖先状态链接
       if (root.querySelectorAll) {
-        for (const te of root.querySelectorAll('time')) {
+        for (const te of root.querySelectorAll('time, [id$="-time"]')) {
           const link = te.closest && te.closest('a[href*="/status/"]');
           if (!link || inBad(link)) continue;
-          if (link.closest && link.closest('div[role="link"]') && link.closest('div[role="link"]') !== root && link.closest('div[role="link"]').querySelector && link.closest('div[role="link"]').querySelector('[data-testid="tweetText"], [data-testid="User-Name"]')) continue;
+          if (link.closest && link.closest('div[role="link"]') && link.closest('div[role="link"]') !== root && link.closest('div[role="link"]').querySelector && link.closest('div[role="link"]').querySelector('[data-testid="tweetText"], [data-testid="User-Name"], [id$="-text"], [id$="-author"]')) continue;
           if (parseLink(link)) break;
         }
       }
-      // ② 最外层 User-Name 内的非引用状态链接
+      // ② 最外层 User-Name / XDS [id$="-author"] 内的非引用状态链接
       if (!id && root.querySelectorAll) {
         let un = null;
-        for (const n of root.querySelectorAll('[data-testid="User-Name"]')) {
+        for (const n of root.querySelectorAll('[data-testid="User-Name"], [id$="-author"]')) {
           if (inBad(n)) continue;
-          if (n.parentElement && n.parentElement.closest && n.parentElement.closest('[data-testid="User-Name"]')) continue;
+          if (n.parentElement && n.parentElement.closest && n.parentElement.closest('[data-testid="User-Name"], [id$="-author"]')) continue;
           un = n; break;
         }
         if (un) {
@@ -816,8 +1129,8 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
         if (!id && root.querySelectorAll) {
           for (const a of root.querySelectorAll('a[href*="/status/"]')) {
             if (inBad(a)) continue;
-            if (a.closest && a.closest('div[role="link"]') && a.closest('div[role="link"]').querySelector && a.closest('div[role="link"]').querySelector('[data-testid="tweetText"], [data-testid="User-Name"]')) continue;
-            if (root !== document && a.closest && a.closest('article') && a.closest('article') !== root) continue;
+            if (a.closest && a.closest('div[role="link"]') && a.closest('div[role="link"]').querySelector && a.closest('div[role="link"]').querySelector('[data-testid="tweetText"], [data-testid="User-Name"], [id$="-text"], [id$="-author"]')) continue;
+            if (root !== document && a.closest && a.closest('article') && a.closest('article') !== root && !(root.matches && root.matches('div[role="article"]'))) continue;
             if (parseLink(a)) break;
           }
         }
@@ -829,8 +1142,8 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
         if (pm) {
           const rootIsDoc = root === document;
           const noLinks = !root.querySelector || !root.querySelector('a[href*="/status/"]');
-          const pc = document.querySelector('[data-testid="primaryColumn"]');
-          const first = pc && pc.querySelector('article[data-testid="tweet"], article');
+          const pc = queryPrimaryColumns()[0] || null;
+          const first = pc && (queryTweets(pc)[0] || pc.querySelector('article[data-testid="tweet"], article'));
           const isFocus = !rootIsDoc && !!article && noLinks && (!first || first === article);
           if (rootIsDoc || isFocus) id = pm[1];
         }
@@ -1058,16 +1371,30 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
         let id = it.id;
         if (typeof node.rest_id === 'string' && isDigits(node.rest_id)) id = node.rest_id;
         if (node.legacy && typeof node.legacy.id_str === 'string' && isDigits(node.legacy.id_str)) id = node.legacy.id_str;
-        // 2a) video_info.variants / 直接 variants（覆盖 mediaEntity、videoInfo、extended_entities.media）
+        // 2a) video_info.variants / videoInfo.variants / 直接 variants（覆盖旧版 mediaEntity 与 Relay/XDS 对象）
         const vlist = node.video_info && node.video_info.variants ? node.video_info.variants
-          : (Array.isArray(node.variants) ? node.variants : null);
+          : (node.videoInfo && node.videoInfo.variants ? node.videoInfo.variants
+            : (Array.isArray(node.variants) ? node.variants : null));
         if (vlist) {
           const pick = bestTwVariant(vlist);
           if (pick) {
-            const mediaId = twMediaId(node.media_url_https) || twMediaId(pick.url)
+            const mediaId = twMediaId(node.media_url_https) || twMediaId(node.posterUrl) || twMediaId(pick.url)
               || (isDigits(node.id_str) ? node.id_str : '');
             offer({ kind: pick.kind, url: pick.url, bitrate: pick.bitrate || 0, mediaId }, mediaId, it.scope);
           }
+        }
+        // 2a-bis) Relay / XDS 直链字段（playbackUrl / streamUrl / hlsUrl / videoUrl / mp4Url），严格过 safeTwUrl 白名单与 mediaId 过滤
+        for (const uk of ['playbackUrl', 'streamUrl', 'hlsUrl', 'videoUrl', 'mp4Url']) {
+          const rawU = node[uk];
+          if (typeof rawU !== 'string' || !rawU || rawU.indexOf('video.twimg.com') < 0) continue;
+          const su = safeTwUrl(rawU); if (!su || PERF_NOISE_RE.test(su)) continue;
+          const kind = (isM3u8Url(su) || /[?&]format=m3u8/i.test(su)) ? 'hls'
+            : ((/\.mp4(?:[?#]|$)/i.test(su) || /[?&]format=mp4/i.test(su)) ? 'mp4' : '');
+          if (!kind) continue;
+          const mediaId = twMediaId(node.media_url_https) || twMediaId(node.posterUrl) || twMediaId(su)
+            || (isDigits(node.id_str) ? node.id_str : '') || (isDigits(node.rest_id) ? node.rest_id : '');
+          const br = typeof node.bitrate === 'number' ? node.bitrate : 0;
+          offer({ kind, url: su, bitrate: br, mediaId }, mediaId, it.scope);
         }
         if (it.fiber) {
           if (node.memoizedProps) stack.push({ node: node.memoizedProps, fiber: false, scope: it.scope, depth: it.depth, ret: 0, id });
@@ -1087,10 +1414,10 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
           const val = node[k]; if (!val || (typeof val !== 'object' && typeof val !== 'function')) continue;
           stack.push({ node: val, fiber: false, scope: it.scope, depth: it.depth + 1, ret: 0, id });
         }
-        // 2b) card.legacy.binding_values 的 unified_card 字符串 JSON（预筛 video_info）
+        // 2b) card.legacy.binding_values 的 unified_card 字符串 JSON（预筛 video_info / video.twimg.com）
         if (typeof node.string_value === 'string') {
           const str = node.string_value;
-          if (str.length < 200000 && str.indexOf('video_info') >= 0 && (str.charAt(0) === '{' || str.charAt(0) === '[')) {
+          if (str.length < 200000 && (str.indexOf('video_info') >= 0 || str.indexOf('video.twimg.com') >= 0) && (str.charAt(0) === '{' || str.charAt(0) === '[')) {
             try { stack.push({ node: JSON.parse(str), fiber: false, scope: it.scope, depth: it.depth + 1, ret: 0, id }); } catch (e) { /* ignore */ }
           }
         }
@@ -1352,18 +1679,47 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     return cur;
   }
   function mediaHitFromTarget(t) {
-    if (!t || !t.closest) return null; const hit = t.closest(MEDIA_SEL); if (!hit) return null;
-    const art = hit.closest('article[data-testid="tweet"]') || hit.closest('article');
-    if (art) {
-      // 仅 article 内部排除引用推文 / 外链卡片（纯媒体轮播 slide 的 div[role=link] 放行）
-      if (inQuotedOrCard(hit, art)) return null;
-      return { box: outerMediaBox(hit, art), art };
+    if (!t || !t.closest) return null; const hit = t.closest(MEDIA_SEL);
+    if (hit) {
+      const art = hit.closest('article[data-testid="tweet"]') || hit.closest('article');
+      if (art) {
+        // 仅 article 内部排除引用推文 / 外链卡片（纯媒体轮播 slide 的 div[role=link] 放行）
+        if (inQuotedOrCard(hit, art)) return null;
+        return { box: outerMediaBox(hit, art), art };
+      }
+      // 无 article（用户主页媒体 Tab / 搜索媒体 Tab）：取媒体格稳定单元，要求含状态链接
+      const cell = hit.closest('[data-testid="cellInnerDiv"], li, a[href*="/status/"], div[role="link"]');
+      if (!cell) return null;
+      const isStatus = (cell.matches && cell.matches('a[href*="/status/"]')) || !!(cell.querySelector && cell.querySelector('a[href*="/status/"]')) || !!(hit.closest && hit.closest('a[href*="/status/"]'));
+      if (!isStatus) return null; return { box: outerMediaBox(hit, cell), art: cell };
     }
-    // 无 article（用户主页媒体 Tab / 搜索媒体 Tab）：取媒体格稳定单元，要求含状态链接
-    const cell = hit.closest('[data-testid="cellInnerDiv"], li, a[href*="/status/"], div[role="link"]');
-    if (!cell) return null;
-    const isStatus = (cell.matches && cell.matches('a[href*="/status/"]')) || !!(cell.querySelector && cell.querySelector('a[href*="/status/"]')) || !!(hit.closest && hit.closest('a[href*="/status/"]'));
-    if (!isStatus) return null; return { box: outerMediaBox(hit, cell), art: cell };
+    // XDS 兜底：[id$="-attachments"] 内的照片与视频（排除嵌套引用推文与外链卡片）
+    const att = t.closest('[id$="-attachments"]');
+    if (att) {
+      const art = closestTweet(att); if (!art) return null;
+      const photoLink = t.closest('a[href*="/photo/"]');
+      if (photoLink && att.contains(photoLink)) {
+        if (inQuotedOrCard(photoLink, art)) return null;
+        return { box: photoLink, art };
+      }
+      const img = (t.matches && t.matches('img[src*="pbs.twimg.com/media/"]')) ? t : t.closest('img[src*="pbs.twimg.com/media/"]');
+      if (img && att.contains(img)) {
+        if (inQuotedOrCard(img, art)) return null;
+        const p = img.parentElement;
+        const box = (p && p !== att && !(p.matches && p.matches('[id$="-attachments"]')) && p.querySelectorAll &&
+          p.querySelectorAll('img[src*="pbs.twimg.com/media/"], video').length === 1) ? p : img;
+        return { box, art };
+      }
+      const vid = (t.matches && t.matches('video')) ? t : t.closest('video');
+      if (vid && att.contains(vid)) {
+        if (inQuotedOrCard(vid, art)) return null;
+        const p = vid.parentElement;
+        const box = (p && p !== att && !(p.matches && p.matches('[id$="-attachments"]')) && p.querySelectorAll &&
+          p.querySelectorAll('video, img[src*="pbs.twimg.com/media/"]').length === 1) ? p : vid;
+        return { box, art };
+      }
+    }
+    return null;
   }
   function onMediaPointerOver(e) {
     if (settings.paused || !settings.downloadButtons || document.fullscreenElement) { if (activeBox) hideFloatDl(); return; }
@@ -1464,17 +1820,32 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   const DL_ICON = SVG_OPEN + '<path d="M12 4v11m0 0l-4-4m4 4l4-4M5 19h14"/></svg>';
   const COPY_ICON = SVG_OPEN + '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
   const SHOT_ICON = SVG_OPEN + '<path d="M3.5 7.5h3.5l1.5-4h7l1.5 4h3.5a1.2 1.2 0 0 1 1.2 1.2v10.6a1.2 1.2 0 0 1-1.2 1.2H3.5a1.2 1.2 0 0 1-1.2-1.2V8.7a1.2 1.2 0 0 1 1.2-1.2z"/><circle cx="12" cy="13.5" r="3.5"/></svg>';
-  // 只创建按钮节点，点击统一由 document 捕获委托处理（零逐按钮监听器）
+  // 只创建按钮节点，点击统一由 document 捕获委托处理（零逐按钮监听器）；走 setSafeHtml 兼容 Trusted Types
   function makeOwnButton(html, title, cls) {
     const b = document.createElement('button');
-    b.type = 'button'; b.className = cls; b.innerHTML = html; b.title = title; b.setAttribute('aria-label', title); b.setAttribute('data-xui-own', '');
+    b.type = 'button'; b.className = cls; setSafeHtml(b, html); b.title = title; b.setAttribute('aria-label', title); b.setAttribute('data-xui-own', '');
     return b;
   }
   function actionGroup(art) {
     try {
       const reply = art.querySelector('[data-testid="reply"]'), g = reply && reply.closest ? reply.closest('[role="group"]') : null;
-      if (g) return g; const groups = art.querySelectorAll('[role="group"]');
-      for (let i = groups.length - 1; i >= 0; i--) { if (groups[i].closest && groups[i].closest('[data-testid="card.wrapper"], div[role="link"]')) continue; return groups[i]; }
+      if (g) return g;
+      // XDS：优先自身 [id$="-counts"][role="group"] 或含 [data-engagement-action="reply"] 的 [role="group"]（排除嵌套引用推文）
+      for (const cg of art.querySelectorAll('[id$="-counts"][role="group"]')) {
+        if (inQuotedOrCard(cg, art)) continue;
+        return cg;
+      }
+      for (const xr of art.querySelectorAll('[data-engagement-action="reply"]')) {
+        if (inQuotedOrCard(xr, art)) continue;
+        const xg = xr.closest ? xr.closest('[role="group"]') : null;
+        if (xg && !inQuotedOrCard(xg, art)) return xg;
+      }
+      const groups = art.querySelectorAll('[role="group"]');
+      for (let i = groups.length - 1; i >= 0; i--) {
+        if (groups[i].closest && groups[i].closest('[data-testid="card.wrapper"], div[role="link"]')) continue;
+        if (inQuotedOrCard(groups[i], art)) continue;
+        return groups[i];
+      }
     } catch (e) { /* ignore */ }
     return null;
   }
@@ -1487,15 +1858,15 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   function tweetLink(art) {
     try {
       let a = null;
-      for (const te of art.querySelectorAll('time')) {
+      for (const te of art.querySelectorAll('time, [id$="-time"]')) {
         const link = te.closest ? te.closest('a[href]') : null; if (!link) continue;
         if (link.closest('[data-testid="card.wrapper"], div[role="link"]')) continue;
-        if (insideQuoteOrCard(link)) continue; a = link; break;
+        if (insideQuoteOrCard(link, art)) continue; a = link; break;
       }
       if (!a) {
         for (const cand of art.querySelectorAll('a[href*="/status/"]')) {
           if (cand.closest('[data-testid="card.wrapper"], div[role="link"]')) continue;
-          if (insideQuoteOrCard(cand)) continue; a = cand; break;
+          if (insideQuoteOrCard(cand, art)) continue; a = cand; break;
         }
       }
       if (a) {
@@ -1507,7 +1878,11 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   }
   function tweetQuote(art, url) {
     let body = '';
-    try { const t = art.querySelector('[data-testid="tweetText"]'); body = (t && t.textContent ? t.textContent : '').trim(); } catch (e) { /* ignore */ }
+    try {
+      const list = Array.from(art.querySelectorAll('[data-testid="tweetText"], [id$="-text"]'));
+      const t = list.find((el) => !insideQuoteOrCard(el, art)) || null;
+      body = (t && t.textContent ? t.textContent : '').trim();
+    } catch (e) { /* ignore */ }
     const quoted = body ? body.split(/\n+/).map((l) => '> ' + l).join('\n') : '';
     return `${quoted ? quoted + '\n' : ''}> — @${tweetMeta(art).user} (${url})`;
   }
@@ -1515,7 +1890,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   function handleInjectedClick(btn, e) {
     const cl = btn.classList;
     if (!cl.contains('xui-mg-more') && !cl.contains('xui-dl-all') && !cl.contains('xui-copy-btn') && !cl.contains('xui-shot-btn')) return false;
-    e.preventDefault(); e.stopPropagation(); const art = btn.closest('article');
+    e.preventDefault(); e.stopPropagation(); const art = closestTweet(btn);
     if (cl.contains('xui-mg-more')) { const container = btn.closest('.xui-mg'); if (container) { container.setAttribute('data-expanded', '1'); btn.remove(); } }
     else if (cl.contains('xui-dl-all')) { if (art) downloadAll(art); }
     else if (cl.contains('xui-copy-btn')) { if (art) { const url = tweetLink(art); if (e.shiftKey) copyText(tweetQuote(art, url), '已复制 Markdown 引用'); else copyText(url, '已复制链接'); } }
@@ -1559,7 +1934,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   const removeDownloadButtons = () => {
     removeAll(document, '.xui-dl-all, .xui-copy-btn, .xui-shot-btn, .xui-act-tray');
     attempt(() => { for (const g of document.querySelectorAll('.xui-act-group')) g.classList.remove('xui-act-group'); });
-    attempt(() => { for (const a of document.querySelectorAll('article[data-testid="tweet"]')) delete a.dataset.xuiActSig; });
+    attempt(() => { for (const a of document.querySelectorAll('article[data-testid="tweet"], div[role="article"]')) delete a.dataset.xuiActSig; });
     hideFloatDl();
   };
   // 多图九宫格：仅 3 张及以上重排；>9 折叠 +N；混排/异常结构降级回原生
@@ -1567,7 +1942,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   function mediaGroupFor(art) {
     const items = ownGridMedia(art); if (!items.length) return null; let node = items[0].parentElement, depth = 0;
     while (node && node !== art && depth < 12) {
-      if (node.querySelector && node.querySelector('[data-testid="tweetText"], [data-testid="User-Name"], [data-testid="reply"]')) break;
+      if (node.querySelector && node.querySelector('[data-testid="tweetText"], [data-testid="User-Name"], [data-testid="reply"], [id$="-text"], [id$="-author"], [id$="-counts"], [data-engagement-action="reply"]')) break;
       if (items.every((p) => node.contains(p))) return { container: node, boxes: items };
       node = node.parentElement; depth++;
     }
@@ -1634,7 +2009,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       const sig = boxes.length + ':' + boxes.map((b) => b.getAttribute('data-testid') || b.tagName).join(',');
       if (art.getAttribute('data-xui-vsig') === sig && art.querySelector('.xui-vhost')) return;
       clearVideoFit(art);
-      const stopSel = '[data-testid="tweetText"], [data-testid="User-Name"], [data-testid="reply"], [data-testid="quoteTweet"]';
+      const stopSel = '[data-testid="tweetText"], [data-testid="User-Name"], [data-testid="reply"], [data-testid="quoteTweet"], [id$="-text"], [id$="-author"], [id$="-counts"], [data-engagement-action="reply"]';
       for (const b of boxes) {
         let node = b.parentElement, depth = 0, host = null, R = NaN; const chain = [];
         while (node && node !== art && depth < 8) {
@@ -1739,7 +2114,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   function syncGridHosts(container, art) {
     try {
       let anc = container.parentElement, child = container, up = 0;
-      const stopSel = '[data-testid="tweetText"], [data-testid="User-Name"], [data-testid="reply"], [role="group"]';
+      const stopSel = '[data-testid="tweetText"], [data-testid="User-Name"], [data-testid="reply"], [role="group"], [id$="-text"], [id$="-author"], [id$="-counts"], [data-engagement-action="reply"]';
       while (anc && anc !== art && up < 14) {
         // 关键：祖先自身或其内部包含推文正文 / 用户名 / 操作栏就停止，绝不爬出纯媒体子树
         if (anc.matches && anc.matches(stopSel)) break;
@@ -1788,6 +2163,9 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
         for (const vn of container.querySelectorAll('[data-testid="videoPlayer"], [data-testid="videoComponent"], video')) {
           let owner = vn.closest ? vn.closest('[data-testid="videoPlayer"], [data-testid="videoComponent"]') : null;
           while (owner) { const up = owner.parentElement && owner.parentElement.closest ? owner.parentElement.closest('[data-testid="videoPlayer"], [data-testid="videoComponent"]') : null; if (up && container.contains(up)) owner = up; else break; }
+          if (!owner && vn.tagName === 'VIDEO' && vn.closest && vn.closest('[id$="-attachments"]')) {
+            owner = (boxes.find((b) => b === vn || (b.contains && b.contains(vn)))) || vn.parentElement || vn;
+          }
           if (!(owner && (boxes.some((b) => b === owner || b.contains(vn)) || isGifBox(owner)))) { nonGifVideo = true; break; }
         }
         if (nonGifVideo) { if (dirty) { clearGridOn(container); hadGrid.delete(art); } return; }
@@ -1851,7 +2229,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     if (!settings.mediaGrid) { clearMediaGrid(); return; }
     const scheme = settings.mediaScheme || 'grid'; for (const art of arts) applyMediaGridForArticle(art, scheme);
   }
-  const applyMediaGrid = () => attempt(() => applyMediaGridForArticles(document.querySelectorAll('article[data-testid="tweet"]')));
+  const applyMediaGrid = () => attempt(() => applyMediaGridForArticles(queryTweets(document)));
   // 阻止广告外链跳转 + inlineVideo；并统一委托处理注入按钮（document 捕获阶段）
   function onDocumentClickCapture(e) {
     if (settings.paused) return;
@@ -1862,8 +2240,9 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     } catch (err) { /* ignore */ }
     try {
       if (settings.inlineVideo && t && t.closest) {
-        const vlink = t.closest('[data-testid="videoPlayer"] a[href*="/status/"], [data-testid="videoComponent"] a[href*="/status/"]');
-        const vhost = vlink && vlink.closest('[data-testid="videoPlayer"], [data-testid="videoComponent"]'), vv = vhost && vhost.querySelector('video');
+        const vlink = t.closest('[data-testid="videoPlayer"] a[href*="/status/"], [data-testid="videoComponent"] a[href*="/status/"], [id$="-attachments"] a[href*="/status/"]');
+        const vhost = vlink && (vlink.closest('[data-testid="videoPlayer"], [data-testid="videoComponent"]') || (vlink.querySelector && vlink.querySelector('video') ? vlink : vlink.closest('[id$="-attachments"]')));
+        const vv = vhost && vhost.querySelector('video');
         if (vv) {
           e.preventDefault(); e.stopPropagation();
           if (vv.paused) { const pp = vv.play(); if (pp && pp.catch) pp.catch(() => {}); } else vv.pause();
@@ -1873,7 +2252,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     } catch (err) { /* ignore */ }
     if (!settings.blockAdVideoLinks) return;
     try {
-      const a = t && t.closest ? t.closest('a[href]') : null, art = a && a.closest('article');
+      const a = t && t.closest ? t.closest('a[href]') : null, art = a && closestTweet(a);
       if (!art || art.getAttribute('data-xui-promoted') !== '1') return;
       const href = a.href || '';
       if (/^https?:\/\//i.test(href) && !/^https?:\/\/(www\.)?(x|twitter)\.com\//i.test(href)) {
@@ -1903,11 +2282,11 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       if (wantV !== hasV) { if (wantV) art.setAttribute('data-xui-has-video', '1'); else art.removeAttribute('data-xui-has-video'); }
     } catch (e) { /* ignore */ }
   }
-  // 统一动态扫描：一次 article 查询复用于推广 / 下载按钮 / 操作栏 / 九宫格
+  // 统一动态扫描：一次 tweet 查询复用于推广 / 下载按钮 / 操作栏 / 九宫格
   function scanDynamic() {
     if (settings.paused) return; if (activeBox && !activeBox.isConnected) hideFloatDl();
     let arts = [];
-    try { arts = Array.from(document.querySelectorAll('article[data-testid="tweet"]')); } catch (e) { /* ignore */ }
+    try { arts = queryTweets(document); } catch (e) { /* ignore */ }
     try {
       if (settings.hidePromoted || settings.hideAdVideoPosts || settings.blockAdVideoLinks) for (const art of arts) markPromo(art);
       if (settings.downloadButtons) {
@@ -1928,7 +2307,12 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     dim: { outer: '#0f171e', card: '#15202b', text: '#e7e9ea', sub: '#8b98a5', border: '#38444d', accent: '#1d9bf0', shadow: 'rgba(0,0,0,0.45)', quoteBg: 'rgba(255,255,255,0.02)' },
     lights: { outer: '#0a0a0a', card: '#000000', text: '#e7e9ea', sub: '#71767b', border: '#2f3336', accent: '#1d9bf0', shadow: 'rgba(0,0,0,0.55)', quoteBg: 'rgba(255,255,255,0.02)' },
   };
-  const insideQuoteOrCard = (node) => attempt(() => !!node && !!node.closest && (!!node.closest('div[role="link"]') || !!node.closest('[data-testid="card.wrapper"]')), false);
+  const insideQuoteOrCard = (node, art) => attempt(() => {
+    if (!node || !node.closest) return false;
+    if (node.closest('div[role="link"]') || node.closest('[data-testid="card.wrapper"]')) return true;
+    if (art && art.matches && art.matches('div[role="article"]')) return inQuotedOrCard(node, art);
+    return false;
+  }, false);
   function firstTextNode(root) {
     if (!root) return '';
     try {
@@ -1974,26 +2358,37 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     const data = { displayName: '', handle: '', timeText: '', url: '', avatarUrl: '', text: '', images: [], hasVideo: false, quote: null,
       stats: { reply: '', retweet: '', like: '', views: '' }, theme: 'light', meta: { user: '', id: '' } };
     try {
-      if (!article) return data; const un = article.querySelector('[data-testid="User-Name"]');
+      if (!article) return data;
+      const unList = Array.from(article.querySelectorAll('[data-testid="User-Name"], [id$="-author"]'));
+      const un = unList.find((el) => !insideQuoteOrCard(el, article)) || unList[0] || null;
       if (un) { data.displayName = firstTextNode(un); data.handle = handleOf(un); }
-      if (!data.handle) for (const el of article.querySelectorAll('a[href^="/"] span, a[role="link"] span')) { const t = String(el.textContent || '').trim(); if (/^@[A-Za-z0-9_]{1,20}$/.test(t)) { data.handle = t; break; } }
-      const abs = (h) => pureUrl(h.charAt(0) === '/' ? 'https://x.com' + h : h), te = article.querySelector('time');
+      if (!data.handle) for (const el of article.querySelectorAll('a[href^="/"] span, a[role="link"] span')) {
+        if (insideQuoteOrCard(el, article)) continue;
+        const t = String(el.textContent || '').trim(); if (/^@[A-Za-z0-9_]{1,20}$/.test(t)) { data.handle = t; break; }
+      }
+      const abs = (h) => pureUrl(h.charAt(0) === '/' ? 'https://x.com' + h : h);
+      const teList = Array.from(article.querySelectorAll('time, [id$="-time"]'));
+      const te = teList.find((el) => !insideQuoteOrCard(el, article)) || null;
       if (te) { data.timeText = String(te.textContent || '').trim() || String(te.getAttribute('datetime') || '').trim(); const tl = te.closest ? te.closest('a') : null, h = tl ? String(tl.getAttribute('href') || '') : ''; if (h) data.url = abs(h); }
-      if (!data.url) { const le = article.querySelector('a[href*="/status/"]'), h = le ? String(le.getAttribute('href') || '') : ''; if (h) data.url = abs(h); }
+      if (!data.url) {
+        const le = Array.from(article.querySelectorAll('a[href*="/status/"]')).find((el) => !insideQuoteOrCard(el, article)) || null;
+        const h = le ? String(le.getAttribute('href') || '') : ''; if (h) data.url = abs(h);
+      }
       const pm = parseTweetMeta(data.url), tm = tweetMeta(article);
       data.meta = { user: pm.user || tm.user, id: pm.id || tm.id };
-      const av = article.querySelector('[data-testid="Tweet-User-Avatar"] img') || article.querySelector('img[src*="profile_images"]');
+      const av = Array.from(article.querySelectorAll('[data-testid="Tweet-User-Avatar"] img, img[src*="profile_images"]')).find((el) => !insideQuoteOrCard(el, article)) || null;
       if (av) data.avatarUrl = String(av.getAttribute('src') || av.src || '').replace(/_normal(?=\.|\?|$)/i, '_400x400');
-      const tc = Array.from(article.querySelectorAll('[data-testid="tweetText"]'));
-      const mainTextEl = tc.find((el) => !insideQuoteOrCard(el)) || null;
+      const tc = Array.from(article.querySelectorAll('[data-testid="tweetText"], [id$="-text"]'));
+      const mainTextEl = tc.find((el) => !insideQuoteOrCard(el, article)) || null;
       if (mainTextEl) data.text = textWithEmoji(mainTextEl); const seen = new Set();
       for (const box of ownPhotos(article)) {
-        if (data.images.length >= 4) break; const img = box.querySelector('img'); if (!img) continue;
+        if (data.images.length >= 4) break;
+        const img = (box.matches && box.matches('img')) ? box : box.querySelector('img'); if (!img) continue;
         const src = String(img.getAttribute('src') || '') || String(img.currentSrc || '') || String(img.src || ''), orig = origImage(src);
         if (src && !seen.has(orig)) { seen.add(orig); data.images.push(orig); }
       }
       if (!data.images.length) {
-        const v = Array.from(article.querySelectorAll('video')).find((x) => !insideQuoteOrCard(x));
+        const v = Array.from(article.querySelectorAll('video')).find((x) => !insideQuoteOrCard(x, article));
         if (v) {
           let poster = String(v.getAttribute('poster') || ''); data.hasVideo = true;
           if (!poster) {
@@ -2003,15 +2398,28 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
           if (poster) data.images = [origImage(poster)];
         }
       }
-      for (const box of article.querySelectorAll('div[role="link"]')) {
-        const qt = box.querySelector('[data-testid="tweetText"]'); if (!qt || qt === mainTextEl) continue;
-        const qn = box.querySelector('[data-testid="User-Name"]'); let author = qn ? firstTextNode(qn) : '';
+      const quoteBoxes = Array.from(article.querySelectorAll('div[role="link"], div[role="article"], [id$="-attachments"] article'));
+      for (const box of quoteBoxes) {
+        if (box === article) continue;
+        const qt = box.querySelector('[data-testid="tweetText"], [id$="-text"]'); if (!qt || qt === mainTextEl) continue;
+        const qn = box.querySelector('[data-testid="User-Name"], [id$="-author"]'); let author = qn ? firstTextNode(qn) : '';
         if (!author) for (const s of box.querySelectorAll('span')) { const t = String(s.textContent || '').trim(); if (/^@[A-Za-z0-9_]{1,20}$/.test(t)) { author = t; break; } }
         const qText = textWithEmoji(qt); if (qText) { data.quote = { author: author || '引用推文', text: qText }; break; }
       }
-      data.stats.reply = readStat(article, '[data-testid="reply"]'); data.stats.retweet = readStat(article, '[data-testid="retweet"]');
-      data.stats.like = readStat(article, '[data-testid="like"]');
-      data.stats.views = readStat(article, 'a[href$="/analytics"]') || readStat(article, '[data-testid="analytics"], [aria-label*="查看"], [aria-label*="View"]');
+      const readOwnStat = (sel) => {
+        try {
+          for (const el of article.querySelectorAll(sel)) {
+            if (insideQuoteOrCard(el, article)) continue;
+            const t = (el.textContent || el.innerText || '').trim(); if (t) return t;
+            const m = String(el.getAttribute('aria-label') || '').trim().match(/([\d.,]+[KkMm万亿]?)/); if (m) return m[1];
+          }
+        } catch (e) { /* ignore */ }
+        return '';
+      };
+      data.stats.reply = readStat(article, '[data-testid="reply"]') || readOwnStat('[data-engagement-action="reply"]');
+      data.stats.retweet = readStat(article, '[data-testid="retweet"]') || readOwnStat('[data-engagement-action="retweet"]');
+      data.stats.like = readStat(article, '[data-testid="like"]') || readOwnStat('[data-engagement-action="like"]');
+      data.stats.views = readOwnStat('a[href$="/analytics"]') || readOwnStat('[data-testid="analytics"], [data-engagement-action="view"], [aria-label*="查看"], [aria-label*="View"]');
       data.theme = detectTheme();
     } catch (e) { /* 返回已收集到的部分数据 */ }
     return data;
@@ -2340,7 +2748,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     applyVideoFitForArticle(art);
   }
   // 增量处理新增节点：Set 去重 + 只处理新增 article / 媒体，零全页扫描、零滚动期布局读
-  const COMBINED_QUERY = '[data-testid="primaryColumn"], [data-testid="sidebarColumn"], header[role="banner"], [role="tablist"], article[data-testid="tweet"], ' + INNER_SEEDS + ', ' + MEDIA_SEL;
+  const COMBINED_QUERY = '[data-testid="primaryColumn"], [data-testid="sidebarColumn"], header[role="banner"], [role="tablist"], article[data-testid="tweet"], [data-app-frame], [data-app-frame-nav], main, aside, div[role="article"], [id$="-attachments"], ' + INNER_SEEDS + ', ' + MEDIA_SEL;
   function flushAddedNodes() {
     pendingAddedRaf = 0; if (processingIncremental) return;
     const curU = currentUrl();
@@ -2354,12 +2762,12 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       for (const n of pendingAdded) {
         if (!n || !n.isConnected || isOwnInjectedNode(n)) continue;
         try {
-          const a = (n.matches && n.matches('article[data-testid="tweet"]')) ? n : (n.closest && n.closest('article[data-testid="tweet"]'));
+          const a = isTweetEl(n) ? n : closestTweet(n);
           if (a && a.isConnected) overflowArts.add(a);
-          if (n.matches && n.matches(INNER_SEEDS + ', [data-testid="primaryColumn"], [data-testid="sidebarColumn"]')) needLayout = true;
+          if (n.matches && n.matches(INNER_SEEDS + ', [data-testid="primaryColumn"], [data-testid="sidebarColumn"], [data-app-frame], [data-app-frame-nav], main, aside')) needLayout = true;
           if (n.querySelectorAll) {
-            for (const sub of n.querySelectorAll('article[data-testid="tweet"]')) overflowArts.add(sub);
-            if (n.querySelector(INNER_SEEDS + ', [data-testid="primaryColumn"], [data-testid="sidebarColumn"]')) needLayout = true;
+            for (const sub of queryTweets(n)) overflowArts.add(sub);
+            if (n.querySelector(INNER_SEEDS + ', [data-testid="primaryColumn"], [data-testid="sidebarColumn"], [data-app-frame], [data-app-frame-nav], main, aside')) needLayout = true;
           }
         } catch (e) { /* ignore */ }
       }
@@ -2383,25 +2791,28 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
         try {
           if (!n || n.nodeType !== 1 || !n.isConnected || isOwnInjectedNode(n)) continue;
           const tag = n.tagName, tid = n.getAttribute('data-testid'), role = n.getAttribute('role');
-          if (!n.firstElementChild && !tid && !role && tag !== 'ARTICLE' && tag !== 'HEADER') {
-            const leafArt = n.closest && n.closest('article[data-testid="tweet"]'); if (leafArt) arts.add(leafArt);
+          if (!n.firstElementChild && !tid && !role && tag !== 'ARTICLE' && tag !== 'HEADER' && tag !== 'MAIN' && tag !== 'ASIDE' && tag !== 'NAV') {
+            const leafArt = closestTweet(n); if (leafArt) arts.add(leafArt);
             continue;
           }
-          if (tid === 'primaryColumn') sawPrimary = true; else if (tid === 'sidebarColumn') sawSidebar = true;
-          else if (tid === 'tweet' && tag === 'ARTICLE') arts.add(n);
+          if (tid === 'primaryColumn' || tag === 'MAIN' || n.hasAttribute('data-app-frame')) sawPrimary = true;
+          else if (tid === 'sidebarColumn' || tag === 'ASIDE') sawSidebar = true;
+          else if ((tid === 'tweet' && tag === 'ARTICLE') || (role === 'article' && isTweetEl(n))) arts.add(n);
           else if (tid === 'tweetPhoto' || tid === 'videoPlayer' || tid === 'videoComponent') boxes.add(n);
-          else if (tag === 'HEADER' && role === 'banner') sawBanner = true;
+          else if ((tag === 'HEADER' && role === 'banner') || n.hasAttribute('data-app-frame-nav') || tag === 'NAV') sawBanner = true;
           if (n.matches && n.matches(INNER_SEEDS)) sawSeed = true;
           if (role === 'tablist' || (n.closest && n.closest('[role="tablist"]'))) sawTablist = true;
-          const parentArt = n.closest && n.closest('article[data-testid="tweet"]'); if (parentArt) arts.add(parentArt);
+          const parentArt = closestTweet(n); if (parentArt) arts.add(parentArt);
           if (n.firstElementChild && n.querySelectorAll) {
             for (const f of n.querySelectorAll(COMBINED_QUERY)) {
               const ftid = f.getAttribute('data-testid'), frole = f.getAttribute('role'), ftag = f.tagName;
-              if (ftid === 'primaryColumn') sawPrimary = true; else if (ftid === 'sidebarColumn') sawSidebar = true;
-              else if (ftid === 'tweet' && ftag === 'ARTICLE') arts.add(f);
+              if (ftid === 'primaryColumn' || ftag === 'MAIN' || f.hasAttribute('data-app-frame')) sawPrimary = true;
+              else if (ftid === 'sidebarColumn' || ftag === 'ASIDE') sawSidebar = true;
+              else if ((ftid === 'tweet' && ftag === 'ARTICLE') || (frole === 'article' && isTweetEl(f))) arts.add(f);
               else if (ftid === 'tweetPhoto' || ftid === 'videoPlayer' || ftid === 'videoComponent') boxes.add(f);
-              else if (ftag === 'HEADER' && frole === 'banner') sawBanner = true;
+              else if ((ftag === 'HEADER' && frole === 'banner') || f.hasAttribute('data-app-frame-nav')) sawBanner = true;
               else if (frole === 'tablist') sawTablist = true;
+              if (f.id && /-attachments$/.test(f.id)) { const fa = closestTweet(f); if (fa) arts.add(fa); }
               if (f.matches && f.matches(INNER_SEEDS)) sawSeed = true;
             }
           }
@@ -2413,7 +2824,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       }
       if (sawBanner) attempt(() => { measureNavWidth(); apply(); });
       if (sawTablist) attempt(() => maybeDefaultFollowing());
-      for (const b of boxes) attempt(() => { const a = b.closest && b.closest('article'); if (a) arts.add(a); });
+      for (const b of boxes) attempt(() => { const a = closestTweet(b); if (a) arts.add(a); });
       if (!arts.size) return; for (const art of arts) attempt(() => processArticle(art));
     } finally { processingIncremental = false; }
   }
@@ -2421,12 +2832,13 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     if (processingIncremental || settings.paused) return;
     if (document.hidden) { hiddenDirty = true; return; }
     let addedAny = false;
+    const watchedClasses = ['xui-wide-host', 'xui-wide-inner', 'xui-sidebar-host', 'xui-xds-main', 'xui-xds-aside', 'xui-xds-grid-outer', 'xui-xds-grid-inner'];
     for (const m of mutations) {
       if (m.type === 'attributes' && m.attributeName === 'class' && m.oldValue) {
         const oldVal = ' ' + m.oldValue + ' ';
         const cl = m.target && m.target.classList;
         if (cl) {
-          for (const c of ['xui-wide-host', 'xui-wide-inner', 'xui-sidebar-host']) {
+          for (const c of watchedClasses) {
             if (oldVal.indexOf(' ' + c + ' ') >= 0 && !cl.contains(c)) { layoutDirty = true; addedAny = true; }
           }
         }
@@ -2437,10 +2849,10 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
         for (const nd of removed) {
           if (!nd || nd.nodeType !== 1) continue;
           if (isOwnInjectedNode(nd)) {
-            const art = m.target && m.target.closest && m.target.closest('article[data-testid="tweet"]');
+            const art = m.target && closestTweet(m.target);
             if (art) { pendingAdded.add(art); addedAny = true; }
-          } else if ((nd.matches && nd.matches('[data-testid="primaryColumn"], [data-testid="sidebarColumn"]')) ||
-            (nd.querySelector && nd.querySelector('[data-testid="primaryColumn"], [data-testid="sidebarColumn"]'))) {
+          } else if ((nd.matches && nd.matches('[data-testid="primaryColumn"], [data-testid="sidebarColumn"], [data-app-frame], main, aside')) ||
+            (nd.querySelector && nd.querySelector('[data-testid="primaryColumn"], [data-testid="sidebarColumn"], [data-app-frame], main, aside'))) {
             layoutDirty = true; addedAny = true;
           }
         }
@@ -2452,20 +2864,20 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       for (const n of pendingAdded) {
         if (!n || !n.isConnected) continue;
         try {
-          const a = (n.matches && n.matches('article[data-testid="tweet"]')) ? n : (n.closest && n.closest('article[data-testid="tweet"]'));
+          const a = isTweetEl(n) ? n : closestTweet(n);
           if (a && a.isConnected) overflowArts.add(a);
-          if (n.querySelectorAll) for (const sub of n.querySelectorAll('article[data-testid="tweet"]')) overflowArts.add(sub);
+          if (n.querySelectorAll) for (const sub of queryTweets(n)) overflowArts.add(sub);
         } catch (e) { /* ignore */ }
       }
       pendingAdded.clear(); queueOverflowed = true; overflowNeedsLayout = true; addedAny = true;
     }
     if (addedAny) scheduleIncrementalFlush();
   }
-  // 只观察 #react-root / #layers（body 仅在前两者不存在时作唯一兜底）
+  // 只观察 #react-root / [data-app-frame] / #layers（main 与 body 仅在前者不存在时作兜底）
   function setupDomObserver() {
     try {
       if (typeof MutationObserver === 'undefined') return;
-      const desired = [], rr = document.getElementById('react-root'), ly = document.getElementById('layers'), main = document.querySelector('main[role="main"]');
+      const desired = [], rr = document.getElementById('react-root') || document.querySelector('[data-app-frame]'), ly = document.getElementById('layers'), main = document.querySelector('main[role="main"]') || document.querySelector('main');
       if (rr) desired.push(rr); else if (main) desired.push(main); if (ly && desired.indexOf(ly) < 0) desired.push(ly);
       if (!desired.length && document.body) desired.push(document.body); if (!desired.length) return;
       if (domObserver && desired.length === domObservedTargets.length && desired.every((t, i) => t === domObservedTargets[i])) return;
@@ -2617,7 +3029,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
   const GEAR_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M9.405 1.05c-.413-1.4-2.397-1.4-2.81 0l-.1.34a1.464 1.464 0 0 1-2.105.872l-.31-.17c-1.283-.698-2.686.705-1.987 1.987l.169.311c.446.82.023 1.841-.872 2.105l-.34.1c-1.4.413-1.4 2.397 0 2.81l.34.1a1.464 1.464 0 0 1 .872 2.105l-.17.31c-.698 1.283.705 2.686 1.987 1.987l.311-.169a1.464 1.464 0 0 1 2.105.872l.1.34c.413 1.4 2.397 1.4 2.81 0l.1-.34a1.464 1.464 0 0 1 2.105-.872l.31.17c1.283.698 2.686-.705 1.987-1.987l-.169-.311a1.464 1.464 0 0 1 .872-2.105l.34-.1c1.4-.413 1.4-2.397 0-2.81l-.34-.1a1.464 1.464 0 0 1-.872-2.105l.17-.31c.698-1.283-.705-2.686-1.987-1.987l-.311.169a1.464 1.464 0 0 1-2.105-.872l-.1-.34zM8 10.93a2.929 2.929 0 1 1 0-5.86 2.929 2.929 0 0 1 0 5.858z"/></svg>';
   function buildUi() {
     const c = document.createElement('div'); c.className = 'xui-root'; c.setAttribute('data-theme', 'light');
-    c.innerHTML = `<style>${UI_CSS}</style>` +
+    setSafeHtml(c, `<style>${UI_CSS}</style>` +
       `<button class="xui-capsule" type="button" title="X 界面设置（可拖动）" aria-label="X 界面设置"><span class="xui-capicon">${GEAR_ICON}</span><span>设置</span></button>` +
       `<button class="xui-float-dl" type="button" title="下载此媒体" aria-label="下载此媒体" hidden>${DL_ICON}</button>` +
       `<section class="xui-panel" role="dialog" aria-label="X 界面设置" hidden>` +
@@ -2625,7 +3037,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
         `<nav class="xui-nav">${navHtml()}</nav>` +
         `<div class="xui-content"><div class="xui-empty" hidden>没有匹配的设置项<button class="xui-btn xui-empty-clear" type="button">清除搜索</button></div>${CATS.map(catHtml).join('')}</div>` +
         `<footer class="xui-pfoot"><button class="xui-btn xui-reset-cat" type="button">恢复默认（当前分类）</button><div class="xui-footright"><span class="xui-keys">Alt+, 面板 · Alt+[ ] 列宽 · Alt+↑↓ 字号</span><span class="xui-saved">已自动保存 · 即时生效</span>` +
-        `<button class="xui-btn xui-export" type="button">导出设置</button><button class="xui-btn xui-import" type="button">导入设置</button><input type="file" class="xui-file" accept="application/json,.json" hidden></div></footer></section>`;
+        `<button class="xui-btn xui-export" type="button">导出设置</button><button class="xui-btn xui-import" type="button">导入设置</button><input type="file" class="xui-file" accept="application/json,.json" hidden></div></footer></section>`);
     return c;
   }
   function toast(msg) {
@@ -2660,7 +3072,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       const box = ensureHlsBox();
       if (!box) { if (fallbackMsg) toast(fallbackMsg); return null; }
       box.__xuiMeta = null; box.__xuiIdx = 0; box.__xuiBtn = null; box.__xuiUrl = '';
-      box.innerHTML = `<div class="xui-hlstitle">${esc(title)}</div><div class="xui-hlsdesc">${esc(desc)}</div><div class="xui-hlsrow"><input class="xui-hlsurl" type="text" readonly spellcheck="false"><button class="xui-btn xui-hlscopy" type="button">复制</button>${btnsHtml}<button class="xui-btn xui-hlsclose" type="button">关闭</button></div>`;
+      setSafeHtml(box, `<div class="xui-hlstitle">${esc(title)}</div><div class="xui-hlsdesc">${esc(desc)}</div><div class="xui-hlsrow"><input class="xui-hlsurl" type="text" readonly spellcheck="false"><button class="xui-btn xui-hlscopy" type="button">复制</button>${btnsHtml}<button class="xui-btn xui-hlsclose" type="button">关闭</button></div>`);
       const inp = box.querySelector('.xui-hlsurl');
       if (inp) { inp.value = url; if (selectInput) { try { inp.focus(); inp.select(); } catch (e) { /* ignore */ } } }
       if (toastMsg) toast(toastMsg);
@@ -2822,7 +3234,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
     closeSettingsPanel();
     alignGuide = document.createElement('div'); alignGuide.className = 'xui-align-guide'; alignGuide.setAttribute('aria-hidden', 'true');
     alignHud = document.createElement('div'); alignHud.className = 'xui-align-hud';
-    alignHud.innerHTML = '<span class="xui-align-grip" title="按住左右拖动实时对齐">↔ 左右拖动对齐</span><span class="xui-align-val">0px</span><button class="xui-btn xui-align-reset" type="button">重置 0</button><button class="xui-btn xui-align-cancel" type="button">取消</button><button class="xui-btn xui-align-save" type="button">保存</button>';
+    setSafeHtml(alignHud, '<span class="xui-align-grip" title="按住左右拖动实时对齐">↔ 左右拖动对齐</span><span class="xui-align-val">0px</span><button class="xui-btn xui-align-reset" type="button">重置 0</button><button class="xui-btn xui-align-cancel" type="button">取消</button><button class="xui-btn xui-align-save" type="button">保存</button>');
     wrap.appendChild(alignGuide); wrap.appendChild(alignHud);
     const grip = alignHud.querySelector('.xui-align-grip');
     if (grip) {
@@ -3254,6 +3666,7 @@ html.xui-hide-advideo article[data-xui-promoted="1"][data-xui-has-video="1"]{ di
       version: VERSION,
       DEFAULTS: deepCopy(DEFAULTS),
       sanitize, clampNum, computeColWidth, availableColWidth, measureNavWidth, hasVisibleSidebar, measureSidebarWidth, layoutPadRight, computeLayoutOffsets, openDragAlign, closeDragAlign, apply, refreshTheme,
+      isXdsMode, queryPrimaryColumns, querySidebars, queryTweets, closestTweet, isNestedTweet, setSafeHtml,
       applyMediaGrid, safeName, buildName, origImage, extFromUrl,
       pickBestVariant,
       twMediaId, safeTwUrl, parseM3u8, pickMasterVariant, downloadHlsMuxed,

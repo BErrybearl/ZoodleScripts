@@ -40,6 +40,92 @@ const html = path.join(__dirname, 'headless-colwidth.html');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'xui-edge-'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const XDS_HTML = `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>XUI XDS headless</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #fff; font: 15px/1.4 system-ui, sans-serif; }
+  [data-app-frame] {
+    --x-main-column-width: 600px;
+    --x-timeline-max-width: 600px;
+    max-width: 1280px;
+    margin: 0 auto;
+  }
+  .xds-outer {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    justify-content: center;
+  }
+  [data-app-frame-nav] nav { width: 275px; min-height: 100vh; background: #f2f2f2; }
+  .xds-inner {
+    grid-column-start: 2;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: var(--x-main-column-width) minmax(0, 1fr);
+  }
+  main {
+    width: 100%;
+    max-width: var(--x-main-column-width);
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    border-left: 1px solid rgb(239, 243, 244);
+    border-right: 1px solid rgb(239, 243, 244);
+    box-sizing: border-box;
+    background: #fff;
+  }
+  aside { min-width: 0; background: #f7f9f9; padding: 12px; box-sizing: border-box; }
+  .xds-grid { display: flex; flex-wrap: wrap; gap: 2px; }
+  .xds-grid a { display: block; width: 49%; }
+  .xds-grid img { display: block; width: 100%; height: 120px; }
+  [id$="-counts"] { max-width: 425px; display: flex; gap: 16px; align-items: center; height: 24px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div data-app-frame class="max-w-[1024px] xl:max-w-[1280px]">
+  <div class="xds-outer grid grow justify-center">
+    <div data-app-frame-nav><nav>XDS Nav</nav></div>
+    <div class="xds-inner col-start-2 min-w-0 grid grid-cols-1">
+      <main class="border-normal mx-auto flex w-full min-w-0 flex-col sm:border-x">
+        <section>
+          <div role="article" id="_r_1_" style="padding:12px 16px;border-bottom:1px solid rgb(239,243,244);">
+            <article role="none">
+              <div id="_r_1_-author"><a href="/alice"><span>Alice</span><span>@alice</span></a> · <a href="/alice/status/999001"><time id="_r_1_-time">2h</time></a></div>
+              <div id="_r_1_-text">XDS headless test tweet body</div>
+              <div id="_r_1_-attachments">
+                <div class="xds-grid">
+                  <a href="/alice/status/999001/photo/1"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt=""></a>
+                  <a href="/alice/status/999001/photo/2"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt=""></a>
+                  <a href="/alice/status/999001/photo/3"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt=""></a>
+                  <a href="/alice/status/999001/photo/4"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt=""></a>
+                </div>
+                <div role="article" id="_r_q1_" style="margin-top:8px;padding:8px;border:1px solid #ddd;">
+                  <article role="none">
+                    <div id="_r_q1_-author"><a href="/bob">@bob</a></div>
+                    <div id="_r_q1_-text">quoted text</div>
+                    <div id="_r_q1_-counts" role="group"><button data-engagement-action="reply">2</button></div>
+                  </article>
+                </div>
+              </div>
+              <div id="_r_1_-counts" role="group">
+                <button data-engagement-action="reply">12</button>
+                <button data-engagement-action="retweet">3</button>
+                <button data-engagement-action="like">45</button>
+              </div>
+            </article>
+          </div>
+        </section>
+      </main>
+      <aside>XDS Aside</aside>
+    </div>
+  </div>
+</div>
+<script src="/x-ui-enhancer.user.js"></script>
+</body>
+</html>`;
+
 function freePort() {
   return new Promise((resolve, reject) => {
     const s = net.createServer();
@@ -61,6 +147,9 @@ function startLayoutServer() {
       if (pathname === '/x-ui-enhancer.user.js') {
         res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
         res.end(userJs);
+      } else if (pathname === '/xds') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(XDS_HTML);
       } else if (pathname === '/' || pathname === '/layout' || pathname === '/search' || pathname === '/home') {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
         res.end(htmlText);
@@ -139,6 +228,99 @@ async function runLayoutPhase(send) {
     return { viewports };
   } catch (e) {
     return { error: String(e && e.message || e), viewports: [] };
+  } finally {
+    await new Promise((resolve) => server.close(() => resolve()));
+  }
+}
+
+async function runXdsPhase(send) {
+  const { server, port } = await startLayoutServer();
+  try {
+    await send('Page.enable');
+    await send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
+    const origin = 'http://127.0.0.1:' + port;
+    await send('Page.navigate', { url: origin + '/xds' });
+    let ready = false;
+    for (let i = 0; i < 120; i++) {
+      try {
+        ready = await cdpEval(send, "!!(window.__xuiEnhancer && document.getElementById('xui-host') && document.getElementById('xui-host').shadowRoot && document.querySelector('[data-app-frame] main'))");
+        if (ready) break;
+      } catch (e) { /* retry */ }
+      await sleep(50);
+    }
+    if (!ready) return { error: 'XDS page hook 未就绪' };
+    await sleep(120);
+
+    const setSetting = async (key, val) => {
+      await cdpEval(send, `(function(){
+        var sr = document.getElementById('xui-host').shadowRoot;
+        var inp = sr.querySelector('.xui-row[data-key="${key}"] input');
+        if (!inp) return false;
+        if (inp.type === 'checkbox') inp.checked = ${JSON.stringify(!!val)};
+        else inp.value = ${JSON.stringify(String(val))};
+        inp.dispatchEvent(new Event('change', { bubbles: true }));
+        window.__xuiEnhancer.apply();
+        window.__xuiEnhancer.scanDynamic();
+        return true;
+      })()`);
+      await sleep(80);
+    };
+    const measure = () => cdpEval(send, `(function(){
+      var vw = document.documentElement.clientWidth || window.innerWidth;
+      var body = document.body;
+      var q2 = function(n){ return Math.round(n * 100) / 100; };
+      var main = document.querySelector('[data-app-frame] main');
+      var nav = document.querySelector('[data-app-frame-nav] nav');
+      var aside = document.querySelector('[data-app-frame] aside');
+      var mr = main.getBoundingClientRect(), nr = nav.getBoundingClientRect(), ar = aside.getBoundingClientRect();
+      var ag = document.getElementById('_r_1_-counts');
+      var qt = document.getElementById('_r_q1_');
+      var grid = document.querySelector('.xds-grid');
+      var img0 = grid && grid.querySelector('img');
+      var overflow = Math.max((document.documentElement.scrollWidth || 0) - vw, body ? (body.scrollWidth || 0) - vw : 0, 0);
+      return {
+        isXds: window.__xuiEnhancer.isXdsMode(),
+        mainW: q2(mr.width),
+        mainLeft: q2(mr.left),
+        mainCenterOffset: q2(mr.left + mr.width / 2 - vw / 2),
+        navLeft: q2(nr.left),
+        asideDisplay: getComputedStyle(aside).display,
+        rightMargin: getComputedStyle(aside).display !== 'none' ? q2(vw - ar.right) : q2(vw - mr.right),
+        overflow: q2(overflow),
+        mainBorderLeft: getComputedStyle(main).borderLeftColor,
+        gridOk: !!(grid && grid.classList.contains('xui-mg') && grid.getAttribute('data-n') === '4' && grid.getAttribute('data-cols') === '2'),
+        gridImgFit: img0 ? getComputedStyle(img0).objectFit : null,
+        agMaxW: ag ? getComputedStyle(ag).maxWidth : null,
+        hasTray: !!(ag && ag.querySelector('.xui-act-tray')),
+        hasShot: !!(ag && ag.querySelector('.xui-shot-btn')),
+        hasDlAll: !!(ag && ag.querySelector('.xui-dl-all')),
+        quoteBtnCount: qt ? qt.querySelectorAll('.xui-act-tray, .xui-shot-btn, .xui-dl-all').length : -1,
+        frameVar: document.querySelector('[data-app-frame]').style.getPropertyValue('--x-main-column-width').trim(),
+      };
+    })()`);
+
+    await setSetting('hideTrends', false);
+    await setSetting('layoutOffset', 0);
+    await setSetting('colWidth', 700);
+    const m700 = await measure();
+    await setSetting('colWidth', 1200);
+    const m1200 = await measure();
+    await setSetting('colWidth', 900);
+    await setSetting('layoutOffset', 0);
+    const m900 = await measure();
+    await setSetting('layoutOffset', 100);
+    const m3Off = await measure();
+    await setSetting('hideTrends', true);
+    await setSetting('colWidth', 900);
+    await setSetting('layoutOffset', 0);
+    const mHid = await measure();
+    await setSetting('layoutOffset', 100);
+    const mHidOff = await measure();
+    await setSetting('noTimelineBorder', true);
+    const mNoBorder = await measure();
+    return { m700, m1200, m900, m3Off, mHid, mHidOff, mNoBorder };
+  } catch (e) {
+    return { error: String(e && e.message || e) };
   } finally {
     await new Promise((resolve) => server.close(() => resolve()));
   }
@@ -248,6 +430,7 @@ async function runEdge() {
     }
 
     data.layout = await runLayoutPhase(send);
+    data.xds = await runXdsPhase(send);
 
     try { await send('Browser.close'); } catch (e) { /* ignore */ }
     return data;
@@ -1076,6 +1259,46 @@ if (prof.wrapInner !== true) problems.push('个人主页深层 max-width:600px �
         ', padR=' + row.padR + 'px, sidebar=' + row.sidebarDisplay + ', noSidebar=' + row.hasNoSidebar);
     }
   }
+  // ---------- v0.7.0 XDS 新架构实测判定 ----------
+  const xds = data.xds || {};
+  if (xds.error) {
+    problems.push('v0.7.0 XDS 实测阶段失败：' + xds.error);
+  } else {
+    const { m700 = {}, m1200 = {}, m900 = {}, m3Off = {}, mHid = {}, mHidOff = {}, mNoBorder = {} } = xds;
+    if (m700.isXds !== true) problems.push('v0.7.0 XDS 未识别为 XDS 模式');
+    if (!num(m700.mainW) || Math.abs(m700.mainW - 700) > 2) problems.push('v0.7.0 XDS 列宽 700 实测异常：' + m700.mainW);
+    if (!num(m1200.mainW) || Math.abs(m1200.mainW - 1200) > 2) problems.push('v0.7.0 XDS 列宽 1200 实测异常：' + m1200.mainW);
+    if (m1200.frameVar !== '1200px') problems.push('v0.7.0 XDS frame --x-main-column-width 未同步为 1200px：' + m1200.frameVar);
+    if (!num(m1200.overflow) || m1200.overflow > 1) problems.push('v0.7.0 XDS 1200 三栏横向溢出：' + m1200.overflow);
+    if (!num(m1200.navLeft) || !num(m1200.rightMargin) || Math.abs(m1200.navLeft - m1200.rightMargin) > 2) {
+      problems.push('v0.7.0 XDS 三栏未左右对称：left=' + m1200.navLeft + ', right=' + m1200.rightMargin);
+    }
+    if (!num(m3Off.mainCenterOffset) || !num(m900.mainCenterOffset) || Math.abs((m3Off.mainCenterOffset - m900.mainCenterOffset) - 100) > 2 || m3Off.overflow > 1) {
+      problems.push('v0.7.0 XDS 三栏 layoutOffset=+100 位移异常：delta=' + (m3Off.mainCenterOffset - m900.mainCenterOffset) + ', overflow=' + m3Off.overflow);
+    }
+    if (mHid.asideDisplay !== 'none' || !num(mHid.mainCenterOffset) || Math.abs(mHid.mainCenterOffset) > 2 || mHid.overflow > 1) {
+      problems.push('v0.7.0 XDS 隐藏右栏未居中：aside=' + mHid.asideDisplay + ', center=' + mHid.mainCenterOffset + ', overflow=' + mHid.overflow);
+    }
+    if (!num(mHidOff.mainCenterOffset) || Math.abs(mHidOff.mainCenterOffset - 100) > 2 || mHidOff.overflow > 1) {
+      problems.push('v0.7.0 XDS 隐藏右栏 layoutOffset=+100 异常：center=' + mHidOff.mainCenterOffset + ', overflow=' + mHidOff.overflow);
+    }
+    if (!m1200.gridOk || m1200.gridImgFit !== 'cover') {
+      problems.push('v0.7.0 XDS 4 图九宫格异常：gridOk=' + m1200.gridOk + ', fit=' + m1200.gridImgFit);
+    }
+    if (m1200.agMaxW !== 'none' || !m1200.hasTray || !m1200.hasShot || !m1200.hasDlAll || m1200.quoteBtnCount !== 0) {
+      problems.push('v0.7.0 XDS 操作栏异常：' + JSON.stringify({ agMaxW: m1200.agMaxW, tray: m1200.hasTray, shot: m1200.hasShot, dlAll: m1200.hasDlAll, quoteBtns: m1200.quoteBtnCount }));
+    }
+    if (mNoBorder.mainBorderLeft !== 'rgba(0, 0, 0, 0)') {
+      problems.push('v0.7.0 XDS 去边框未生效：' + mNoBorder.mainBorderLeft);
+    }
+    console.log('  v0.7.0 XDS 新架构：700→' + m700.mainW + 'px, 1200→' + m1200.mainW +
+      'px (var=' + m1200.frameVar + '), 三栏对称=' + m1200.navLeft + '/' + m1200.rightMargin +
+      ', 三栏900+100 delta=' + (m3Off.mainCenterOffset - m900.mainCenterOffset) + 'px' +
+      ', 隐藏右栏 center=' + mHid.mainCenterOffset + 'px/+100=' + mHidOff.mainCenterOffset + 'px' +
+      ', grid=' + m1200.gridOk + '/' + m1200.gridImgFit + ', tray=' + m1200.hasTray +
+      ', quoteBtns=' + m1200.quoteBtnCount + ', overflow=' + Math.max(m1200.overflow || 0, m900.overflow || 0, m3Off.overflow || 0, mHid.overflow || 0, mHidOff.overflow || 0) + 'px');
+  }
+
   if (problems.length) {
     console.log('FAIL: ' + problems.join('；'));
     process.exit(1);

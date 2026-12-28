@@ -1,6 +1,6 @@
 # X 界面优化 · X UI Enhancer
 
-把 X（`x.com` / `twitter.com`）刷得更清楚、更干净、更好用：放大字号、加宽时间线、三大去噪、多图九宫格、媒体一键下载（含流式视频直链）、推文截图一键分享，一个脚本顶掉 Minimal Twitter / Control Panel / 媒体下载等多个插件。当前版本 **0.6.1**。
+把 X（`x.com` / `twitter.com`）刷得更清楚、更干净、更好用：放大字号、加宽时间线、三大去噪、多图九宫格、媒体一键下载（含流式视频直链）、推文截图一键分享，双架构自适应（旧版 React Native Web `data-testid` + 新版 Tailwind CSS / Base UI / XDS `data-app-frame`），一个脚本顶掉 Minimal Twitter / Control Panel / 媒体下载等多个插件。当前版本 **0.7.0**。
 
 ## 一键安装
 
@@ -87,8 +87,8 @@
 
     npm run setup
     npm test                                          # 仓库汇总：跑各脚本测试并静态校验所有 *.user.js 元数据
-    node x-ui-enhancer/tests/test-x-ui-enhancer.js    # 本脚本专属用例（1009 项断言）
-    node x-ui-enhancer/tests/headless-colwidth.js     # 无头 Edge 列宽/多图实测（需本机 Edge，缺失自动跳过）
+    node x-ui-enhancer/tests/test-x-ui-enhancer.js    # 本脚本专属用例（1180 项断言）
+    node x-ui-enhancer/tests/headless-colwidth.js     # 无头 Edge 列宽/多图/XDS 实测（需本机 Edge，缺失自动跳过）
 
 | 测试文件 | 检查范围 |
 |---|---|
@@ -98,6 +98,7 @@
 
 ## 更新日志
 
+- **0.7.0** —— **双架构自适应：一次改透适配 X.com 新版 Tailwind CSS + Base UI + XDS (`data-app-frame`) 前端架构**：① **统一锚点层**：新增 `isXdsMode()` / `queryPrimaryColumns()` / `querySidebars()` / `queryTweets()` / `closestTweet()` / `isNestedTweet()`，旧版 `data-testid` 优先命中、缺失自动切换 XDS；`measureNavWidth()` 兼容 `[data-app-frame-nav] nav`，`hasVisibleSidebar()` / `measureSidebarWidth()` 兼容 `<aside>`；② **XDS 列宽与双层 Grid**：CSS 与内联 `!important` 同步覆写 `--x-main-column-width` 与 `--x-timeline-max-width`，解除 `[data-app-frame]` 的 `max-w-[1024px]` / `xl:max-w-[1280px]` 钳制（保持 `max-width: 100%` 防横向溢出），隐藏右栏时 2 列 Grid 收敛为单列居中，完整适配 `layoutOffset` 与拖动对齐 HUD；③ **推文 / 操作栏 / 媒体 / 截图 / 去噪全量适配**：顶层 `div[role="article"]` 扫描并严格排除 `[id$="-attachments"]` 内嵌套引用推文，`tweetMeta` / `extractTweetCardData` / `tweetQuote` 兼容 `[id$="-author"]` / `[id$="-time"]` / `[id$="-text"]` / `[id$="-attachments"]`，`actionGroup` 兼容 `[id$="-counts"][role="group"]` 与 `[data-engagement-action="reply"]`，媒体识别 / 悬停下载 / 九宫格 / 视频适配 / 去噪开关 / 排版字号防嵌套叠乘均同步覆盖 XDS；`setupDomObserver` 兼容 `[data-app-frame]`、`detectTheme` 兼容采样 `[data-app-frame]` / `main`；④ **Relay/XDS 视频直链按需解析加固（零常驻监听）**：`fiberVideoFallback()` 增强兼容 `videoInfo.variants` / `playbackUrl` / `streamUrl` / `hlsUrl` / `videoUrl` / `mp4Url` 并维持严格 `mediaId` 防串号与 `safeTwUrl` 白名单；⑤ **CSP / Trusted Types 安全加固**：封装 `setSafeHtml()` 创建/复用 `x-ui-enhancer` policy，替换脚本中全部 4 处裸 `.innerHTML =`。离线单测 **1180/0**（全仓 **1350/0**），无头 Edge CDP 旧版 + XDS 新架构实测全项 PASS。
 - **0.5.9** —— **个人主页 section 自身解除 + 观察器自愈加固**：① `unlockPrimaryInner` 扩展 `INNER_SEEDS`（`section[role="region"]` / `ScrollSnap-List` / `UserProfileHeader_Items`），`section` 与 `ScrollSnap-List` 给自身及向上深层包装补 `.xui-wide-inner`，并在进入时以 `cellInnerDiv` / `article` 守卫阻断虚拟列表污染；② MutationObserver 升级为监听 `class` 属性旧值：仅当旧值含 `.xui-wide-host` / `.xui-wide-inner` / `.xui-sidebar-host` 且当前已丢失时置 `layoutDirty`，防止自激循环；移除自身注入的 `.xui-act-tray` / `.xui-shot-btn` 时补回文章处理，移除主列/侧栏也触发布局同步；溢出分支保留随后进入 `pendingAdded` 的推文与布局种子；`flushAddedNodes` 增加 URL 变化兜底，后台 `tick()` 同步记 `hiddenDirty`。离线单测 **1009/0**（全仓 **1179/0**），无头 Edge 全项 PASS。源码 **2,970 行**。
 - **0.5.8** —— **诊断日志：默认关闭，故障可查**：高级设置新增「诊断日志」开关，开启后把 `attempt` 降级的异常与最近 30 条诊断写入内存并经控制台输出，不采集页面内容；致命启动异常即使开关关闭也强制记录一条并输出，不再完全静默。公开只读接口增加 `getDiagnostics()` / `clearDiagnostics()`。离线单测 **988/0**（全仓 **1158/0**），零常驻监听与单文件约束不变。源码 **2,909 行**。
 - **0.5.7** —— **彻底修复 v0.5.6 引入的 5 个 P0 布局回归并落地真实 X 多壳推文流无头回归**：① `syncGridHosts` 停止条件同时检查祖先 `matches` 与内部 `querySelector`（`tweetText` / `User-Name` / `reply` / `[role="group"]`），恢复 `up < 8` 深度保护并保留跳过 `MEDIA_SEL` 节点；② `applyVideoFitForArticle` 同样停止于内部含推文内容的祖先，只接受内联百分比 padding（`0 < r < 400`），删除从 computed `px` 反推比例的逻辑，仅在找到宿主后给纯媒体链加 `.xui-vchain`，并增加签名幂等短路；③ `unlockPrimaryInner` 种子收窄为静态语义锚点 `section[role="region"]` / `UserProfileHeader_Items`，`markUp` 跳过 `cellInnerDiv` / `article`，删除 `processArticle` 中的调用；④ 修正 `.xui-vhost` 内 `videoPlayer` 自身全屏时 video 的 `max-height`/`max-width` 还原，退出全屏后 `max-height` 保持 `none`；`teardownPaused` 同步重置 `hadVfit`；⑤ 离线单测 **978/0**（全仓 **1094/0**），无头 Edge 新增 5 条连续多壳推文流夹具全部 PASS（外壳 `padding: 12px 16px` 完好、`User-Name` 未被裁切、`cellInnerDiv` 无 `.xui-wide-inner`、相邻推文零重叠）。源码 **2,893 行**。

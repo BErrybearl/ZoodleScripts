@@ -2,10 +2,11 @@
 
 ## 当前
 
-- 版本：[x-ui-enhancer.user.js](x-ui-enhancer.user.js) **0.6.1**（约 3,300 行）。用法见 [README.md](README.md)。
-- 0.6.1：新增 `layoutOffset`（-400~400px，默认 0）与纯函数 `computeLayoutOffsets()`，支持三栏（`--xui-off-l/r`）与单栏居中（`--xui-pad-l/r`）精确水平平移、自动限幅零溢出、零页面 `transform`；设置面板「宽度与布局」新增滑块、快捷档位（偏左 -120 / 默认居中 0 / 垂直标签 +100 / 右移 +180）与「可视化拖动对齐」（顶部 HUD 手柄 + 中线参考线 + 重置/取消/保存 + Enter/Esc）。
-- 0.6.0：缓存 `--xui-sb-w` 替代硬编码 350px，消除路由切换 `xui-no-sidebar` 双回流并增加 250ms 过渡护栏；`sweepNarrowInner` 改 `WeakMap` 缓存、`flushAddedNodes` 叶节点剪枝、`onMediaPointerOver` 早退、`syncGridHosts` 内联短路、`onRoute` 复查减为 150/450ms；截图释放 `ImageBitmap.close()`、取图超时 `abort()` 在途 GM 请求；合并 HLS 弹窗模板 `renderHlsModal`。
-- 离线测试：`tests/test-x-ui-enhancer.js` **1101/0**（全仓 **1271/0**）；`tests/headless-colwidth.js`（无头 Edge CDP）**PASS**：19 组多视口布局零溢出，三栏 `+100px` 与隐藏右栏 `+120px` 位移误差均为 0px。
+- 版本：[x-ui-enhancer.user.js](x-ui-enhancer.user.js) **0.7.0**（约 3,690 行）。用法见 [README.md](README.md)。
+- 0.7.0：双架构自适应适配 X.com 新版 Tailwind CSS + Base UI + XDS (`data-app-frame`) 前端架构，完整保留旧版 `data-testid` 兼容；统一锚点层覆盖主列 `<main>` / 侧栏 `<aside>` / 导航 `[data-app-frame-nav]` / 顶层 `div[role="article"]`（排除 `[id$="-attachments"]` 内嵌套引用推文）；覆写 `--x-main-column-width` / `--x-timeline-max-width` 并解除 `[data-app-frame]` 宽钳制，支持两层 Grid 隐藏右栏单列居中与 `layoutOffset`；操作栏 `[id$="-counts"]`、媒体识别/九宫格/悬浮下载、截图提取、去噪开关、字号防叠乘全量兼容 XDS；`fiberVideoFallback` 增强支持 Relay/XDS 字段（严守零常驻监听）；新增 `setSafeHtml()` 兼容 Trusted Types。
+- 0.6.1：新增 `layoutOffset`（-400~400px，默认 0）与纯函数 `computeLayoutOffsets()`，支持三栏（`--xui-off-l/r`）与单栏居中（`--xui-pad-l/r`）精确水平平移、自动限幅零溢出、零页面 `transform`；设置面板「宽度与布局」新增滑块、快捷档位与「可视化拖动对齐」HUD。
+- 0.6.0：缓存 `--xui-sb-w` 替代硬编码 350px，消除路由切换 `xui-no-sidebar` 双回流并增加 250ms 过渡护栏；热路径缓存与边界修复。
+- 离线测试：`tests/test-x-ui-enhancer.js` **1180/0**（全仓 **1350/0**）；`tests/headless-colwidth.js`（无头 Edge CDP）**PASS**：旧版 19 组多视口布局 + 新增 XDS 新架构（700→700 / 1200→1200 / 三栏对称 / 三栏+100 delta=100px / 隐藏右栏 center=0px、+100=100px / 4 图九宫格 cover / 操作栏托盘与引用推文排除 / 去边框）全部零溢出。
 
 ## 决定与约束
 
@@ -16,4 +17,4 @@
 
 ## 待办
 
-- 真机验证 v0.6.1：在 Edge 垂直标签栏环境下打开「宽度与布局 → 可视化拖动对齐」或点「垂直标签 +100」，确认对齐顺手、保存后跨页面稳定且无横向溢出。
+- 真机验证 v0.7.0：在最新版 X.com（XDS `data-app-frame`）真机页面验证主列拉宽（含 1200px）、隐藏右栏居中与 `layoutOffset` 对齐、推文操作栏托盘、多图九宫格、视频/GIF 悬停下载与按需解析、截图卡片、去噪开关及 Trusted Types 环境无控制台报错。
