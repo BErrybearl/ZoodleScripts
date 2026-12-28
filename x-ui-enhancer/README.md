@@ -1,6 +1,6 @@
 # X 界面优化 · X UI Enhancer
 
-把 X（`x.com` / `twitter.com`）刷得更清楚、更干净、更好用：放大字号、加宽时间线、三大去噪、多图九宫格、媒体一键下载（含流式视频直链）、推文截图一键分享，双架构自适应（旧版 React Native Web `data-testid` + 新版 Tailwind CSS / Base UI / XDS `data-app-frame`），一个脚本顶掉 Minimal Twitter / Control Panel / 媒体下载等多个插件。当前版本 **0.7.1**。
+把 X（`x.com` / `twitter.com`）刷得更清楚、更干净、更好用：放大字号、加宽时间线、三大去噪、多图九宫格、媒体一键下载（含流式视频直链）、推文截图一键分享，双架构自适应（旧版 React Native Web `data-testid` + 新版 Tailwind CSS / Base UI / XDS `data-app-frame`），一个脚本顶掉 Minimal Twitter / Control Panel / 媒体下载等多个插件。当前版本 **0.7.2**。
 
 ## 一键安装
 
@@ -87,7 +87,7 @@
 
     npm run setup
     npm test                                          # 仓库汇总：跑各脚本测试并静态校验所有 *.user.js 元数据
-    node x-ui-enhancer/tests/test-x-ui-enhancer.js    # 本脚本专属用例（1183 项断言）
+    node x-ui-enhancer/tests/test-x-ui-enhancer.js    # 本脚本专属用例（1190 项断言）
     node x-ui-enhancer/tests/headless-colwidth.js     # 无头 Edge 列宽/多图/XDS 实测（需本机 Edge，缺失自动跳过）
 
 | 测试文件 | 检查范围 |
@@ -98,6 +98,7 @@
 
 ## 更新日志
 
+- **0.7.2** —— **根治新版 XDS 开启「取消顶栏吸顶（`hideTopBar`）」导致全屏白色遮挡的 CSS 包含块逃逸 Bug**：将 XDS `hideTopBar` 规则的 `position:static !important;` 改为 `position:relative !important; top:auto !important;`（既让顶栏随页面滚走，又完整保留包含块防止内部 `pointer-events-none absolute inset-0 bg-primary` 背景层逃逸到 100vw×100vh 视口遮屏），并覆盖主顶栏（`main > .sticky.top-0`、`main > div > .sticky.top-0`）与非 `section`/`ul`/`article` 次级顶栏（`main > div > .sticky[class*="top-["]`、`main > div > div > .sticky[class*="top-["]`），继续排除 `h-screen`/`h-dvh`/`inset-0` 且零 `:has(`；无头 Edge 夹具新增 `.xds-topbar-bg`（`position:absolute;inset:0;`）与滚动 400px 回归校验全过。
 - **0.7.1** —— **修复新版 XDS 开启「取消顶栏吸顶（`hideTopBar`）」导致顶部一整屏白色空白的回归 Bug**：将过宽的 `[data-app-frame] main [class*="sticky"]` 收窄为仅命中 `<main>` 或 `<main> > div` 直接子级的 `.sticky.top-0`，并排除 `h-screen` / `h-dvh` / `inset-0` 全屏包装层（严禁 `:has(`，不再误伤 `section` / `ul` / `div[role="article"]` 内任意后代）。新增 XDS `hideTopBar` 选择器边界单测与无头 Edge 回归（53px 顶栏变为 `static`，`section` 内与 `h-screen` sticky 节点保持 `sticky`，首条推文 `y=53→53px`）。
 - **0.7.0** —— **双架构自适应：一次改透适配 X.com 新版 Tailwind CSS + Base UI + XDS (`data-app-frame`) 前端架构**：① **统一锚点层**：新增 `isXdsMode()` / `queryPrimaryColumns()` / `querySidebars()` / `queryTweets()` / `closestTweet()` / `isNestedTweet()`，旧版 `data-testid` 优先命中、缺失自动切换 XDS；`measureNavWidth()` 兼容 `[data-app-frame-nav] nav`，`hasVisibleSidebar()` / `measureSidebarWidth()` 兼容 `<aside>`；② **XDS 列宽与双层 Grid**：CSS 与内联 `!important` 同步覆写 `--x-main-column-width` 与 `--x-timeline-max-width`，解除 `[data-app-frame]` 的 `max-w-[1024px]` / `xl:max-w-[1280px]` 钳制（保持 `max-width: 100%` 防横向溢出），隐藏右栏时 2 列 Grid 收敛为单列居中，完整适配 `layoutOffset` 与拖动对齐 HUD；③ **推文 / 操作栏 / 媒体 / 截图 / 去噪全量适配**：顶层 `div[role="article"]` 扫描并严格排除 `[id$="-attachments"]` 内嵌套引用推文，`tweetMeta` / `extractTweetCardData` / `tweetQuote` 兼容 `[id$="-author"]` / `[id$="-time"]` / `[id$="-text"]` / `[id$="-attachments"]`，`actionGroup` 兼容 `[id$="-counts"][role="group"]` 与 `[data-engagement-action="reply"]`，媒体识别 / 悬停下载 / 九宫格 / 视频适配 / 去噪开关 / 排版字号防嵌套叠乘均同步覆盖 XDS；`setupDomObserver` 兼容 `[data-app-frame]`、`detectTheme` 兼容采样 `[data-app-frame]` / `main`；④ **Relay/XDS 视频直链按需解析加固（零常驻监听）**：`fiberVideoFallback()` 增强兼容 `videoInfo.variants` / `playbackUrl` / `streamUrl` / `hlsUrl` / `videoUrl` / `mp4Url` 并维持严格 `mediaId` 防串号与 `safeTwUrl` 白名单；⑤ **CSP / Trusted Types 安全加固**：封装 `setSafeHtml()` 创建/复用 `x-ui-enhancer` policy，替换脚本中全部 4 处裸 `.innerHTML =`。离线单测 **1180/0**（全仓 **1350/0**），无头 Edge CDP 旧版 + XDS 新架构实测全项 PASS。
 - **0.5.9** —— **个人主页 section 自身解除 + 观察器自愈加固**：① `unlockPrimaryInner` 扩展 `INNER_SEEDS`（`section[role="region"]` / `ScrollSnap-List` / `UserProfileHeader_Items`），`section` 与 `ScrollSnap-List` 给自身及向上深层包装补 `.xui-wide-inner`，并在进入时以 `cellInnerDiv` / `article` 守卫阻断虚拟列表污染；② MutationObserver 升级为监听 `class` 属性旧值：仅当旧值含 `.xui-wide-host` / `.xui-wide-inner` / `.xui-sidebar-host` 且当前已丢失时置 `layoutDirty`，防止自激循环；移除自身注入的 `.xui-act-tray` / `.xui-shot-btn` 时补回文章处理，移除主列/侧栏也触发布局同步；溢出分支保留随后进入 `pendingAdded` 的推文与布局种子；`flushAddedNodes` 增加 URL 变化兜底，后台 `tick()` 同步记 `hiddenDirty`。离线单测 **1009/0**（全仓 **1179/0**），无头 Edge 全项 PASS。源码 **2,970 行**。

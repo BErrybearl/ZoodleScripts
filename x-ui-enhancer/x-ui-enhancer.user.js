@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X UI Enhancer · 放大字号 + 时间线 + 去噪 + 媒体下载
 // @namespace    zoodle-scripts/x-ui-enhancer
-// @version      0.7.1
+// @version      0.7.2
 // @description  放大 X/Twitter 字号、加宽时间线、行高与加粗、媒体自适应；三大去噪（推广/页面杂物/布局精简）；多图九宫格与媒体下载（点击下载时按需解析视频直链，零常驻监听）；双架构自适应（旧版 React Native Web + 新版 Tailwind/Base UI/XDS data-app-frame）。右下角胶囊按钮就地展开分类式设置浮层（可拖动/可隐藏/记忆位置），实时生效并持久化，支持导出/导入。
 // @author       zoodle-scripts
 // @match        https://x.com/*
@@ -21,7 +21,7 @@
 // @noframes
 // ==/UserScript==
 /*
- * X UI Enhancer v0.7.1
+ * X UI Enhancer v0.7.2
  * 单文件用户脚本，分层结构：
  *   ① 常量与配置 Schema   ② 样式引擎   ③ 布局与主题   ④ 媒体解析与下载
  *   ⑤ 推文截图引擎        ⑥ DOM 增量引擎   ⑦ 声明式设置面板   ⑧ 路由与启动
@@ -32,7 +32,7 @@
  * 并在点击下载 / 截图时向 X 的 CDN 请求该媒体文件本身。
  */
 (function () {
-  'use strict'; const VERSION = '0.7.1'; const STORE_KEY = 'xui-settings-v2';
+  'use strict'; const VERSION = '0.7.2'; const STORE_KEY = 'xui-settings-v2';
   const CAT_IDS = ['read', 'width', 'denoise', 'media', 'advanced'];
   // ===========================================================================
   // ① 常量与配置 Schema
@@ -272,7 +272,9 @@ html.xui-hide-search [data-app-frame-nav] [role="search"],
 html.xui-hide-search [data-app-frame] aside [role="search"],
 html.xui-hide-search [data-app-frame] aside input[type="search"]{ display:none !important; }
 html.xui-hide-topbar [data-app-frame] main > .sticky.top-0:not([class*="h-screen"]):not([class*="h-dvh"]):not([class*="inset-0"]),
-html.xui-hide-topbar [data-app-frame] main > div > .sticky.top-0:not([class*="h-screen"]):not([class*="h-dvh"]):not([class*="inset-0"]){ position:static !important; }
+html.xui-hide-topbar [data-app-frame] main > div > .sticky.top-0:not([class*="h-screen"]):not([class*="h-dvh"]):not([class*="inset-0"]),
+html.xui-hide-topbar [data-app-frame] main > div > .sticky[class*="top-["]:not([class*="h-screen"]):not([class*="h-dvh"]):not([class*="inset-0"]),
+html.xui-hide-topbar [data-app-frame] main > div > div > .sticky[class*="top-["]:not([class*="h-screen"]):not([class*="h-dvh"]):not([class*="inset-0"]){ position:relative !important; top:auto !important; }
 html.xui-no-border [data-app-frame] main{ border-left-color:transparent !important; border-right-color:transparent !important; }
 html.xui-no-border [data-app-frame] main div[role="article"],
 html.xui-no-border [data-app-frame] main section > div > div{ border-bottom-color:transparent !important; }

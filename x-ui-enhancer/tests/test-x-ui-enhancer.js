@@ -1,6 +1,6 @@
 'use strict';
 /**
- * x-ui-enhancer 0.7.1 离线测试（jsdom，零外部依赖，不联网）。
+ * x-ui-enhancer 0.7.2 离线测试（jsdom，零外部依赖，不联网）。
  *
  * 覆盖（不模拟完整 X 页面 DOM，只验证可纯逻辑判定的部分）：
  *   1) 元数据完整：@name/@namespace/@version/@author/@match/@run-at/@grant/@updateURL/@downloadURL/@noframes
@@ -76,7 +76,7 @@ function staticChecks() {
   const name = readMetaLine(CODE, 'name') || '';
   eq(/X UI Enhancer/.test(name), true, '@name 含 X UI Enhancer');
   eq(readMeta(CODE, 'namespace'), 'zoodle-scripts/x-ui-enhancer', '@namespace 为中性值 zoodle-scripts/x-ui-enhancer');
-  eq(readMeta(CODE, 'version'), '0.7.1', '@version 为 0.7.1');
+  eq(readMeta(CODE, 'version'), '0.7.2', '@version 为 0.7.2');
   const author = readMetaLine(CODE, 'author') || '';
   ok(author.length > 0, '@author 已声明');
   ok(!/workhub/i.test(author) && author.indexOf('开发') < 0, '@author 不含 WorkHub/个人署名', author);
@@ -98,9 +98,9 @@ function staticChecks() {
 
   // 脚本内版本号与 @version 一致
   const codeVer = (CODE.match(/const\s+VERSION\s*=\s*['"]([^'"]+)['"]/) || [])[1];
-  eq(codeVer, '0.7.1', '脚本内 const VERSION 为 0.7.1');
+  eq(codeVer, '0.7.2', '脚本内 const VERSION 为 0.7.2');
   eq(codeVer, readMeta(CODE, 'version'), '脚本内版本号与 @version 一致');
-  ok(CODE.indexOf('X UI Enhancer v0.7.1') >= 0, '头部注释版本为 v0.7.1');
+  ok(CODE.indexOf('X UI Enhancer v0.7.2') >= 0, '头部注释版本为 v0.7.2');
   ok(CODE.indexOf("diagnose('startup', e, true)") >= 0, 'v0.5.8：启动失败强制记录诊断');
   // v0.7.0 CSP / Trusted Types 静态检查：除 setSafeHtml 内外无裸 .innerHTML 赋值
   const innerHtmlAssigns = (CODE.match(/\.innerHTML\s*=/g) || []).length;
@@ -641,7 +641,7 @@ async function main() {
   const api = win.__xuiEnhancer;
   ok(!!api && typeof api === 'object', 'window.__xuiEnhancer 已公开');
   ok(api && Object.isFrozen(api), '公开接口为冻结对象');
-  eq(api && api.version, '0.7.1', '__xuiEnhancer.version 为 0.7.1');
+  eq(api && api.version, '0.7.2', '__xuiEnhancer.version 为 0.7.2');
   eq(api && typeof api.getDiagnostics, 'function', 'v0.5.8：公开诊断读取接口');
   eq(api && typeof api.clearDiagnostics, 'function', 'v0.5.8：公开诊断清理接口');
   eq(api && api.getSettings().debug, false, 'v0.5.8：诊断日志默认关闭');
@@ -4492,13 +4492,40 @@ async function runXdsV070Checks(win, doc, api, wait) {
   ok(styleTxt.indexOf('--x-main-column-width:calc(var(--xui-col, 900) * 1px) !important') >= 0, 'v0.7.0：CSS 覆写 --x-main-column-width');
   ok(styleTxt.indexOf('[data-app-frame]{ max-width:100% !important;') >= 0, 'v0.7.0：CSS 解除 [data-app-frame] max-width 钳制');
   ok(styleTxt.indexOf('[data-app-frame] main [class*="sticky"]') < 0, 'v0.7.1：XDS hideTopBar 不再含过宽的 main [class*="sticky"]');
-  ok(styleTxt.indexOf('html.xui-hide-topbar [data-app-frame] main > .sticky.top-0:not([class*="h-screen"]):not([class*="h-dvh"]):not([class*="inset-0"]),\nhtml.xui-hide-topbar [data-app-frame] main > div > .sticky.top-0:not([class*="h-screen"]):not([class*="h-dvh"]):not([class*="inset-0"]){ position:static !important; }') >= 0,
-    'v0.7.1：XDS hideTopBar 仅命中 main / main > div 直接子级 .sticky.top-0 且排除 h-screen/h-dvh/inset-0');
+  ok(styleTxt.indexOf('html.xui-hide-topbar [data-app-frame] main > .sticky.top-0:not([class*="h-screen"]):not([class*="h-dvh"]):not([class*="inset-0"]),\nhtml.xui-hide-topbar [data-app-frame] main > div > .sticky.top-0:not([class*="h-screen"]):not([class*="h-dvh"]):not([class*="inset-0"]),\nhtml.xui-hide-topbar [data-app-frame] main > div > .sticky[class*="top-["]:not([class*="h-screen"]):not([class*="h-dvh"]):not([class*="inset-0"]),\nhtml.xui-hide-topbar [data-app-frame] main > div > div > .sticky[class*="top-["]:not([class*="h-screen"]):not([class*="h-dvh"]):not([class*="inset-0"]){ position:relative !important; top:auto !important; }') >= 0,
+    'v0.7.2：XDS hideTopBar 仅命中主顶栏与非 section/ul/article 次级顶栏且改用 position:relative !important（保留包含块防白屏）');
   {
     const topbarRules = styleTxt.match(/html\.xui-hide-topbar[^\n{}]*/g) || [];
-    ok(topbarRules.length >= 2, 'v0.7.1：存在旧版与 XDS hideTopBar CSS 规则');
+    ok(topbarRules.length >= 2, 'v0.7.2：存在旧版与 XDS hideTopBar CSS 规则');
     ok(topbarRules.every((r) => !/\b(section|ul)\b|div\[role="article"\]|\[class\*="sticky"\]|:has\(/.test(r)),
-      'v0.7.1：hideTopBar 规则严禁匹配 section / ul / div[role="article"] 或 [class*="sticky"] / :has(');
+      'v0.7.2：hideTopBar 规则严禁匹配 section / ul / div[role="article"] 或 [class*="sticky"] / :has(');
+    const xdsTopbarBlock = styleTxt.match(/html\.xui-hide-topbar \[data-app-frame\][^{]*\{[^}]*\}/);
+    ok(!!xdsTopbarBlock && xdsTopbarBlock[0].indexOf('position:relative !important;') >= 0 && xdsTopbarBlock[0].indexOf('position:static') < 0,
+      'v0.7.2：XDS hideTopBar 规则使用 position:relative !important 且禁用 position:static');
+    // 选择器匹配边界验证：命中主顶栏与非 section/ul/article 次级顶栏，排除 section 内 / h-screen / h-dvh / inset-0
+    const selList = xdsTopbarBlock[0].slice(0, xdsTopbarBlock[0].indexOf('{')).split(',').map((s) => s.trim()).filter(Boolean);
+    const tbWrap = doc.createElement('div');
+    const tbMain = doc.createElement('div'); tbMain.className = 'sticky top-0';
+    const tbSubWrap = doc.createElement('div');
+    const tbSub = doc.createElement('div'); tbSub.className = 'sticky top-[53px]';
+    const tbHscr = doc.createElement('div'); tbHscr.className = 'sticky top-0 h-screen';
+    const tbHdvh = doc.createElement('div'); tbHdvh.className = 'sticky top-0 h-dvh';
+    const tbInset = doc.createElement('div'); tbInset.className = 'sticky top-0 inset-0';
+    const tbSec = doc.createElement('section');
+    const tbInSec = doc.createElement('div'); tbInSec.className = 'sticky top-0';
+    tbSubWrap.appendChild(tbSub); tbWrap.appendChild(tbMain); tbWrap.appendChild(tbSubWrap);
+    tbSec.appendChild(tbInSec);
+    main.appendChild(tbWrap); main.appendChild(tbHscr); main.appendChild(tbHdvh); main.appendChild(tbInset); main.appendChild(tbSec);
+    root.classList.add('xui-hide-topbar');
+    const matchesXdsTopbar = (el) => selList.some((s) => el.matches(s));
+    eq(matchesXdsTopbar(tbMain), true, 'v0.7.2：hideTopBar 选择器命中 main > div > .sticky.top-0 主顶栏');
+    eq(matchesXdsTopbar(tbSub), true, 'v0.7.2：hideTopBar 选择器命中 main > div > div > .sticky[class*="top-["] 次级顶栏');
+    eq(matchesXdsTopbar(tbHscr), false, 'v0.7.2：hideTopBar 选择器排除 h-screen');
+    eq(matchesXdsTopbar(tbHdvh), false, 'v0.7.2：hideTopBar 选择器排除 h-dvh');
+    eq(matchesXdsTopbar(tbInset), false, 'v0.7.2：hideTopBar 选择器排除 inset-0');
+    eq(matchesXdsTopbar(tbInSec), false, 'v0.7.2：hideTopBar 选择器不匹配 section 内部 sticky');
+    root.classList.remove('xui-hide-topbar');
+    tbWrap.remove(); tbHscr.remove(); tbHdvh.remove(); tbInset.remove(); tbSec.remove();
   }
   ok(styleTxt.indexOf('html.xui-no-border [data-app-frame] main{ border-left-color:transparent !important;') >= 0, 'v0.7.0：XDS 去时间线边框');
   ok(styleTxt.indexOf('html.xui-hide-views div[role="article"] [data-engagement-action="view"]') >= 0, 'v0.7.0：XDS 隐藏浏览量');

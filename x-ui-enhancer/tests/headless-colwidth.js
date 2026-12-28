@@ -95,7 +95,10 @@ const XDS_HTML = `<!doctype html>
     <div class="xds-inner col-start-2 min-w-0 grid grid-cols-1">
       <main class="border-normal mx-auto flex w-full min-w-0 flex-col sm:border-x">
         <div>
-          <div class="sticky top-0 xds-topbar" style="height:53px;background:#fff;box-sizing:border-box;">For you / Following</div>
+          <div class="sticky top-0 xds-topbar" style="height:53px;background:#fff;box-sizing:border-box;">
+            <div class="xds-topbar-bg" style="position:absolute;inset:0;pointer-events:none;background:#fff;z-index:1;"></div>
+            <span style="position:relative;z-index:2;">For you / Following</span>
+          </div>
         </div>
         <section>
           <div role="article" id="_r_1_" style="padding:12px 16px;border-bottom:1px solid rgb(239,243,244);">
@@ -125,6 +128,7 @@ const XDS_HTML = `<!doctype html>
             </article>
           </div>
           <div class="sticky top-0 xds-sec-sticky" style="height:24px;">section sticky</div>
+          <div style="height:700px;"></div>
         </section>
         <div class="sticky top-0 h-screen xds-hscreen-sticky" style="pointer-events:none;"></div>
       </main>
@@ -288,10 +292,12 @@ async function runXdsPhase(send) {
       var grid = document.querySelector('.xds-grid');
       var img0 = grid && grid.querySelector('img');
       var topbar = document.querySelector('.xds-topbar');
+      var topbarBg = document.querySelector('.xds-topbar-bg');
       var secSticky = document.querySelector('.xds-sec-sticky');
       var hscreenSticky = document.querySelector('.xds-hscreen-sticky');
       var firstTweet = document.getElementById('_r_1_');
       var overflow = Math.max((document.documentElement.scrollWidth || 0) - vw, body ? (body.scrollWidth || 0) - vw : 0, 0);
+      var tbBgRect = topbarBg ? topbarBg.getBoundingClientRect() : null;
       return {
         isXds: window.__xuiEnhancer.isXdsMode(),
         mainW: q2(mr.width),
@@ -312,6 +318,8 @@ async function runXdsPhase(send) {
         frameVar: document.querySelector('[data-app-frame]').style.getPropertyValue('--x-main-column-width').trim(),
         topbarPos: topbar ? getComputedStyle(topbar).position : null,
         topbarH: topbar ? q2(topbar.getBoundingClientRect().height) : null,
+        topbarBgW: tbBgRect ? q2(tbBgRect.width) : null,
+        topbarBgH: tbBgRect ? q2(tbBgRect.height) : null,
         secStickyPos: secSticky ? getComputedStyle(secSticky).position : null,
         hscreenStickyPos: hscreenSticky ? getComputedStyle(hscreenSticky).position : null,
         firstTweetY: firstTweet ? q2(firstTweet.getBoundingClientRect().top) : null,
@@ -339,8 +347,21 @@ async function runXdsPhase(send) {
     const mNoBorder = await measure();
     await setSetting('hideTopBar', true);
     const mHideTop = await measure();
+    const mHideTopScroll = await cdpEval(send, `(function(){
+      window.scrollTo(0, 400);
+      var tb = document.querySelector('.xds-topbar');
+      var bg = document.querySelector('.xds-topbar-bg');
+      var res = {
+        scrollY: Math.round(window.scrollY * 100) / 100,
+        topbarY400: tb ? Math.round(tb.getBoundingClientRect().y * 100) / 100 : null,
+        topbarBgH400: bg ? Math.round(bg.getBoundingClientRect().height * 100) / 100 : null,
+        topbarBgW400: bg ? Math.round(bg.getBoundingClientRect().width * 100) / 100 : null,
+      };
+      window.scrollTo(0, 0);
+      return res;
+    })()`);
     await setSetting('hideTopBar', false);
-    return { m700, m1200, m900, m3Off, mHid, mHidOff, mNoBorder, mHideTop };
+    return { m700, m1200, m900, m3Off, mHid, mHidOff, mNoBorder, mHideTop, mHideTopScroll };
   } catch (e) {
     return { error: String(e && e.message || e) };
   } finally {
@@ -1286,7 +1307,7 @@ if (prof.wrapInner !== true) problems.push('个人主页深层 max-width:600px �
   if (xds.error) {
     problems.push('v0.7.0 XDS 实测阶段失败：' + xds.error);
   } else {
-    const { m700 = {}, m1200 = {}, m900 = {}, m3Off = {}, mHid = {}, mHidOff = {}, mNoBorder = {}, mHideTop = {} } = xds;
+    const { m700 = {}, m1200 = {}, m900 = {}, m3Off = {}, mHid = {}, mHidOff = {}, mNoBorder = {}, mHideTop = {}, mHideTopScroll = {} } = xds;
     if (m700.isXds !== true) problems.push('v0.7.0 XDS 未识别为 XDS 模式');
     if (!num(m700.mainW) || Math.abs(m700.mainW - 700) > 2) problems.push('v0.7.0 XDS 列宽 700 实测异常：' + m700.mainW);
     if (!num(m1200.mainW) || Math.abs(m1200.mainW - 1200) > 2) problems.push('v0.7.0 XDS 列宽 1200 实测异常：' + m1200.mainW);
@@ -1313,23 +1334,30 @@ if (prof.wrapInner !== true) problems.push('个人主页深层 max-width:600px �
     if (mNoBorder.mainBorderLeft !== 'rgba(0, 0, 0, 0)') {
       problems.push('v0.7.0 XDS 去边框未生效：' + mNoBorder.mainBorderLeft);
     }
-    if (mNoBorder.topbarPos !== 'sticky' || mHideTop.topbarPos !== 'static') {
-      problems.push('v0.7.1 XDS hideTopBar 未仅将 53px 顶栏改为 static：before=' + mNoBorder.topbarPos + ', after=' + mHideTop.topbarPos);
+    if (mNoBorder.topbarPos !== 'sticky' || mHideTop.topbarPos !== 'relative') {
+      problems.push('v0.7.2 XDS hideTopBar 未将 53px 顶栏改为 relative：before=' + mNoBorder.topbarPos + ', after=' + mHideTop.topbarPos);
+    }
+    if (!num(mHideTop.topbarBgH) || !num(mHideTop.topbarBgW) || mHideTop.topbarBgH > 60 || mHideTop.topbarBgW > 1210) {
+      problems.push('v0.7.2 XDS hideTopBar 内部 absolute inset-0 背景逃逸遮屏：w=' + mHideTop.topbarBgW + ', h=' + mHideTop.topbarBgH);
+    }
+    if (!num(mHideTopScroll.topbarY400) || mHideTopScroll.topbarY400 > -300) {
+      problems.push('v0.7.2 XDS hideTopBar 滚动 400px 后顶栏未滚出视口：scrollY=' + mHideTopScroll.scrollY + ', topbarY=' + mHideTopScroll.topbarY400);
     }
     if (mHideTop.secStickyPos !== 'sticky' || mHideTop.hscreenStickyPos !== 'sticky') {
-      problems.push('v0.7.1 XDS hideTopBar 误伤内部/全屏 sticky 容器：section=' + mHideTop.secStickyPos + ', hScreen=' + mHideTop.hscreenStickyPos);
+      problems.push('v0.7.2 XDS hideTopBar 误伤内部/全屏 sticky 容器：section=' + mHideTop.secStickyPos + ', hScreen=' + mHideTop.hscreenStickyPos);
     }
     if (!num(mHideTop.firstTweetY) || !num(mNoBorder.firstTweetY) || mHideTop.firstTweetY > 60 || Math.abs(mHideTop.firstTweetY - mNoBorder.firstTweetY) > 2) {
-      problems.push('v0.7.1 XDS hideTopBar 首条推文 y 坐标被顶下：before=' + mNoBorder.firstTweetY + ', after=' + mHideTop.firstTweetY);
+      problems.push('v0.7.2 XDS hideTopBar 首条推文 y 坐标被顶下：before=' + mNoBorder.firstTweetY + ', after=' + mHideTop.firstTweetY);
     }
-    console.log('  v0.7.1 XDS 新架构：700→' + m700.mainW + 'px, 1200→' + m1200.mainW +
+    console.log('  v0.7.2 XDS 新架构：700→' + m700.mainW + 'px, 1200→' + m1200.mainW +
       'px (var=' + m1200.frameVar + '), 三栏对称=' + m1200.navLeft + '/' + m1200.rightMargin +
       ', 三栏900+100 delta=' + (m3Off.mainCenterOffset - m900.mainCenterOffset) + 'px' +
       ', 隐藏右栏 center=' + mHid.mainCenterOffset + 'px/+100=' + mHidOff.mainCenterOffset + 'px' +
       ', grid=' + m1200.gridOk + '/' + m1200.gridImgFit + ', tray=' + m1200.hasTray +
       ', quoteBtns=' + m1200.quoteBtnCount +
       ', hideTopBar=' + mNoBorder.topbarPos + '→' + mHideTop.topbarPos +
-      ' (sec=' + mHideTop.secStickyPos + ', hScreen=' + mHideTop.hscreenStickyPos + ', tweetY=' + mNoBorder.firstTweetY + '→' + mHideTop.firstTweetY + 'px)' +
+      ' (bg=' + mHideTop.topbarBgW + '×' + mHideTop.topbarBgH + 'px, scroll400_y=' + mHideTopScroll.topbarY400 +
+      'px, sec=' + mHideTop.secStickyPos + ', hScreen=' + mHideTop.hscreenStickyPos + ', tweetY=' + mNoBorder.firstTweetY + '→' + mHideTop.firstTweetY + 'px)' +
       ', overflow=' + Math.max(m1200.overflow || 0, m900.overflow || 0, m3Off.overflow || 0, mHid.overflow || 0, mHidOff.overflow || 0) + 'px');
   }
 
