@@ -127,6 +127,36 @@ const XDS_HTML = `<!doctype html>
               </div>
             </article>
           </div>
+          <div role="article" id="_r_2_" style="padding:12px 16px;border-bottom:1px solid rgb(239,243,244);">
+            <div class="px-4 py-3">
+              <div class="xds-pinned">Pinned</div>
+              <article role="none">
+                <div id="_r_2_-author"><a href="/carol"><span>Carol</span><span>@carol</span></a> · <a href="/carol/status/777001"><time id="_r_2_-time">1h</time></a></div>
+                <div id="_r_2_-text">XDS profile wrapped tweet body</div>
+                <div id="_r_2_-attachments">
+                  <div class="xds-wrapped-media">
+                    <a href="/carol/status/777001/photo/1"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ZkAAAAASUVORK5CYII=" alt=""></a>
+                    <a href="/carol/status/777001/photo/2"><img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt=""></a>
+                  </div>
+                  <div role="article" id="_r_q2_" style="margin-top:8px;padding:8px;border:1px solid #ddd;">
+                    <div class="px-2">
+                      <article role="none">
+                        <div id="_r_q2_-author"><a href="/erin"><span>Erin</span><span>@erin</span></a></div>
+                        <div id="_r_q2_-text">wrapped quoted text</div>
+                        <div id="_r_q2_-counts" role="group"><button data-engagement-action="reply">4</button></div>
+                      </article>
+                    </div>
+                  </div>
+                </div>
+                <div id="_r_2_-counts" role="group">
+                  <button data-engagement-action="reply">9</button>
+                  <button data-engagement-action="retweet">2</button>
+                  <button data-engagement-action="like">33</button>
+                  <a href="/carol/status/777001/analytics">880</a>
+                </div>
+              </article>
+            </div>
+          </div>
           <div class="sticky top-0 xds-sec-sticky" style="height:24px;">section sticky</div>
           <div style="height:700px;"></div>
         </section>
@@ -289,6 +319,8 @@ async function runXdsPhase(send) {
       var mr = main.getBoundingClientRect(), nr = nav.getBoundingClientRect(), ar = aside.getBoundingClientRect();
       var ag = document.getElementById('_r_1_-counts');
       var qt = document.getElementById('_r_q1_');
+      var ag2 = document.getElementById('_r_2_-counts');
+      var qt2 = document.getElementById('_r_q2_');
       var grid = document.querySelector('.xds-grid');
       var img0 = grid && grid.querySelector('img');
       var topbar = document.querySelector('.xds-topbar');
@@ -315,6 +347,10 @@ async function runXdsPhase(send) {
         hasShot: !!(ag && ag.querySelector('.xui-shot-btn')),
         hasDlAll: !!(ag && ag.querySelector('.xui-dl-all')),
         quoteBtnCount: qt ? qt.querySelectorAll('.xui-act-tray, .xui-shot-btn, .xui-dl-all').length : -1,
+        wrappedHasTray: !!(ag2 && ag2.querySelector('.xui-act-tray')),
+        wrappedHasShot: !!(ag2 && ag2.querySelector('.xui-shot-btn')),
+        wrappedHasDlAll: !!(ag2 && ag2.querySelector('.xui-dl-all')),
+        wrappedQuoteBtnCount: qt2 ? qt2.querySelectorAll('.xui-act-tray, .xui-shot-btn, .xui-dl-all').length : -1,
         frameVar: document.querySelector('[data-app-frame]').style.getPropertyValue('--x-main-column-width').trim(),
         topbarPos: topbar ? getComputedStyle(topbar).position : null,
         topbarH: topbar ? q2(topbar.getBoundingClientRect().height) : null,
@@ -361,7 +397,26 @@ async function runXdsPhase(send) {
       return res;
     })()`);
     await setSetting('hideTopBar', false);
-    return { m700, m1200, m900, m3Off, mHid, mHidOff, mNoBorder, mHideTop, mHideTopScroll };
+    const wrappedShot = await cdpEval(send, `(function(){
+      var api = window.__xuiEnhancer;
+      var w = document.getElementById('_r_2_');
+      var data = api.extractTweetCardData(w);
+      var canvas = api.renderTweetCardCanvas(data, {});
+      var url = canvas && canvas.toDataURL ? canvas.toDataURL('image/png') : '';
+      return {
+        displayName: data.displayName,
+        handle: data.handle,
+        text: data.text,
+        imgCount: data.images.length,
+        quoteText: data.quote ? data.quote.text : '',
+        reply: data.stats.reply,
+        isCanvas: !!(canvas && canvas.tagName === 'CANVAS'),
+        width: canvas ? canvas.width : 0,
+        height: canvas ? canvas.height : 0,
+        pngPrefix: url.slice(0, 22),
+      };
+    })()`);
+    return { m700, m1200, m900, m3Off, mHid, mHidOff, mNoBorder, mHideTop, mHideTopScroll, wrappedShot };
   } catch (e) {
     return { error: String(e && e.message || e) };
   } finally {
@@ -1307,7 +1362,7 @@ if (prof.wrapInner !== true) problems.push('个人主页深层 max-width:600px �
   if (xds.error) {
     problems.push('v0.7.0 XDS 实测阶段失败：' + xds.error);
   } else {
-    const { m700 = {}, m1200 = {}, m900 = {}, m3Off = {}, mHid = {}, mHidOff = {}, mNoBorder = {}, mHideTop = {}, mHideTopScroll = {} } = xds;
+    const { m700 = {}, m1200 = {}, m900 = {}, m3Off = {}, mHid = {}, mHidOff = {}, mNoBorder = {}, mHideTop = {}, mHideTopScroll = {}, wrappedShot = {} } = xds;
     if (m700.isXds !== true) problems.push('v0.7.0 XDS 未识别为 XDS 模式');
     if (!num(m700.mainW) || Math.abs(m700.mainW - 700) > 2) problems.push('v0.7.0 XDS 列宽 700 实测异常：' + m700.mainW);
     if (!num(m1200.mainW) || Math.abs(m1200.mainW - 1200) > 2) problems.push('v0.7.0 XDS 列宽 1200 实测异常：' + m1200.mainW);
@@ -1331,6 +1386,15 @@ if (prof.wrapInner !== true) problems.push('个人主页深层 max-width:600px �
     if (m1200.agMaxW !== 'none' || !m1200.hasTray || !m1200.hasShot || !m1200.hasDlAll || m1200.quoteBtnCount !== 0) {
       problems.push('v0.7.0 XDS 操作栏异常：' + JSON.stringify({ agMaxW: m1200.agMaxW, tray: m1200.hasTray, shot: m1200.hasShot, dlAll: m1200.hasDlAll, quoteBtns: m1200.quoteBtnCount }));
     }
+    if (!m1200.wrappedHasTray || !m1200.wrappedHasShot || !m1200.wrappedHasDlAll || m1200.wrappedQuoteBtnCount !== 0) {
+      problems.push('v0.7.3 XDS 个人主页包装推文操作栏异常：' + JSON.stringify({ tray: m1200.wrappedHasTray, shot: m1200.wrappedHasShot, dlAll: m1200.wrappedHasDlAll, quoteBtns: m1200.wrappedQuoteBtnCount }));
+    }
+    if (wrappedShot.displayName !== 'Carol' || wrappedShot.handle !== '@carol' || wrappedShot.text !== 'XDS profile wrapped tweet body' ||
+        wrappedShot.imgCount !== 2 || wrappedShot.quoteText !== 'wrapped quoted text' || wrappedShot.reply !== '9' ||
+        !wrappedShot.isCanvas || !num(wrappedShot.width) || wrappedShot.width <= 0 || !num(wrappedShot.height) || wrappedShot.height <= 0 ||
+        wrappedShot.pngPrefix !== 'data:image/png;base64,') {
+      problems.push('v0.7.3 XDS 个人主页包装推文截图生成异常：' + JSON.stringify(wrappedShot));
+    }
     if (mNoBorder.mainBorderLeft !== 'rgba(0, 0, 0, 0)') {
       problems.push('v0.7.0 XDS 去边框未生效：' + mNoBorder.mainBorderLeft);
     }
@@ -1349,12 +1413,13 @@ if (prof.wrapInner !== true) problems.push('个人主页深层 max-width:600px �
     if (!num(mHideTop.firstTweetY) || !num(mNoBorder.firstTweetY) || mHideTop.firstTweetY > 60 || Math.abs(mHideTop.firstTweetY - mNoBorder.firstTweetY) > 2) {
       problems.push('v0.7.2 XDS hideTopBar 首条推文 y 坐标被顶下：before=' + mNoBorder.firstTweetY + ', after=' + mHideTop.firstTweetY);
     }
-    console.log('  v0.7.2 XDS 新架构：700→' + m700.mainW + 'px, 1200→' + m1200.mainW +
+    console.log('  v0.7.3 XDS 新架构：700→' + m700.mainW + 'px, 1200→' + m1200.mainW +
       'px (var=' + m1200.frameVar + '), 三栏对称=' + m1200.navLeft + '/' + m1200.rightMargin +
       ', 三栏900+100 delta=' + (m3Off.mainCenterOffset - m900.mainCenterOffset) + 'px' +
       ', 隐藏右栏 center=' + mHid.mainCenterOffset + 'px/+100=' + mHidOff.mainCenterOffset + 'px' +
       ', grid=' + m1200.gridOk + '/' + m1200.gridImgFit + ', tray=' + m1200.hasTray +
       ', quoteBtns=' + m1200.quoteBtnCount +
+      ', wrappedShot=' + m1200.wrappedHasShot + '/qBtns=' + m1200.wrappedQuoteBtnCount + '/' + wrappedShot.width + '×' + wrappedShot.height + ' (' + wrappedShot.pngPrefix + ')' +
       ', hideTopBar=' + mNoBorder.topbarPos + '→' + mHideTop.topbarPos +
       ' (bg=' + mHideTop.topbarBgW + '×' + mHideTop.topbarBgH + 'px, scroll400_y=' + mHideTopScroll.topbarY400 +
       'px, sec=' + mHideTop.secStickyPos + ', hScreen=' + mHideTop.hscreenStickyPos + ', tweetY=' + mNoBorder.firstTweetY + '→' + mHideTop.firstTweetY + 'px)' +

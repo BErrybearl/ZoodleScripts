@@ -1,6 +1,6 @@
 'use strict';
 /**
- * x-ui-enhancer 0.7.2 离线测试（jsdom，零外部依赖，不联网）。
+ * x-ui-enhancer 0.7.3 离线测试（jsdom，零外部依赖，不联网）。
  *
  * 覆盖（不模拟完整 X 页面 DOM，只验证可纯逻辑判定的部分）：
  *   1) 元数据完整：@name/@namespace/@version/@author/@match/@run-at/@grant/@updateURL/@downloadURL/@noframes
@@ -76,7 +76,7 @@ function staticChecks() {
   const name = readMetaLine(CODE, 'name') || '';
   eq(/X UI Enhancer/.test(name), true, '@name 含 X UI Enhancer');
   eq(readMeta(CODE, 'namespace'), 'zoodle-scripts/x-ui-enhancer', '@namespace 为中性值 zoodle-scripts/x-ui-enhancer');
-  eq(readMeta(CODE, 'version'), '0.7.2', '@version 为 0.7.2');
+  eq(readMeta(CODE, 'version'), '0.7.3', '@version 为 0.7.3');
   const author = readMetaLine(CODE, 'author') || '';
   ok(author.length > 0, '@author 已声明');
   ok(!/workhub/i.test(author) && author.indexOf('开发') < 0, '@author 不含 WorkHub/个人署名', author);
@@ -98,9 +98,9 @@ function staticChecks() {
 
   // 脚本内版本号与 @version 一致
   const codeVer = (CODE.match(/const\s+VERSION\s*=\s*['"]([^'"]+)['"]/) || [])[1];
-  eq(codeVer, '0.7.2', '脚本内 const VERSION 为 0.7.2');
+  eq(codeVer, '0.7.3', '脚本内 const VERSION 为 0.7.3');
   eq(codeVer, readMeta(CODE, 'version'), '脚本内版本号与 @version 一致');
-  ok(CODE.indexOf('X UI Enhancer v0.7.2') >= 0, '头部注释版本为 v0.7.2');
+  ok(CODE.indexOf('X UI Enhancer v0.7.3') >= 0, '头部注释版本为 v0.7.3');
   ok(CODE.indexOf("diagnose('startup', e, true)") >= 0, 'v0.5.8：启动失败强制记录诊断');
   // v0.7.0 CSP / Trusted Types 静态检查：除 setSafeHtml 内外无裸 .innerHTML 赋值
   const innerHtmlAssigns = (CODE.match(/\.innerHTML\s*=/g) || []).length;
@@ -641,7 +641,7 @@ async function main() {
   const api = win.__xuiEnhancer;
   ok(!!api && typeof api === 'object', 'window.__xuiEnhancer 已公开');
   ok(api && Object.isFrozen(api), '公开接口为冻结对象');
-  eq(api && api.version, '0.7.2', '__xuiEnhancer.version 为 0.7.2');
+  eq(api && api.version, '0.7.3', '__xuiEnhancer.version 为 0.7.3');
   eq(api && typeof api.getDiagnostics, 'function', 'v0.5.8：公开诊断读取接口');
   eq(api && typeof api.clearDiagnostics, 'function', 'v0.5.8：公开诊断清理接口');
   eq(api && api.getSettings().debug, false, 'v0.5.8：诊断日志默认关闭');
@@ -4632,6 +4632,122 @@ async function runXdsV070Checks(win, doc, api, wait) {
   const ownPhotoHit = api.mediaHitFromTarget(photos[0].querySelector('img'));
   ok(!!ownPhotoHit && ownPhotoHit.art === tweet && ownPhotoHit.box === photos[0], 'v0.7.0：mediaHitFromTarget 命中 XDS 主图');
   eq(api.mediaHitFromTarget(quotedTweet.querySelector('img')), null, 'v0.7.0：mediaHitFromTarget 排除引用推文图片');
+
+  // 5b) v0.7.3：XDS 用户主页包装结构（div[role="article"] > div.px-4 > article[role="none"] + 置顶/转帖头 + 嵌套引用推文）与 article[role="article"] 兜底
+  const wrappedTweet = doc.createElement('div');
+  wrappedTweet.setAttribute('role', 'article'); wrappedTweet.id = '_r_w1_';
+  wrappedTweet.innerHTML = `
+    <div class="px-4 py-3">
+      <div class="xds-repost-hdr"><a href="/reposter">Dave reposted</a></div>
+      <article role="none">
+        <div id="_r_w1_-author">
+          <a href="/carol"><span>Carol</span><span>@carol</span></a>
+          <a href="/carol/status/777001"><time id="_r_w1_-time" datetime="2026-12-29T00:00:00Z">1h</time></a>
+        </div>
+        <div id="_r_w1_-text">用户主页包装推文正文 hello</div>
+        <div id="_r_w1_-attachments">
+          <div class="xds-grid">
+            <a href="/carol/status/777001/photo/1"><img src="https://pbs.twimg.com/media/W1?format=jpg&name=small"></a>
+            <a href="/carol/status/777001/photo/2"><img src="https://pbs.twimg.com/media/W2?format=jpg&name=small"></a>
+          </div>
+          <div role="article" id="_r_wq1_">
+            <div class="px-3">
+              <article role="none">
+                <div id="_r_wq1_-author"><a href="/erin"><span>Erin</span><span>@erin</span></a></div>
+                <div id="_r_wq1_-text">包装推文内引用正文</div>
+                <div id="_r_wq1_-attachments">
+                  <a href="/erin/status/777002/photo/1"><img src="https://pbs.twimg.com/media/WQ1?format=jpg&name=small"></a>
+                </div>
+                <div id="_r_wq1_-counts" role="group">
+                  <button data-engagement-action="reply">5</button>
+                </div>
+              </article>
+            </div>
+          </div>
+        </div>
+        <div id="_r_w1_-counts" role="group">
+          <button data-engagement-action="reply">8</button>
+          <button data-engagement-action="retweet">2</button>
+          <button data-engagement-action="like">31</button>
+          <a href="/carol/status/777001/analytics">900</a>
+        </div>
+      </article>
+    </div>
+  `;
+  sec.appendChild(wrappedTweet);
+
+  const wCounts = wrappedTweet.querySelector('#_r_w1_-counts');
+  const wText = wrappedTweet.querySelector('#_r_w1_-text');
+  const wPhoto = wrappedTweet.querySelector('a[href="/carol/status/777001/photo/1"]');
+  const wAuthor = wrappedTweet.querySelector('#_r_w1_-author');
+  const wQuote = wrappedTweet.querySelector('#_r_wq1_');
+  const wqCounts = wrappedTweet.querySelector('#_r_wq1_-counts');
+  const wqText = wrappedTweet.querySelector('#_r_wq1_-text');
+  const wqPhoto = wrappedTweet.querySelector('a[href="/erin/status/777002/photo/1"]');
+
+  eq(api.inQuotedOrCard(wCounts, wrappedTweet), false, 'v0.7.3：包装推文主操作栏 inQuotedOrCard 返回 false');
+  eq(api.inQuotedOrCard(wText, wrappedTweet), false, 'v0.7.3：包装推文主正文 inQuotedOrCard 返回 false');
+  eq(api.inQuotedOrCard(wPhoto, wrappedTweet), false, 'v0.7.3：包装推文主配图 inQuotedOrCard 返回 false');
+  eq(api.inQuotedOrCard(wAuthor, wrappedTweet), false, 'v0.7.3：包装推文主作者 inQuotedOrCard 返回 false');
+  eq(api.inQuotedOrCard(wqCounts, wrappedTweet), true, 'v0.7.3：包装推文嵌套引用操作栏 inQuotedOrCard 返回 true');
+  eq(api.inQuotedOrCard(wqText, wrappedTweet), true, 'v0.7.3：包装推文嵌套引用正文 inQuotedOrCard 返回 true');
+  eq(api.inQuotedOrCard(wqPhoto, wrappedTweet), true, 'v0.7.3：包装推文嵌套引用配图 inQuotedOrCard 返回 true');
+
+  eq(api.closestTweet(wCounts), wrappedTweet, 'v0.7.3：closestTweet 定位包装推文外层 div[role="article"]');
+  eq(api.actionGroup(wrappedTweet), wCounts, 'v0.7.3：actionGroup 命中包装推文主操作栏');
+
+  api.scanDynamic();
+  ok(!!wCounts.querySelector('.xui-shot-btn'), 'v0.7.3：包装推文操作栏正常挂载 .xui-shot-btn');
+  ok(!!wCounts.querySelector('.xui-copy-btn'), 'v0.7.3：包装推文操作栏正常挂载 .xui-copy-btn');
+  ok(!!wCounts.querySelector('.xui-dl-all'), 'v0.7.3：包装推文 2 图操作栏正常挂载 .xui-dl-all');
+  eq(wQuote.querySelectorAll('.xui-act-tray, .xui-shot-btn, .xui-copy-btn, .xui-dl-all').length, 0,
+    'v0.7.3：包装推文嵌套引用推文内 0 注入按钮');
+
+  const wMeta = api.tweetMeta(wrappedTweet);
+  eq(wMeta.user, 'carol', 'v0.7.3：tweetMeta 正确提取包装推文作者（不被转帖头干扰）');
+  eq(wMeta.id, '777001', 'v0.7.3：tweetMeta 正确提取包装推文 ID');
+  eq(api.tweetLink(wrappedTweet), 'https://x.com/carol/status/777001', 'v0.7.3：tweetLink 正确提取包装推文链接');
+  eq(api.ownMediaBoxes(wrappedTweet).length, 2, 'v0.7.3：ownMediaBoxes 仅返回包装推文主推文 2 张图');
+
+  const wCard = api.extractTweetCardData(wrappedTweet);
+  eq(wCard.displayName, 'Carol', 'v0.7.3：extractTweetCardData 提取包装推文昵称');
+  eq(wCard.handle, '@carol', 'v0.7.3：extractTweetCardData 提取包装推文 handle');
+  eq(wCard.text, '用户主页包装推文正文 hello', 'v0.7.3：extractTweetCardData 提取包装推文正文');
+  eq(wCard.images.length, 2, 'v0.7.3：extractTweetCardData 仅提取主推文 2 张配图');
+  ok(!!wCard.quote && wCard.quote.text === '包装推文内引用正文', 'v0.7.3：extractTweetCardData 提取包装推文嵌套引用正文');
+  eq(wCard.stats.reply, '8', 'v0.7.3：extractTweetCardData 提取包装推文 reply');
+  eq(wCard.stats.retweet, '2', 'v0.7.3：extractTweetCardData 提取包装推文 retweet');
+  eq(wCard.stats.like, '31', 'v0.7.3：extractTweetCardData 提取包装推文 like');
+  eq(wCard.stats.views, '900', 'v0.7.3：extractTweetCardData 提取包装推文 views');
+
+  // article[role="article"] 兜底测试
+  const artRoleTweet = doc.createElement('article');
+  artRoleTweet.setAttribute('role', 'article'); artRoleTweet.id = '_r_ar1_';
+  artRoleTweet.innerHTML = `
+    <div id="_r_ar1_-author"><a href="/frank"><span>Frank</span><span>@frank</span></a><a href="/frank/status/666001"><time id="_r_ar1_-time">3h</time></a></div>
+    <div id="_r_ar1_-text">article[role=article] 兜底正文</div>
+    <div id="_r_ar1_-attachments">
+      <article role="article" id="_r_arq1_">
+        <div id="_r_arq1_-author"><a href="/grace">@grace</a></div>
+        <div id="_r_arq1_-text">兜底内嵌套引用</div>
+        <div id="_r_arq1_-counts" role="group"><button data-engagement-action="reply">1</button></div>
+      </article>
+    </div>
+    <div id="_r_ar1_-counts" role="group"><button data-engagement-action="reply">4</button></div>
+  `;
+  sec.appendChild(artRoleTweet);
+  const arCounts = artRoleTweet.querySelector('#_r_ar1_-counts');
+  const arqCounts = artRoleTweet.querySelector('#_r_arq1_-counts');
+  ok(api.queryTweets(doc).includes(artRoleTweet), 'v0.7.3：queryTweets 命中顶层 article[role="article"] 兜底节点');
+  ok(!api.queryTweets(doc).includes(artRoleTweet.querySelector('#_r_arq1_')), 'v0.7.3：queryTweets 排除 article[role="article"] 内嵌套引用');
+  eq(api.inQuotedOrCard(arCounts, artRoleTweet), false, 'v0.7.3：article[role="article"] 主操作栏不被误判为引用');
+  eq(api.inQuotedOrCard(arqCounts, artRoleTweet), true, 'v0.7.3：article[role="article"] 嵌套引用操作栏判定为引用');
+  api.scanDynamic();
+  ok(!!arCounts.querySelector('.xui-shot-btn'), 'v0.7.3：article[role="article"] 主操作栏挂载截图按钮');
+  eq(arqCounts.querySelectorAll('.xui-shot-btn, .xui-act-tray').length, 0, 'v0.7.3：article[role="article"] 引用操作栏 0 按钮');
+  const arCard = api.extractTweetCardData(artRoleTweet);
+  eq(arCard.text, 'article[role=article] 兜底正文', 'v0.7.3：article[role="article"] 提取正文');
+  ok(!!arCard.quote && arCard.quote.text === '兜底内嵌套引用', 'v0.7.3：article[role="article"] 提取引用推文');
 
   // 6) XDS 视频/GIF 识别 + 推广帖识别
   const promoTweet = doc.createElement('div');

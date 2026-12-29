@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X UI Enhancer · 放大字号 + 时间线 + 去噪 + 媒体下载
 // @namespace    zoodle-scripts/x-ui-enhancer
-// @version      0.7.2
+// @version      0.7.3
 // @description  放大 X/Twitter 字号、加宽时间线、行高与加粗、媒体自适应；三大去噪（推广/页面杂物/布局精简）；多图九宫格与媒体下载（点击下载时按需解析视频直链，零常驻监听）；双架构自适应（旧版 React Native Web + 新版 Tailwind/Base UI/XDS data-app-frame）。右下角胶囊按钮就地展开分类式设置浮层（可拖动/可隐藏/记忆位置），实时生效并持久化，支持导出/导入。
 // @author       zoodle-scripts
 // @match        https://x.com/*
@@ -21,7 +21,7 @@
 // @noframes
 // ==/UserScript==
 /*
- * X UI Enhancer v0.7.2
+ * X UI Enhancer v0.7.3
  * 单文件用户脚本，分层结构：
  *   ① 常量与配置 Schema   ② 样式引擎   ③ 布局与主题   ④ 媒体解析与下载
  *   ⑤ 推文截图引擎        ⑥ DOM 增量引擎   ⑦ 声明式设置面板   ⑧ 路由与启动
@@ -32,7 +32,7 @@
  * 并在点击下载 / 截图时向 X 的 CDN 请求该媒体文件本身。
  */
 (function () {
-  'use strict'; const VERSION = '0.7.2'; const STORE_KEY = 'xui-settings-v2';
+  'use strict'; const VERSION = '0.7.3'; const STORE_KEY = 'xui-settings-v2';
   const CAT_IDS = ['read', 'width', 'denoise', 'media', 'advanced'];
   // ===========================================================================
   // ① 常量与配置 Schema
@@ -246,6 +246,7 @@ html.xui-xds.xui-hide-trends:not(.xui-route-search) .xui-xds-main,
 html.xui-xds.xui-no-sidebar .xui-xds-main{ margin-left:auto !important; margin-right:auto !important; }
 /* XDS 操作栏、排版与字号缩放（防嵌套叠乘） */
 div[role="article"] .xui-act-group{ max-width:none !important; width:100% !important; }
+article[role="article"] .xui-act-group{ max-width:none !important; width:100% !important; }
 [id$="-text"]{ line-height:var(--xui-lh, 1.5) !important; }html.xui-bold [id$="-text"]{ font-weight:500 !important; }
 [data-app-frame] main [id$="-text"]:not([id$="-text"] *, [id$="-attachments"] *),
 [data-app-frame] main [id$="-author"]:not([id$="-author"] *, [id$="-attachments"] *),
@@ -268,6 +269,7 @@ html.xui-hide-who [data-app-frame] aside [aria-label*="推荐"],
 html.xui-hide-who [data-app-frame] aside [aria-label*="You might like"]{ display:none !important; }
 html.xui-hide-views div[role="article"] a[href$="/analytics"],
 html.xui-hide-views div[role="article"] [data-engagement-action="view"]{ display:none !important; }
+html.xui-hide-views article[role="article"] [data-engagement-action="view"]{ display:none !important; }
 html.xui-hide-search [data-app-frame-nav] [role="search"],
 html.xui-hide-search [data-app-frame] aside [role="search"],
 html.xui-hide-search [data-app-frame] aside input[type="search"]{ display:none !important; }
@@ -394,13 +396,13 @@ html.xui-hide-advideo div[role="article"][data-xui-promoted="1"][data-xui-has-vi
     const p = el.parentElement;
     if (!p || !p.closest) return false;
     if (p.closest('[id$="-attachments"]')) return true;
-    if (p.closest('div[role="article"], article[data-testid="tweet"], [data-testid="quoteTweet"]')) return true;
+    if (p.closest('div[role="article"], article[role="article"], article[data-testid="tweet"], [data-testid="quoteTweet"]')) return true;
     return false;
   }
   function isTweetEl(el) {
     if (!el || el.nodeType !== 1 || !el.matches) return false;
     if (el.matches('article[data-testid="tweet"]')) return true;
-    if (el.matches('div[role="article"]') && !isNestedTweet(el)) return true;
+    if (el.matches('div[role="article"], article[role="article"]') && !isNestedTweet(el)) return true;
     return false;
   }
   function queryTweets(root) {
@@ -409,7 +411,7 @@ html.xui-hide-advideo div[role="article"][data-xui-promoted="1"][data-xui-has-vi
       const legacy = scope.querySelectorAll('article[data-testid="tweet"]');
       if (legacy.length) return Array.from(legacy);
       const out = [];
-      for (const el of scope.querySelectorAll('div[role="article"]')) {
+      for (const el of scope.querySelectorAll('div[role="article"], article[role="article"]')) {
         if (!isNestedTweet(el)) out.push(el);
       }
       return out;
@@ -420,9 +422,9 @@ html.xui-hide-advideo div[role="article"][data-xui-promoted="1"][data-xui-has-vi
       if (!el || !el.closest) return null;
       const legacy = el.closest('article[data-testid="tweet"]');
       if (legacy) return legacy;
-      let cur = el.closest('div[role="article"]');
+      let cur = el.closest('div[role="article"], article[role="article"]');
       while (cur && isNestedTweet(cur)) {
-        cur = cur.parentElement && cur.parentElement.closest ? cur.parentElement.closest('div[role="article"]') : null;
+        cur = cur.parentElement && cur.parentElement.closest ? cur.parentElement.closest('div[role="article"], article[role="article"]') : null;
       }
       return cur || el.closest('article') || null;
     } catch (e) { return null; }
@@ -916,13 +918,24 @@ html.xui-hide-advideo div[role="article"][data-xui-promoted="1"][data-xui-has-vi
         if (inQuote || !isVideo) return true;
         return false; // 本体推文的 Video / Unified / Amplify Card 视频放行
       }
-      if (art && art.matches && art.matches('div[role="article"]')) {
-        const qDiv = b.closest('div[role="article"]');
-        if (qDiv && qDiv !== art && art.contains && art.contains(qDiv)) return true;
-        const innerArt = art.querySelector ? art.querySelector(':scope > article') : null;
+      if (art && art.matches && art.matches('div[role="article"], article[role="article"]')) {
+        const qRole = b.closest('div[role="article"], article[role="article"]');
+        if (qRole && qRole !== art && art.contains && art.contains(qRole)) return true;
         const bArt = b.closest('article');
-        if (bArt && innerArt && bArt !== innerArt && art.contains && art.contains(bArt)) return true;
-        if (bArt && !innerArt && bArt !== art && art.contains && art.contains(bArt)) return true;
+        if (bArt && bArt !== art && art.contains && art.contains(bArt)) {
+          if (art.tagName === 'ARTICLE') return true;
+          const bAtt = bArt.closest ? bArt.closest('[id$="-attachments"]') : null;
+          if (bAtt && art.contains && art.contains(bAtt)) return true;
+          let mainInner = null;
+          if (art.querySelectorAll) {
+            for (const cand of art.querySelectorAll('article')) {
+              const cAtt = cand.closest ? cand.closest('[id$="-attachments"]') : null;
+              if (cAtt && art.contains && art.contains(cAtt)) continue;
+              if (cand.closest && cand.closest('div[role="article"]') === art) { mainInner = cand; break; }
+            }
+          }
+          if (mainInner && bArt !== mainInner) return true;
+        }
         const att = b.closest('[id$="-attachments"]');
         if (att && art.contains && art.contains(att)) {
           const extA = b.closest('a[href]');
@@ -946,7 +959,7 @@ html.xui-hide-advideo div[role="article"][data-xui-promoted="1"][data-xui-has-vi
     const out = [], seen = new Set();
     if (!node || !node.querySelectorAll) return out;
     const isTopArt = isTweetEl(node);
-    const excludeQuote = isTopArt || !!(node.querySelector && node.querySelector('div[role="article"], article[data-testid="tweet"]'));
+    const excludeQuote = isTopArt || !!(node.querySelector && node.querySelector('div[role="article"], article[role="article"], article[data-testid="tweet"]'));
     const rawScopes = (isTopArt && node.querySelector('[id$="-attachments"]'))
       ? Array.from(node.querySelectorAll('[id$="-attachments"]')).filter((s) => !inQuotedOrCard(s, node))
       : [node];
@@ -987,8 +1000,8 @@ html.xui-hide-advideo div[role="article"][data-xui-promoted="1"][data-xui-has-vi
   // 推文本体媒体框：引用推文/外链卡片仅在 article 内排除；媒体 Tab 格子根不被排除
   function ownMediaIn(node, selector) {
     const out = []; if (!node || !node.querySelectorAll) return out;
-    const isArticle = !!(node.matches && node.matches('article[data-testid="tweet"], article'));
-    const docWide = !!(node.querySelector && node.querySelector('article[data-testid="tweet"], article'));
+    const isArticle = !!(node.matches && node.matches('article[data-testid="tweet"], article, div[role="article"]'));
+    const docWide = !!(node.querySelector && node.querySelector('article[data-testid="tweet"], article, div[role="article"]'));
     const excludeQuote = isArticle || docWide;
     for (const b of node.querySelectorAll(selector)) {
       if (excludeQuote && b !== node && inQuotedOrCard(b, node)) continue;
@@ -1000,13 +1013,13 @@ html.xui-hide-advideo div[role="article"][data-xui-promoted="1"][data-xui-has-vi
   const ownMediaBoxes = (a) => {
     const legacy = ownMediaIn(a, MEDIA_SEL);
     if (legacy.length) return legacy;
-    if (a && ((a.matches && a.matches('div[role="article"]')) || (a.querySelector && a.querySelector('[id$="-attachments"]')))) return xdsMediaBoxes(a, 'all');
+    if (a && ((a.matches && a.matches('div[role="article"], article[role="article"]')) || (a.querySelector && a.querySelector('[id$="-attachments"]')))) return xdsMediaBoxes(a, 'all');
     return [];
   };
   const ownPhotos = (a) => {
     const legacy = ownMediaIn(a, '[data-testid="tweetPhoto"]');
     if (legacy.length) return legacy;
-    if (a && ((a.matches && a.matches('div[role="article"]')) || (a.querySelector && a.querySelector('[id$="-attachments"]')))) return xdsMediaBoxes(a, 'photo');
+    if (a && ((a.matches && a.matches('div[role="article"], article[role="article"]')) || (a.querySelector && a.querySelector('[id$="-attachments"]')))) return xdsMediaBoxes(a, 'photo');
     return [];
   };
   // GIF 媒体盒：负向信号（进度条/全屏按钮/ext_tw_video/amplify_video）优先；正向仅 tweet_video_thumb/tweet_video URL、aria-label GIF 或叶子 GIF 文案，裸 loop 不算
@@ -1684,7 +1697,7 @@ html.xui-hide-advideo div[role="article"][data-xui-promoted="1"][data-xui-has-vi
   function mediaHitFromTarget(t) {
     if (!t || !t.closest) return null; const hit = t.closest(MEDIA_SEL);
     if (hit) {
-      const art = hit.closest('article[data-testid="tweet"]') || hit.closest('article');
+      const art = closestTweet(hit);
       if (art) {
         // 仅 article 内部排除引用推文 / 外链卡片（纯媒体轮播 slide 的 div[role=link] 放行）
         if (inQuotedOrCard(hit, art)) return null;
@@ -1832,7 +1845,7 @@ html.xui-hide-advideo div[role="article"][data-xui-promoted="1"][data-xui-has-vi
   function actionGroup(art) {
     try {
       const reply = art.querySelector('[data-testid="reply"]'), g = reply && reply.closest ? reply.closest('[role="group"]') : null;
-      if (g) return g;
+      if (g && !inQuotedOrCard(reply, art) && !inQuotedOrCard(g, art)) return g;
       // XDS：优先自身 [id$="-counts"][role="group"] 或含 [data-engagement-action="reply"] 的 [role="group"]（排除嵌套引用推文）
       for (const cg of art.querySelectorAll('[id$="-counts"][role="group"]')) {
         if (inQuotedOrCard(cg, art)) continue;
@@ -1863,12 +1876,10 @@ html.xui-hide-advideo div[role="article"][data-xui-promoted="1"][data-xui-has-vi
       let a = null;
       for (const te of art.querySelectorAll('time, [id$="-time"]')) {
         const link = te.closest ? te.closest('a[href]') : null; if (!link) continue;
-        if (link.closest('[data-testid="card.wrapper"], div[role="link"]')) continue;
         if (insideQuoteOrCard(link, art)) continue; a = link; break;
       }
       if (!a) {
         for (const cand of art.querySelectorAll('a[href*="/status/"]')) {
-          if (cand.closest('[data-testid="card.wrapper"], div[role="link"]')) continue;
           if (insideQuoteOrCard(cand, art)) continue; a = cand; break;
         }
       }
@@ -1937,7 +1948,7 @@ html.xui-hide-advideo div[role="article"][data-xui-promoted="1"][data-xui-has-vi
   const removeDownloadButtons = () => {
     removeAll(document, '.xui-dl-all, .xui-copy-btn, .xui-shot-btn, .xui-act-tray');
     attempt(() => { for (const g of document.querySelectorAll('.xui-act-group')) g.classList.remove('xui-act-group'); });
-    attempt(() => { for (const a of document.querySelectorAll('article[data-testid="tweet"], div[role="article"]')) delete a.dataset.xuiActSig; });
+    attempt(() => { for (const a of document.querySelectorAll('article[data-testid="tweet"], div[role="article"], article[role="article"]')) delete a.dataset.xuiActSig; });
     hideFloatDl();
   };
   // 多图九宫格：仅 3 张及以上重排；>9 折叠 +N；混排/异常结构降级回原生
@@ -2312,8 +2323,11 @@ html.xui-hide-advideo div[role="article"][data-xui-promoted="1"][data-xui-has-vi
   };
   const insideQuoteOrCard = (node, art) => attempt(() => {
     if (!node || !node.closest) return false;
-    if (node.closest('div[role="link"]') || node.closest('[data-testid="card.wrapper"]')) return true;
-    if (art && art.matches && art.matches('div[role="article"]')) return inQuotedOrCard(node, art);
+    const link = node.closest('div[role="link"]');
+    if (link && (!art || (art.contains && art.contains(link)))) return true;
+    const card = node.closest('[data-testid="card.wrapper"]');
+    if (card && (!art || (art.contains && art.contains(card)))) return true;
+    if (art && art.matches && art.matches('div[role="article"], article[role="article"]')) return inQuotedOrCard(node, art);
     return false;
   }, false);
   function firstTextNode(root) {
@@ -2331,13 +2345,6 @@ html.xui-hide-advideo div[role="article"][data-xui-promoted="1"][data-xui-has-vi
   function parseTweetMeta(url) {
     const re = /\/([A-Za-z0-9_]{1,20})\/status\/(\d+)/, m = (url == null ? '' : String(url)).match(re) || String((typeof location !== 'undefined' && location.pathname) || '').match(re);
     return m ? { user: m[1], id: m[2] } : { user: '', id: '' };
-  }
-  function readStat(article, selector) {
-    try {
-      const el = article && article.querySelector ? article.querySelector(selector) : null; if (!el) return '';
-      const t = (el.textContent || el.innerText || '').trim(); if (t) return t;
-      const m = String(el.getAttribute('aria-label') || '').trim().match(/([\d.,]+[KkMm万亿]?)/); return m ? m[1] : '';
-    } catch (e) { return ''; }
   }
   // 提取带表情的正文：保留 <img alt> 表情字符，跳过 socialContext（迭代栈）
   function textWithEmoji(root) {
@@ -2401,7 +2408,7 @@ html.xui-hide-advideo div[role="article"][data-xui-promoted="1"][data-xui-has-vi
           if (poster) data.images = [origImage(poster)];
         }
       }
-      const quoteBoxes = Array.from(article.querySelectorAll('div[role="link"], div[role="article"], [id$="-attachments"] article'));
+      const quoteBoxes = Array.from(article.querySelectorAll('div[role="link"], div[role="article"], article[role="article"], [id$="-attachments"] article'));
       for (const box of quoteBoxes) {
         if (box === article) continue;
         const qt = box.querySelector('[data-testid="tweetText"], [id$="-text"]'); if (!qt || qt === mainTextEl) continue;
@@ -2419,9 +2426,9 @@ html.xui-hide-advideo div[role="article"][data-xui-promoted="1"][data-xui-has-vi
         } catch (e) { /* ignore */ }
         return '';
       };
-      data.stats.reply = readStat(article, '[data-testid="reply"]') || readOwnStat('[data-engagement-action="reply"]');
-      data.stats.retweet = readStat(article, '[data-testid="retweet"]') || readOwnStat('[data-engagement-action="retweet"]');
-      data.stats.like = readStat(article, '[data-testid="like"]') || readOwnStat('[data-engagement-action="like"]');
+      data.stats.reply = readOwnStat('[data-testid="reply"]') || readOwnStat('[data-engagement-action="reply"]');
+      data.stats.retweet = readOwnStat('[data-testid="retweet"]') || readOwnStat('[data-engagement-action="retweet"]');
+      data.stats.like = readOwnStat('[data-testid="like"]') || readOwnStat('[data-engagement-action="like"]');
       data.stats.views = readOwnStat('a[href$="/analytics"]') || readOwnStat('[data-testid="analytics"], [data-engagement-action="view"], [aria-label*="查看"], [aria-label*="View"]');
       data.theme = detectTheme();
     } catch (e) { /* 返回已收集到的部分数据 */ }
@@ -2751,7 +2758,7 @@ html.xui-hide-advideo div[role="article"][data-xui-promoted="1"][data-xui-has-vi
     applyVideoFitForArticle(art);
   }
   // 增量处理新增节点：Set 去重 + 只处理新增 article / 媒体，零全页扫描、零滚动期布局读
-  const COMBINED_QUERY = '[data-testid="primaryColumn"], [data-testid="sidebarColumn"], header[role="banner"], [role="tablist"], article[data-testid="tweet"], [data-app-frame], [data-app-frame-nav], main, aside, div[role="article"], [id$="-attachments"], ' + INNER_SEEDS + ', ' + MEDIA_SEL;
+  const COMBINED_QUERY = '[data-testid="primaryColumn"], [data-testid="sidebarColumn"], header[role="banner"], [role="tablist"], article[data-testid="tweet"], [data-app-frame], [data-app-frame-nav], main, aside, div[role="article"], article[role="article"], [id$="-attachments"], ' + INNER_SEEDS + ', ' + MEDIA_SEL;
   function flushAddedNodes() {
     pendingAddedRaf = 0; if (processingIncremental) return;
     const curU = currentUrl();
